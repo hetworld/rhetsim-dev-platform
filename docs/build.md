@@ -76,6 +76,11 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   to `bin/<dtb>`; `start` uses those by default, and `RHETSIM_MANIFEST` /
   `RHETSIM_DTB` still override. Change the profile with `./run.sh update` after
   editing the definition, then rebuild.
+- The simulator source also ships layered SoC / Board / Machine compositions
+  under `platforms/reference/server/topology/` (`riscv-virt`, `advanced`,
+  `k230`, `visionfive2`). Dev-platform builds still materialize the flat
+  profile manifest; a layered machine is resolved when its TOML is passed
+  directly to the simulator.
 - `build` builds the simulator from `workspace/instances/<name>/src/rhetsim` when
   present (falling back to `repos/rhetsim`), builds OpenSBI/Linux from `repos/`,
   and links all artifacts into the instance `bin/` by default. Use `--copy` for

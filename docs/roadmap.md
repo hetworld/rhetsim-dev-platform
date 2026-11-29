@@ -1,16 +1,16 @@
 # Roadmap
 
-> Current focus: simulator development and validation (P2). SDK/release (P3/P4)
-> are planned but not an active workstream.
+> Current focus: simulator performance tuning (JIT). SDK/release (P3/P4) are
+> planned but not an active workstream.
 
 | Phase | Status | Goal |
 |---|---|---|
 | P0 | Done | Repository skeleton, instance model, scripts, Claude assets, reuse-existing boot path |
 | P1 | Done | Fetch + version lock + optional toolchain/rootfs tooling |
-| P2 | In progress | Reproducible simulator/OpenSBI/Linux build + prebuilt rootfs |
+| P2 | Done | Reproducible simulator/OpenSBI/Linux build + prebuilt rootfs |
 | P3 | Planned | SDK packaging, consumer example, consumer-side CI |
 | P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
-| P5 | In progress (M4 done) | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
+| P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 
 ## P0 — skeleton (done)
 
@@ -99,7 +99,7 @@
   `riscv-virt-advanced` reference platform is wired into the ISA/JIT/Spike
   tests, the boot matrix and dev-platform profile selection; README and
   build docs document the profile set.
-- [ ] **M5** — SoC / Board / Machine topology (last task):
+- [x] **M5** — SoC / Board / Machine topology (last task):
   - Split simulator platform sources into three declarative layers:
     - **SoC** — chip-level units, buses, interrupt controllers, address map and CPU
       profile(s).
@@ -112,6 +112,15 @@
     SoC CPU profile vs DTS/kernel ISA consistency.
   - Pilot on the existing `riscv-virt` platform, then add K230 (C908) and VisionFive 2
     (U74) compositions.
+
+  Implemented on rhetsim `dev` (`77501d4`): the layered loader merges SoC and
+  board units/buses into the flat `Manifest`, validates ids, references, memory
+  overlaps, the CPU profile and the DTB `riscv,isa` string, and ships
+  `riscv-virt`, `advanced`, `k230` and `visionfive2` compositions under
+  `platforms/reference/server/topology/`. Flat manifests are unchanged. Also
+  fixed `riscv-virt-advanced.toml` to boot its own DTB. Verified with layered
+  boots to `RHETSIM_INIT_OK` for all four compositions and the five-profile
+  boot matrix; dev-platform pins `77501d4`.
 
 M5 is intentionally last: it depends on stable CPU profiles, ISA coverage and
 device models from M1–M4.
