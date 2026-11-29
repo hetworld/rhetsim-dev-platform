@@ -20,6 +20,14 @@ Reference compositions `riscv-virt`, `advanced`, `k230` (C908) and
 manifests keep working unchanged. Also fixed `riscv-virt-advanced.toml` to
 boot its own DTB.
 
+Quick CLI and DTB generation are complete on rhetsim `dev` (`f9cbfd9`):
+`rhetsim-cli -machine ...` builds a flat manifest from presets, generates a
+matching DTB (`rhetsim-fdt` + `DtbBuilder`), validates external DTBs and
+patches `/chosen` with `-append`; `--print-manifest`/`--print-dtb`/`--dtb-out`
+provide the graduation path to manifest mode. Verified with generated-DTB
+boots for virt/advanced/k230/visionfive2, an external DTB with `-append`, and
+the five-profile boot matrix.
+
 P2 dev-platform platform integration is also complete: an instance selects
 `[platform] profile = custom | advanced | u74 | c908 | c908-full` in
 `instance.toml`; `build` materializes the profile manifest/DTB into `bin/` and
@@ -28,14 +36,16 @@ P2 dev-platform platform integration is also complete: an instance selects
 follows the selected profile. Verified with instance-selected u74 and c908-full
 boots plus the full five-profile boot matrix.
 
-State when this note was written: rhetsim local `dev` = `77501d4` (M5, topology
-layers); dev-platform `main` pins `77501d4` and keeps `./run.sh test difftest`,
-its CI step and the `device-tree-compiler` dependency. `cargo fmt/clippy/test
---workspace`, layered boots for `riscv-virt`/`advanced`/`k230`/`visionfive2`
-and the five-profile boot matrix pass. The boot-matrix shell check now anchors
-its markers because the echoed command line used to match an unanchored grep.
-The 171-test ISA run and the Spike difftest (167/171, four documented skips)
-passed earlier the same day and are unaffected by M5.
+State when this note was written: rhetsim local `dev` = `f9cbfd9` (M5 topology
+layers plus quick CLI/DTB generation); dev-platform `main` pins `f9cbfd9` and
+keeps `./run.sh test difftest`, its CI step and the `device-tree-compiler`
+dependency. `cargo fmt/clippy/test --workspace`, layered boots for
+`riscv-virt`/`advanced`/`k230`/`visionfive2`, quick-mode generated-DTB boots,
+an external DTB with `-append`, and the five-profile boot matrix pass. The
+boot-matrix shell check now anchors its markers because the echoed command line
+used to match an unanchored grep. The 171-test ISA run and the Spike difftest
+(167/171, four documented skips) passed earlier the same day and are unaffected
+by M5/quick mode.
 
 Next work:
 
@@ -43,6 +53,9 @@ Next work:
   boot (~26-27 s vs ~7.6 s no-JIT). Candidates: fall-through inlining, tiered
   compilation, direct-mapped translation-block cache, WFI idle fast-forward.
   Measure with `./run.sh bench --runs N` and watch the JIT stats.
+- Optional: embedded DTB source (`FW_FDT_PATH`/kernel built-in DTB) with the
+  planned embedded > external > generated precedence, plus `-device`-style
+  quick-mode extensions.
 - Optional: riscv-arch-test integration and a QEMU cross-check (the Spike
   difftest covers this area); the CI cache key currently uses the lock hash, so
   cache hits never refresh the stored cache (a run-id suffix would fix that).

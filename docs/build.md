@@ -81,6 +81,9 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   `k230`, `visionfive2`). Dev-platform builds still materialize the flat
   profile manifest; a layered machine is resolved when its TOML is passed
   directly to the simulator.
+- For a QEMU-style boot, `rhetsim-cli -machine virt -m 64M -smp 2 -bios ...
+  -kernel ... -initrd ... -nographic` builds the manifest from presets and
+  generates the DTB; see the simulator's `docs/quick-mode.md`.
 - `build` builds the simulator from `workspace/instances/<name>/src/rhetsim` when
   present (falling back to `repos/rhetsim`), builds OpenSBI/Linux from `repos/`,
   and links all artifacts into the instance `bin/` by default. Use `--copy` for

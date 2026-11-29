@@ -11,6 +11,7 @@
 | P3 | Planned | SDK packaging, consumer example, consumer-side CI |
 | P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
+| P6 | Done | QEMU-style quick CLI + generated device trees |
 
 ## P0 — skeleton (done)
 
@@ -124,3 +125,17 @@
 
 M5 is intentionally last: it depends on stable CPU profiles, ISA coverage and
 device models from M1–M4.
+
+## P6 — quick CLI and generated device trees (done)
+
+- [x] QEMU-style quick mode in `rhetsim-cli`: `-machine`
+  (`virt`, `advanced`, `k230`, `visionfive2`), `-cpu`, `-m`, `-smp`,
+  `-bios/-kernel/-initrd/-dtb/-append/-nographic`. The flat manifest is built
+  from presets and a matching DTB is generated.
+- [x] New `rhetsim-fdt` crate (lossless FDT tree, DTS printer, `/chosen`
+  patcher) and `DtbBuilder` in `rhetsim-platform`.
+- [x] External-DTB validation (CPU count, memory size, initrd properties) and
+  `-append` patching.
+- [x] Migration path: `--print-manifest`, `--print-dtb`, `--dtb-out`.
+- Verified with generated-DTB boots for all four compositions, an external DTB
+  with `-append`, and the five-profile flat boot matrix.
