@@ -68,6 +68,47 @@ instance_src_path() {
     esac
 }
 
+# Read a value from an instance's materialized config/instance.toml. Missing
+# files or keys yield the default so instances created before a key existed
+# keep working.
+instance_config_get() {
+    local inst="$1" section="$2" key="$3" default="${4:-}" file
+    file="$(instance_workspace "$inst")/config/instance.toml"
+    if [ ! -f "$file" ]; then
+        printf '%s' "$default"
+        return 0
+    fi
+    python3 "$ROOT/scripts/lib/instance.py" --file "$file" \
+        --default "$default" "$section" "$key"
+}
+
+instance_platform_profile() { instance_config_get "$1" platform profile custom; }
+instance_platform_manifest_name() { instance_config_get "$1" platform manifest platform.toml; }
+instance_platform_dtb_name() { instance_config_get "$1" platform dtb riscv-virt.dtb; }
+
+# Profile recorded by the last build, or empty for pre-profile instances.
+instance_built_profile() {
+    local file
+    file="$(instance_workspace "$1")/bin/runtime.manifest.json"
+    [ -f "$file" ] || return 0
+    python3 -c 'import json, sys
+print(json.load(open(sys.argv[1])).get("platform_profile", ""))' "$file" 2>/dev/null || true
+}
+
+# Reference platform files are riscv-virt-<profile>; the custom profile uses
+# the simulator's plain riscv-virt.toml/riscv-virt.dtb.
+platform_stem() {
+    case "$1" in
+        custom) printf 'riscv-virt' ;;
+        u74|c908|c908-full) printf 'riscv-virt-%s' "$1" ;;
+        *) die "unknown platform profile '$1' (expected custom, u74, c908 or c908-full)" ;;
+    esac
+}
+
+platform_reference_dir() {
+    printf '%s/platforms/reference/server' "${1:?simulator source required}"
+}
+
 new_run_id() { date -u +%Y%m%dT%H%M%SZ; }
 
 ensure_workspace_dirs() {

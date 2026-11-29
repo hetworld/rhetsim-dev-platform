@@ -52,9 +52,18 @@ require_dir "$REUSE"
 sim="$REUSE/rhetsim/target/release/rhetsim-cli"
 fw="$REUSE/opensbi/build/platform/generic/firmware/fw_jump.bin"
 kernel="$REUSE/linux-6.1/arch/riscv/boot/Image"
-dtb="$REUSE/rhetsim/platforms/reference/server/riscv-virt.dtb"
 cpio="$REUSE/rhetsim-initramfs/initramfs.cpio"
-for f in "$sim" "$fw" "$kernel" "$dtb" "$cpio"; do
+profile="$(instance_platform_profile "$INSTANCE")"
+platform_stem "$profile" >/dev/null
+manifest_name="$(instance_platform_manifest_name "$INSTANCE")"
+dtb_name="$(instance_platform_dtb_name "$INSTANCE")"
+if [ "$profile" = custom ]; then
+    manifest_src="$ws/config/$manifest_name"
+else
+    manifest_src="$(platform_reference_dir "$REUSE/rhetsim")/$(platform_stem "$profile").toml"
+fi
+dtb="$(platform_reference_dir "$REUSE/rhetsim")/$(platform_stem "$profile").dtb"
+for f in "$sim" "$fw" "$kernel" "$dtb" "$cpio" "$manifest_src"; do
     require_file "$f"
 done
 
@@ -76,17 +85,21 @@ mkdir -p "$ws/bin"
 install_artifact "$sim" "$ws/bin/rhetsim-cli"
 install_artifact "$fw" "$ws/bin/fw_jump.bin"
 install_artifact "$kernel" "$ws/bin/Image"
-install_artifact "$dtb" "$ws/bin/riscv-virt.dtb"
+install_artifact "$dtb" "$ws/bin/$dtb_name"
 install_artifact "$cpio" "$ws/bin/initramfs.cpio"
+# Always copy the manifest: config/ is replaced by `./run.sh update`.
+cp -f --remove-destination "$manifest_src" "$ws/bin/$manifest_name"
 
 python3 "$ROOT/scripts/lib/write_runtime_manifest.py" \
     --instance "$INSTANCE" \
     --output "$ws/bin/runtime.manifest.json" \
     --reused-from "$REUSE" \
+    --platform-profile "$profile" \
     "rhetsim-cli=$ws/bin/rhetsim-cli" \
     "fw_jump.bin=$ws/bin/fw_jump.bin" \
     "Image=$ws/bin/Image" \
     "initramfs.cpio=$ws/bin/initramfs.cpio" \
-    "riscv-virt.dtb=$ws/bin/riscv-virt.dtb" >/dev/null
+    "$manifest_name=$ws/bin/$manifest_name" \
+    "$dtb_name=$ws/bin/$dtb_name" >/dev/null
 
-log "instance '$INSTANCE' linked from $REUSE (copy=$COPY_MODE)"
+log "instance '$INSTANCE' linked from $REUSE (copy=$COPY_MODE profile=$profile)"

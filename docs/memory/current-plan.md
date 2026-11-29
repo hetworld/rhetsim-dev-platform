@@ -1,9 +1,15 @@
-# Current plan and progress (2026-11-27)
+# Current plan and progress (2026-11-29)
 
-Completed: P0 (XThead/Smepmp/C908 full profile, FP/bitmanip JIT lowering) and
+Completed: P0 (XThead/Smepmp/C908 full profile, FP/bitmanip JIT lowering),
 P1 (JIT/interpreter difftest, riscv-tests compliance 171/171 under both
 engines, boot matrix + CI, Spike instruction-level difftest 167/171 with four
-documented skips).
+documented skips) and P2 dev-platform platform integration: an instance selects
+`[platform] profile = custom | u74 | c908 | c908-full` in `instance.toml`;
+`build` materializes the profile manifest/DTB into `bin/` and `start` uses them
+by default (`RHETSIM_MANIFEST`/`RHETSIM_DTB` still override). `boot-matrix`
+resolves every profile through the same helpers, and SDK packaging follows the
+selected profile. Verified locally with instance-selected u74 and c908-full
+boots plus the full four-profile boot matrix.
 
 State when this note was written: rhetsim local `dev` = `ec62842` (Spike
 difftest plus `mstatus.SXL`, `misa.B` and int->FP `NX` fixes); dev-platform
@@ -13,9 +19,6 @@ difftest plus `mstatus.SXL`, `misa.B` and int->FP `NX` fixes); dev-platform
 
 Next work:
 
-- **P2 dev-platform platform integration**: let an instance select the U74 or
-  C908 platform/DTS (currently the reference `custom` manifest is the default
-  and profiles are picked with `RHETSIM_MANIFEST`/`RHETSIM_DTB`).
 - **M4**: finalize the custom rhetsim CPU profile (stable ISA subset, name,
   default-platform wiring and documentation).
 - **M5**: split simulator platform sources into SoC / Board / Machine layers

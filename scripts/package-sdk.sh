@@ -31,10 +31,18 @@ done
 validate_instance_name "$INSTANCE"
 ws="$(instance_workspace "$INSTANCE")"
 require_dir "$ws/bin"
-for f in rhetsim-cli fw_jump.bin Image riscv-virt.dtb initramfs.cpio; do
+profile="$(instance_platform_profile "$INSTANCE")"
+platform_stem "$profile" >/dev/null
+manifest_name="$(instance_platform_manifest_name "$INSTANCE")"
+dtb_name="$(instance_platform_dtb_name "$INSTANCE")"
+for f in rhetsim-cli fw_jump.bin Image "$dtb_name" initramfs.cpio; do
     require_file "$ws/bin/$f"
 done
-require_file "$ws/config/platform.toml"
+# build materializes the selected profile in bin/; older instances keep the
+# manifest under config/.
+manifest_src="$ws/bin/$manifest_name"
+[ -f "$manifest_src" ] || manifest_src="$ws/config/$manifest_name"
+require_file "$manifest_src"
 
 sdk_root="$DIST_DIR/rhetsim-sdk-$VERSION"
 if [ -d "$sdk_root" ]; then
@@ -46,8 +54,8 @@ mkdir -p "$sdk_root"/{bin,firmware,kernel,platforms,rootfs,toolchain,examples,sc
 cp -f "$ws/bin/rhetsim-cli"       "$sdk_root/bin/rhetsim-cli"
 cp -f "$ws/bin/fw_jump.bin"       "$sdk_root/firmware/fw_jump.bin"
 cp -f "$ws/bin/Image"             "$sdk_root/kernel/Image"
-cp -f "$ws/bin/riscv-virt.dtb"    "$sdk_root/platforms/riscv-virt.dtb"
-cp -f "$ws/config/platform.toml"  "$sdk_root/platforms/riscv-virt.toml"
+cp -f "$ws/bin/$dtb_name"         "$sdk_root/platforms/riscv-virt.dtb"
+cp -f "$manifest_src"             "$sdk_root/platforms/riscv-virt.toml"
 python3 - "$sdk_root/platforms/riscv-virt.toml" <<'PY'
 import re
 import sys
@@ -82,6 +90,7 @@ cat > "$sdk_root/README.md" <<EOF
 # RhetSim SDK $VERSION
 
 Instance: $INSTANCE
+Platform profile: $profile
 
 Layout:
 - bin/rhetsim-cli       RISC-V simulator (host x86-64 binary)

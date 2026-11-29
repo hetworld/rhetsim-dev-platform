@@ -33,6 +33,13 @@ if ! python3 "$ROOT/scripts/lib/versions.py" list | grep -q '^rhetsim|'; then
     fail=1
 fi
 
+if [ "$(python3 "$ROOT/scripts/lib/instance.py" \
+    --file "$ROOT/env/instances/riscv-virt-2hart/instance.toml" \
+    platform profile)" != "custom" ]; then
+    echo "instance.toml: platform profile not parsed"
+    fail=1
+fi
+
 if ! (cd "$ROOT" && ./run.sh help >/dev/null); then
     echo "./run.sh help failed"
     fail=1

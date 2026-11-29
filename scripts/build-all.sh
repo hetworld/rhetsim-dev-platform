@@ -75,8 +75,21 @@ if [ ! -f "$cpio" ]; then
     } > "$resource_dir/manifest.txt"
 fi
 
-dtb="$rhetsim_src/platforms/reference/server/riscv-virt.dtb"
-require_file "$dtb"
+# Platform manifest and DTB follow the instance's selected profile. Both are
+# copied into the instance so runs do not depend on the simulator source tree.
+profile="$(instance_platform_profile "$INSTANCE")"
+platform_stem "$profile" >/dev/null
+manifest_name="$(instance_platform_manifest_name "$INSTANCE")"
+dtb_name="$(instance_platform_dtb_name "$INSTANCE")"
+if [ "$profile" = custom ]; then
+    manifest_src="$ws/config/$manifest_name"
+else
+    manifest_src="$(platform_reference_dir "$rhetsim_src")/$(platform_stem "$profile").toml"
+fi
+dtb_src="$(platform_reference_dir "$rhetsim_src")/$(platform_stem "$profile").dtb"
+require_file "$manifest_src"
+require_file "$dtb_src"
+log "platform profile: $profile (manifest=$manifest_name dtb=$dtb_name)"
 
 install_artifact() {
     local src="$1" dst="$2"
@@ -92,13 +105,15 @@ install_artifact "$sim" "$ws/bin/rhetsim-cli"
 install_artifact "$fw" "$ws/bin/fw_jump.bin"
 install_artifact "$kernel" "$ws/bin/Image"
 install_artifact "$cpio" "$ws/bin/initramfs.cpio"
-# The DTB is tiny; copy it so the instance does not depend on repos/ at run time.
-cp -f --remove-destination "$dtb" "$ws/bin/riscv-virt.dtb"
+# The manifest and DTB are tiny; copy them so the instance is self-contained.
+cp -f --remove-destination "$manifest_src" "$ws/bin/$manifest_name"
+cp -f --remove-destination "$dtb_src" "$ws/bin/$dtb_name"
 
 python3 "$ROOT/scripts/lib/write_runtime_manifest.py" \
     --instance "$INSTANCE" \
     --output "$ws/bin/runtime.manifest.json" \
     --shared-root "$SHARED_DIR" \
+    --platform-profile "$profile" \
     --build-id "rhetsim-cli=$(basename "$(dirname "$sim")")" \
     --build-id "fw_jump.bin=$(basename "$(dirname "$fw")")" \
     --build-id "Image=$(basename "$(dirname "$kernel")")" \
@@ -107,6 +122,7 @@ python3 "$ROOT/scripts/lib/write_runtime_manifest.py" \
     "fw_jump.bin=$ws/bin/fw_jump.bin" \
     "Image=$ws/bin/Image" \
     "initramfs.cpio=$ws/bin/initramfs.cpio" \
-    "riscv-virt.dtb=$ws/bin/riscv-virt.dtb" >/dev/null
+    "$manifest_name=$ws/bin/$manifest_name" \
+    "$dtb_name=$ws/bin/$dtb_name" >/dev/null
 
-log "instance '$INSTANCE' built (sim + fw + kernel + prebuilt rootfs)"
+log "instance '$INSTANCE' built (sim + fw + kernel + prebuilt rootfs; profile=$profile)"

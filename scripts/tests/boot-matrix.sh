@@ -60,16 +60,16 @@ annotate_error() {
 
 profile_manifest() {
     case "$1" in
-        custom) printf '%s/config/platform.toml' "$ws" ;;
-        *) printf '%s/platforms/reference/server/riscv-virt-%s.toml' "$sim_src" "$1" ;;
+        custom) printf '%s/config/%s' "$ws" "$(instance_platform_manifest_name "$INSTANCE")" ;;
+        *) printf '%s/%s.toml' "$(platform_reference_dir "$sim_src")" "$(platform_stem "$1")" ;;
     esac
 }
 
+# Always take the DTB from the simulator's reference set. For custom this is
+# riscv-virt.dtb; bin/riscv-virt.dtb may hold whatever profile the instance
+# selected, so it must not be reused here.
 profile_dtb() {
-    case "$1" in
-        custom) printf '%s/bin/riscv-virt.dtb' "$ws" ;;
-        *) printf '%s/platforms/reference/server/riscv-virt-%s.dtb' "$sim_src" "$1" ;;
-    esac
+    printf '%s/%s.dtb' "$(platform_reference_dir "$sim_src")" "$(platform_stem "$1")"
 }
 
 check_markers() {

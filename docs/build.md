@@ -67,6 +67,14 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
 - `create` copies `env/instances/<name>/` into
   `workspace/instances/<name>/config/` and creates a `rhetsim` git worktree under
   `src/` when `repos/rhetsim` is available.
+- An instance selects its CPU/platform profile with `[platform] profile` in
+  `instance.toml`: `custom` (default, uses the instance's `platform.toml`),
+  `u74`, `c908` or `c908-full` (reference files
+  `platforms/reference/server/riscv-virt-<profile>.{toml,dtb}` from the simulator
+  source). `build` copies the selected manifest to `bin/<manifest>` and the DTB
+  to `bin/<dtb>`; `start` uses those by default, and `RHETSIM_MANIFEST` /
+  `RHETSIM_DTB` still override. Change the profile with `./run.sh update` after
+  editing the definition, then rebuild.
 - `build` builds the simulator from `workspace/instances/<name>/src/rhetsim` when
   present (falling back to `repos/rhetsim`), builds OpenSBI/Linux from `repos/`,
   and links all artifacts into the instance `bin/` by default. Use `--copy` for
@@ -135,7 +143,9 @@ checks each run for:
 
 New reference profiles come from
 `platforms/reference/server/riscv-virt-<profile>.toml|dtb` in the instance
-worktree. Pass `--profiles "custom u74"` to narrow the matrix, `--no-shell` to
+worktree. The `custom` profile always runs the instance's own manifest with the
+reference `riscv-virt.dtb`, independent of the profile the instance selected.
+Pass `--profiles "custom u74"` to narrow the matrix, `--no-shell` to
 skip the interactive check, and `--update-golden` to refresh signatures after an
 intentional boot change. CI runs the full matrix nightly and on pull requests that
 touch the platform scripts or lock file

@@ -15,6 +15,7 @@ def main() -> int:
     ap.add_argument("--output", required=True)
     ap.add_argument("--shared-root", default="")
     ap.add_argument("--reused-from", default="")
+    ap.add_argument("--platform-profile", default="")
     ap.add_argument("--build-id", action="append", default=[], metavar="NAME=ID")
     ap.add_argument("artifacts", nargs="+", help="name=path")
     ns = ap.parse_args()
@@ -56,6 +57,8 @@ def main() -> int:
     }
     if ns.reused_from:
         payload["reused_from"] = ns.reused_from
+    if ns.platform_profile:
+        payload["platform_profile"] = ns.platform_profile
 
     output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
     print(output)

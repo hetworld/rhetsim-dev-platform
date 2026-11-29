@@ -25,9 +25,10 @@ Instance selection:
 Everything else is passed to rhetsim-cli, e.g. --batch, --steps N, --trace ...,
 --no-jit, --log-level debug.
 
-Artifacts come from workspace/instances/<name>/bin; override with
-RHETSIM_BIN, RHETSIM_MANIFEST, RHETSIM_FIRMWARE, RHETSIM_KERNEL,
-RHETSIM_INITRD, RHETSIM_DTB.
+The platform profile comes from config/instance.toml ([platform] profile) and
+build materializes its manifest and DTB in bin/. Artifacts come from
+workspace/instances/<name>/bin; override with RHETSIM_BIN, RHETSIM_MANIFEST,
+RHETSIM_FIRMWARE, RHETSIM_KERNEL, RHETSIM_INITRD, RHETSIM_DTB.
 EOF
 }
 
@@ -49,12 +50,33 @@ ws="$(instance_workspace "$INSTANCE")"
 [ -d "$ws" ] || die "instance '$INSTANCE' not found; run scripts/instance-create.sh $INSTANCE"
 load_instance_env "$INSTANCE"
 
+profile="$(instance_platform_profile "$INSTANCE")"
+platform_stem "$profile" >/dev/null
+manifest_name="$(instance_platform_manifest_name "$INSTANCE")"
+dtb_name="$(instance_platform_dtb_name "$INSTANCE")"
+
 BIN="${RHETSIM_BIN:-$ws/bin/rhetsim-cli}"
-MANIFEST="${RHETSIM_MANIFEST:-$ws/config/platform.toml}"
+# build materializes the selected profile in bin/; older instances still have
+# their manifest under config/. An explicit RHETSIM_MANIFEST is always honored.
+if [ -n "${RHETSIM_MANIFEST:-}" ]; then
+    MANIFEST="$RHETSIM_MANIFEST"
+elif [ -f "$ws/bin/$manifest_name" ]; then
+    MANIFEST="$ws/bin/$manifest_name"
+else
+    MANIFEST="$ws/config/$manifest_name"
+fi
 FIRMWARE="${RHETSIM_FIRMWARE:-$ws/bin/fw_jump.bin}"
 KERNEL="${RHETSIM_KERNEL:-$ws/bin/Image}"
 INITRD="${RHETSIM_INITRD:-$ws/bin/initramfs.cpio}"
-DTB="${RHETSIM_DTB:-$ws/bin/riscv-virt.dtb}"
+DTB="${RHETSIM_DTB:-$ws/bin/$dtb_name}"
+
+# Refuse to boot a stale platform selection; explicit overrides are allowed.
+built_profile="$(instance_built_profile "$INSTANCE")"
+if [ -n "$built_profile" ] && [ "$built_profile" != "$profile" ] &&
+    [ -z "${RHETSIM_MANIFEST:-}" ] && [ -z "${RHETSIM_DTB:-}" ]; then
+    die "instance '$INSTANCE' was built for profile '$built_profile' but config selects '$profile'; run ./run.sh build $INSTANCE"
+fi
+
 for f in "$BIN" "$MANIFEST" "$FIRMWARE" "$KERNEL" "$INITRD" "$DTB"; do
     require_file "$f"
 done
@@ -123,7 +145,11 @@ with open(path, "w", encoding="utf-8") as f:
     f.write("\n")
 PY
 
-log "instance=$INSTANCE run_id=$RUN_ID"
+effective_profile="$profile"
+if [ -n "${RHETSIM_MANIFEST:-}" ] || [ -n "${RHETSIM_DTB:-}" ]; then
+    effective_profile="override"
+fi
+log "instance=$INSTANCE profile=$effective_profile run_id=$RUN_ID"
 if [ "$batch" -eq 1 ]; then
     log "uart log: $logdir/uart.log"
 fi
