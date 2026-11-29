@@ -238,13 +238,13 @@ run_shell_check() {
     for _attempt in 1 2 3; do
         printf 'echo RHETSIM_SHELL_OK\ncat /proc/cpuinfo | grep -i "^isa"\necho RHETSIM_SHELL_DONE\n' >&7
         deadline=$((SECONDS + 40))
-        until grep -aq 'RHETSIM_SHELL_DONE' "$uartlog" 2>/dev/null; do
+        until grep -aq '^RHETSIM_SHELL_DONE' "$uartlog" 2>/dev/null; do
             if [ "$SECONDS" -ge "$deadline" ] || ! kill -0 "$pid" 2>/dev/null; then
                 break
             fi
             sleep 0.5
         done
-        if grep -aq 'RHETSIM_SHELL_DONE' "$uartlog" 2>/dev/null; then
+        if grep -aq '^RHETSIM_SHELL_DONE' "$uartlog" 2>/dev/null; then
             done_marker=1
             break
         fi
@@ -264,7 +264,7 @@ run_shell_check() {
     kill -TERM -"$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
 
-    if ! grep -aq 'RHETSIM_SHELL_OK' "$uartlog"; then
+    if ! grep -aq '^RHETSIM_SHELL_OK' "$uartlog"; then
         warn "  shell check: RHETSIM_SHELL_OK missing"
         annotate_error "profile $profile: RHETSIM_SHELL_OK missing"
         mkdir -p "$ws/logs/$run_id"
