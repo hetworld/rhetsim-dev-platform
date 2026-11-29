@@ -11,14 +11,14 @@ source "$ROOT/scripts/lib/common.sh"
 INSTANCE="$DEFAULT_INSTANCE"
 TIMEOUT="${BOOT_TIMEOUT:-180}"
 STEPS="${BOOT_STEPS:-200000000}"
-PROFILES="custom u74 c908 c908-full"
+PROFILES="custom u74 c908 c908-full advanced"
 SHELL_CHECK=1
 UPDATE_GOLDEN=0
 
 usage() {
     cat <<EOF
 usage: $0 [instance] [--instance NAME] [--timeout SEC] [--steps N]
-          [--profiles "custom u74 c908 c908-full"] [--no-shell] [--update-golden]
+          [--profiles "custom u74 c908 c908-full advanced"] [--no-shell] [--update-golden]
 EOF
 }
 

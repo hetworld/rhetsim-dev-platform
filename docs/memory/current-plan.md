@@ -1,26 +1,31 @@
-# Current plan and progress (2026-11-29)
+# Current plan and progress (2026-11-30)
 
 Completed: P0 (XThead/Smepmp/C908 full profile, FP/bitmanip JIT lowering),
 P1 (JIT/interpreter difftest, riscv-tests compliance 171/171 under both
 engines, boot matrix + CI, Spike instruction-level difftest 167/171 with four
-documented skips) and P2 dev-platform platform integration: an instance selects
-`[platform] profile = custom | u74 | c908 | c908-full` in `instance.toml`;
-`build` materializes the profile manifest/DTB into `bin/` and `start` uses them
-by default (`RHETSIM_MANIFEST`/`RHETSIM_DTB` still override). `boot-matrix`
-resolves every profile through the same helpers, and SDK packaging follows the
-selected profile. Verified locally with instance-selected u74 and c908-full
-boots plus the full four-profile boot matrix.
+documented skips), and M4 custom CPU profile finalization: `rhetsim-rv64imac`
+stays the stable Linux default, `rhetsim-rv64-advanced` carries every
+implemented standard extension (growing with new ones), and the transitional
+`rhetsim-rv64ima` became a test-only fixture. The advanced reference platform
+is used by the ISA/JIT/Spike tests and the five-profile boot matrix.
 
-State when this note was written: rhetsim local `dev` = `ec62842` (Spike
-difftest plus `mstatus.SXL`, `misa.B` and int->FP `NX` fixes); dev-platform
-`main` pins `ec62842` and adds `./run.sh test difftest`, a CI step and the
-`device-tree-compiler` dependency. `cargo fmt/clippy/test --workspace`, the
-171-test ISA run, the Spike difftest and the four-profile boot matrix pass.
+P2 dev-platform platform integration is also complete: an instance selects
+`[platform] profile = custom | advanced | u74 | c908 | c908-full` in
+`instance.toml`; `build` materializes the profile manifest/DTB into `bin/` and
+`start` uses them by default (`RHETSIM_MANIFEST`/`RHETSIM_DTB` still override).
+`boot-matrix` resolves every profile through the same helpers, and SDK packaging
+follows the selected profile. Verified with instance-selected u74 and c908-full
+boots plus the full five-profile boot matrix.
+
+State when this note was written: rhetsim local `dev` = `619c40f` (M4, the
+advanced profile); dev-platform `main` pins `619c40f` and keeps
+`./run.sh test difftest`, its CI step and the `device-tree-compiler`
+dependency. `cargo fmt/clippy/test --workspace`, the 171-test ISA run, the
+Spike difftest (167/171, four documented skips) and the five-profile boot
+matrix pass.
 
 Next work:
 
-- **M4**: finalize the custom rhetsim CPU profile (stable ISA subset, name,
-  default-platform wiring and documentation).
 - **M5**: split simulator platform sources into SoC / Board / Machine layers
   (chip units, buses, interrupt controllers and address map; board devices and
   DTS; machine composition), with declarative manifests.

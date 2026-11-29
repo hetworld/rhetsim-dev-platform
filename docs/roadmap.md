@@ -10,7 +10,7 @@
 | P2 | In progress | Reproducible simulator/OpenSBI/Linux build + prebuilt rootfs |
 | P3 | Planned | SDK packaging, consumer example, consumer-side CI |
 | P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
-| P5 | In progress (M3 done) | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
+| P5 | In progress (M4 done) | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 
 ## P0 — skeleton (done)
 
@@ -91,8 +91,14 @@
   Spike's commit log. 167/171 match; four implementation-defined differences
   are documented skips.
 - [ ] riscv-arch-test integration and a QEMU cross-check.
-- [ ] **M4** — finalize the custom simulator CPU profile after U74/C908 work:
-  stable ISA subset, profile name, default-platform wiring and documentation.
+- [x] **M4** — finalize the custom simulator CPU profile after U74/C908 work:
+  `rhetsim-rv64imac` remains the stable Linux default and the new
+  `rhetsim-rv64-advanced` declares every implemented standard extension
+  (including F/D) and is the home for future standard extensions. The
+  transitional `rhetsim-rv64ima` is now a test-only fixture. The
+  `riscv-virt-advanced` reference platform is wired into the ISA/JIT/Spike
+  tests, the boot matrix and dev-platform profile selection; README and
+  build docs document the profile set.
 - [ ] **M5** — SoC / Board / Machine topology (last task):
   - Split simulator platform sources into three declarative layers:
     - **SoC** — chip-level units, buses, interrupt controllers, address map and CPU

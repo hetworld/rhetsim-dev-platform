@@ -69,7 +69,8 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   `src/` when `repos/rhetsim` is available.
 - An instance selects its CPU/platform profile with `[platform] profile` in
   `instance.toml`: `custom` (default, uses the instance's `platform.toml`),
-  `u74`, `c908` or `c908-full` (reference files
+  `advanced` (the simulator's complete standard profile), `u74`, `c908` or
+  `c908-full` (reference files
   `platforms/reference/server/riscv-virt-<profile>.{toml,dtb}` from the simulator
   source). `build` copies the selected manifest to `bin/<manifest>` and the DTB
   to `bin/<dtb>`; `start` uses those by default, and `RHETSIM_MANIFEST` /
@@ -131,8 +132,8 @@ instructions, honours writes that clear bits in `misa`, and its `time` CSR does
 not advance in the default configuration.
 
 `test boot-matrix` boots every CPU profile (`custom`, `u74`, `c908`,
-`c908-full`) with the reference manifest/DTB from the simulator source tree and
-checks each run for:
+`c908-full`, `advanced`) with the reference manifest/DTB from the simulator
+source tree and checks each run for:
 
 - the `Linux version` and `RHETSIM_INIT_*` markers,
 - two-CPU `/proc/interrupts` snapshots whose PLIC and local-interrupt counts are
@@ -218,14 +219,19 @@ Optional maintainer tools (not part of `./run.sh build`):
 
 ## Important details
 
-- The CPU is `rhetsim-rv64imac` (I/M/A/C, no F/D), so user space must use the
-  `lp64` soft-float ABI. RISC-V CPU units choose a profile with `cpu_type`:
-  `rhetsim-rv64ima`, `rhetsim-rv64imac` (default), `sifive-u74`, `thead-c908`,
-  or `thead-c908-full` (C908 plus Smepmp and the XThead vendor extensions).
+- The default CPU is `rhetsim-rv64imac` (I/M/A/C + S/U + Zicsr/Zifencei/Sstc,
+  no F/D), so user space must use the `lp64` soft-float ABI. RISC-V CPU units
+  choose a profile with `cpu_type`: `rhetsim-rv64imac` (default),
+  `rhetsim-rv64-advanced` (every implemented standard extension, including
+  F/D; grows as new standard extensions land), `sifive-u74`, `thead-c908`, or
+  `thead-c908-full` (C908 plus Smepmp and the XThead vendor extensions).
   All registered profiles are fully implemented; the CLI rejects any profile
   whose declared extensions are not implemented.
   A distro `riscv64-linux-gnu` toolchain defaults to `lp64d` and will fault.
   Always use the sysroot's `musl-gcc` for target programs.
+  `rhetsim-rv64-advanced` advertises F/D, but the default kernel is built with
+  `CONFIG_FPU=n`; enable FPU in the kernel (and use an lp64d userland) before
+  expecting floating-point code to run.
 - The optional sysroot built by `tools/toolchain/` is static-only
   (`make install SHARED_LIBS=`); it has no `libc.so`, matching the static user
   space. `musl-gcc` generates its specs file from `lib/musl-gcc.specs.in` at run
