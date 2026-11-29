@@ -118,6 +118,11 @@ Simulator validation:
 integration test skips when its sibling firmware/kernel artifacts are absent; use
 `test boot` for the platform-level boot check.
 
+JIT tiering is controlled by `RHETSIM_JIT_HOT` (default 64): a block start is
+interpreted until it has been seen that many times, then compiled. Set it to
+`1` for compile-on-first. `./run.sh bench --runs N` reports wall time and the
+per-hart counters (`compiles`, `compile_ms`, `fast_hits/misses`, `tier_skips`).
+
 `test isa` fetches the pinned `riscv-tests` repository into
 `workspace/shared/isa-tests/<ref>/`, builds the `rv64*-p-*` tests with the Linux
 RISC-V cross toolchain, and runs each test through both the JIT and the

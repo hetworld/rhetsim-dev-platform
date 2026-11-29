@@ -7,6 +7,6 @@
 - [Soft-float BusyBox toolchain](softfloat-busybox-toolchain.md) — rv64ima lp64 musl sysroot, patched specs/libgcc, build script
 - [Dev-platform architecture](dev-platform-architecture.md) — planned dev-platform vs software-dev-platform split, decisions, open questions
 - [Dev-platform layout](dev-platform-layout.md) — final repo layout, instance model, patch layering and build conventions
-- [JIT performance tuning](jit-perf-tuning.md) — 78.1s→23.6s boot stats, commit 68efa75, failed inlining experiment
+- [JIT performance tuning](jit-perf-tuning.md) — tiering 24.2s→3.1s, TB cache, failed inlining experiment
 - [Spike difftest](spike-difftest.md) — p-test trace comparison, ISA string and skip reasons
-- [Current plan](current-plan.md) — 2026-11-30 state; P0/P1/P2/M4/M5 + quick CLI done, next JIT performance
+- [Current plan](current-plan.md) — 2026-11-30 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT done, next long TB/chaining

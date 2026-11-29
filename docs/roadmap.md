@@ -12,6 +12,7 @@
 | P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 | P6 | Done | QEMU-style quick CLI + generated device trees |
+| P7 | In progress | JIT performance: tiering done, long TB/chaining next |
 
 ## P0 — skeleton (done)
 
@@ -139,3 +140,13 @@ device models from M1–M4.
 - [x] Migration path: `--print-manifest`, `--print-dtb`, `--dtb-out`.
 - Verified with generated-DTB boots for all four compositions, an external DTB
   with `-append`, and the five-profile flat boot matrix.
+
+## P7 — JIT performance (in progress)
+
+- [x] Compile-time counters and a two-level TB cache (`4686a8d`).
+- [x] Block tiering via `RHETSIM_JIT_HOT` (default 64): compile-on-first
+  24.2 s → 3.1 s; the interpreter is 6.7 s. Five-profile matrix, JIT difftest,
+  ISA and Spike pass (`43c3b6c`).
+- [ ] Longer TBs + direct chaining.
+- [ ] Register residency and an inline softmmu fast path.
+- [ ] WFI idle fast-forward, page-level TB invalidation, MTTCG.
