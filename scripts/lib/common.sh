@@ -3,6 +3,33 @@
 set -euo pipefail
 
 ROOT="${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+
+# The simulator's Cargo.lock is format v4, which needs Rust >= 1.78. If the
+# cargo on PATH is missing or too old and a suitable rustup toolchain is
+# installed, prefer the rustup one. Hosts with a suitable system cargo keep
+# their PATH untouched, and hosts without rustup are left alone so check-host.sh
+# can report the real problem instead of silently shadowing anything.
+cargo_supports_lockfile_v4() {
+    local bin="${1:-cargo}" v major minor
+    v="$("$bin" --version 2>/dev/null)" || return 1
+    v="${v#cargo }"
+    v="${v%% *}"
+    IFS=. read -r major minor _ <<<"$v" || return 1
+    [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
+    (( major > 1 || (major == 1 && minor >= 78) ))
+}
+
+_rustup_cargo="${CARGO_HOME:-${HOME:-}/.cargo}/bin/cargo"
+if [ -x "$_rustup_cargo" ]; then
+    _path_cargo="$(command -v cargo 2>/dev/null || true)"
+    if { [ -z "$_path_cargo" ] || ! cargo_supports_lockfile_v4 "$_path_cargo"; } &&
+        cargo_supports_lockfile_v4 "$_rustup_cargo"; then
+        PATH="$(dirname "$_rustup_cargo"):$PATH"
+        export PATH
+    fi
+fi
+unset _rustup_cargo _path_cargo
+
 ENV_DIR="$ROOT/env"
 REPOS_DIR="$ROOT/repos"
 WORKSPACE_DIR="$ROOT/workspace"

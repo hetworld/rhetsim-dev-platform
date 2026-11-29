@@ -22,12 +22,18 @@ optional=(tmux jq zstd xz bzip2)
 missing=0
 [ "$QUIET" -eq 1 ] || echo "Required:"
 for cmd in "${required[@]}"; do
-    if command -v "$cmd" >/dev/null 2>&1; then
-        [ "$QUIET" -eq 1 ] || printf '  ok    %-28s %s\n' "$cmd" "$("$cmd" --version 2>/dev/null | head -n1 || true)"
-    else
+    if ! command -v "$cmd" >/dev/null 2>&1; then
         printf '  MISS  %s\n' "$cmd"
         missing=$((missing + 1))
+        continue
     fi
+    if [ "$cmd" = cargo ] && ! cargo_supports_lockfile_v4 "$(command -v cargo)"; then
+        printf '  OLD   %-28s %s (need >= 1.78 for Cargo.lock v4)\n' \
+            "$cmd" "$("$cmd" --version 2>/dev/null | head -n1 || true)"
+        missing=$((missing + 1))
+        continue
+    fi
+    [ "$QUIET" -eq 1 ] || printf '  ok    %-28s %s\n' "$cmd" "$("$cmd" --version 2>/dev/null | head -n1 || true)"
 done
 
 [ "$QUIET" -eq 1 ] || echo "Optional:"
@@ -40,6 +46,6 @@ for cmd in "${optional[@]}"; do
 done
 
 if [ "$missing" -ne 0 ]; then
-    die "$missing required command(s) missing"
+    die "$missing required command(s) missing or unusable"
 fi
 [ "$QUIET" -eq 1 ] || echo "Host looks good."

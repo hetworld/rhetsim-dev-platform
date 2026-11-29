@@ -9,8 +9,14 @@ Run:
 ```
 
 Required: `git`, `make`, `gcc`, `bison`, `flex`, `bc`, `python3` (3.8+), Rust
-(`cargo`, `rustc` 1.75+), `flock`, `cpio`, `file`, `sha256sum`, `tar`, `curl`,
-and the RISC-V cross toolchain (`riscv64-linux-gnu-{gcc,ar,objcopy,nm}`).
+(`cargo`, `rustc` 1.78+, needed to read the simulator's `Cargo.lock` v4),
+`flock`, `cpio`, `file`, `sha256sum`, `tar`, `curl`, and the RISC-V cross
+toolchain (`riscv64-linux-gnu-{gcc,ar,objcopy,nm}`).
+
+If the `cargo` on `PATH` is older than 1.78 (for example Ubuntu 22.04's 1.75)
+and rustup is installed under `$CARGO_HOME` (default `~/.cargo`), the project
+scripts automatically prefer the rustup toolchain. A suitable system `cargo` is
+never shadowed.
 
 On Ubuntu 22.04 the cross toolchain comes from `gcc-riscv64-linux-gnu` and
 `binutils-riscv64-linux-gnu`.
