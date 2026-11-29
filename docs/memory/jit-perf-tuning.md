@@ -1,11 +1,11 @@
 ---
 name: jit-perf-tuning
-description: "RISC-V JIT performance: tiering 24.2s→3.1s, two-level TB cache, failed inlining experiment"
+description: "RISC-V JIT performance: tiering 24.2s→3.1s, fast TLB, negative chaining/opt/tier-up experiments"
 metadata:
   node_type: memory
   type: project
   originSessionId: e4bea1a5-f3ee-41f7-9ee4-07224a46e9f9
-  modified: 2026-11-30T03:00:00+08:00
+  modified: 2026-11-30T20:00:00+08:00
 ---
 
 Boot-to-init benchmark (kernel Image #7 with BusyBox initramfs, 2 harts, ~134M steps, release CLI, JIT on):
@@ -45,14 +45,45 @@ which proved compilation was the bottleneck. Tiering is the ~8x win and makes
 the JIT ~2.2x faster than the interpreter. The five-profile boot matrix, JIT
 difftest, ISA 171/171 and Spike 167/171 pass with tiering.
 
+2026-11-30 fast TLB (rhetsim `4fc489d`, pushed; dev-platform pin `5d3fd67`):
+`FAST_TLB_SIZE` 256 → 1024 and the hard-coded `0xFF` index mask in the four
+emitted load/store fast paths became `FAST_TLB_MASK`. Same boot harness:
+
+| Metric | 256 entries | 1024 entries |
+|---|---:|---:|
+| slow loads | 245,935 | 77,278 (-68%) |
+| slow stores | 48,386 | 39,580 (-18%) |
+| wall (median) | ~3.1-3.2 s | ~3.1-3.2 s |
+| compile | ~530-540 ms | ~540 ms |
+
+The inline TLB fast path was already present, so misses were not the
+bottleneck; the change is kept for memory-heavy guests and removing the magic
+mask, not for boot time. `jit-memory-fastpath` is merged into `dev` and
+verified with workspace tests, ISA 171/171, and the five-profile boot matrix.
+
 Failed experiment: inlining conditional-branch fall-through into the same native block (to raise the 5.6-insn average block length) made Linux hang in very early boot (only OpenSBI output; PC in `ct_kernel_exit`). It was fully reverted and not root-caused.
 
-Remaining ideas, roughly by value: longer TBs + direct chaining (the next lever;
-retry fall-through inlining with tiering in place); register residency and an
-inline softmmu fast path (every guest load/store currently calls a Rust helper);
-WFI idle fast-forward (interactive mode burns a host core while the guest is
-idle); page-level TB invalidation. Tiered compilation and the direct-mapped TB
-cache are done.
+Negative JIT experiments (2026-11-30, local branches only, not merged):
+
+| Branch | Commit | Idea | Result |
+|---|---|---|---|
+| `jit-chaining` | `53f672d` | long TBs + direct chaining | ~4% at chain=16; chain>=64 hangs early Linux boot deterministically (also with `RHETSIM_JIT_HOT=1`), not root-caused |
+| `jit-opt-level` | `6e281d7` | global `opt_level=speed` | broke FP flags (`fcsr` JIT 0 vs interpreter 25); comment-only record |
+| `jit-opt-split` | `55ab0f8` | FP blocks `none` / integer blocks `speed` | FP-safe, but compile +40% (0.54→0.77 s) and wall +12% (3.18→3.58 s) |
+| `jit-tier-up` | `617c837` | compile `none` first, recompile hot integer blocks at `speed` | threshold 10k: 133 promotions, 3.12 s vs 3.08 s, compile +19 ms; 1k: 960 promotions, 3.34 s; no measurable speedup, default disabled |
+
+Takeaway: blocks average ~5 guest instructions and are dominated by dispatch
+and helper calls, so Cranelift optimization levels do not buy wall time on the
+boot workload; they only add compile time. Further codegen tuning needs a
+compute-bound benchmark (Dhrystone/CoreMark). The dual-module/tier-up
+infrastructure stays on the branches.
+
+Remaining ideas, roughly by value: WFI idle fast-forward (interactive and quick
+mode currently spin a host core while the guest idles); a compute-bound
+benchmark to make codegen work measurable; register residency and further
+softmmu/AMO inlining; page-level TB invalidation; MTTCG for host parallelism.
+Long TBs + chaining are blocked on the chain>=64 hang and had only ~4% upside
+at chain=16.
 
 **Why:** the performance state and the negative result are not in git history yet, and the numbers/variables are easy to lose.
 **How to apply:** re-measure with the same benchmark after any JIT change; keep `RHETSIM_JIT_STATS` instrumentation for A/B runs. See [[dev-platform-architecture]] for how these builds feed the planned SDK.

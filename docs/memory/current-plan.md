@@ -36,6 +36,14 @@ interpreter, and compilation fell from ~12.2 s to ~0.5 s. A two-level TB cache
 and compile-time counters landed in `4686a8d`. The five-profile boot matrix,
 JIT difftest, ISA 171/171 and Spike 167/171 pass.
 
+Fast TLB is merged on rhetsim `dev` (`4fc489d`, pushed): 1024 entries (was
+256) with the index mask derived from the size instead of a hard-coded `0xFF`.
+slow loads drop 68% and slow stores 18% while boot wall time stays ~3.1-3.2 s.
+The other JIT experiments from this round (long TB/chaining, global and
+dual-module `opt_level=speed`, hot-block tier-up) were measured and left on
+unmerged branches: none beat the tiered baseline on the boot workload. Details
+and the branch/commit list are in [[jit-perf-tuning]].
+
 P2 dev-platform platform integration is also complete: an instance selects
 `[platform] profile = custom | advanced | u74 | c908 | c908-full` in
 `instance.toml`; `build` materializes the profile manifest/DTB into `bin/` and
@@ -44,24 +52,33 @@ P2 dev-platform platform integration is also complete: an instance selects
 follows the selected profile. Verified with instance-selected u74 and c908-full
 boots plus the full five-profile boot matrix.
 
-State when this note was written: rhetsim local `dev` = `43c3b6c` (M5 topology
-layers, quick CLI/DTB generation, tiered JIT); dev-platform `main` pins
-`43c3b6c` and keeps `./run.sh test difftest`, its CI step and the
-`device-tree-compiler` dependency. `cargo fmt/clippy/test --workspace`, layered
-boots for `riscv-virt`/`advanced`/`k230`/`visionfive2`, quick-mode generated-DTB
-boots, an external DTB with `-append`, and the five-profile boot matrix pass.
-The tiered JIT benchmarks at 3.1 s median vs 6.7 s no-JIT. The boot-matrix shell
-check now anchors its markers because the echoed command line used to match an
-unanchored grep. The 171-test ISA run and the Spike difftest (167/171, four
-documented skips) pass.
+State when this note was written: rhetsim local `dev` = `4fc489d` (M5 topology
+layers, quick CLI/DTB generation, tiered JIT, fast TLB), pushed to
+`origin/dev`; dev-platform `main` = `5d3fd67` pins `4fc489d` and keeps
+`./run.sh test difftest`, its CI step and the `device-tree-compiler`
+dependency. `repos/` was fetched and `./run.sh verify-lock` passes.
+`cargo fmt/clippy/test --workspace`, layered boots for
+`riscv-virt`/`advanced`/`k230`/`visionfive2`, quick-mode generated-DTB boots,
+an external DTB with `-append`, and the five-profile boot matrix pass. The
+tiered JIT with the fast TLB benchmarks at ~3.1-3.2 s median vs 6.7 s no-JIT.
+The boot-matrix shell check anchors its markers because the echoed command line
+used to match an unanchored grep. The 171-test ISA run and the Spike difftest
+(167/171, four documented skips) pass.
 
 Next work:
 
-- **P3 performance**: tiering landed (24.2 s → 3.1 s). Remaining JIT time is
-  per-block dispatch/state copies and memory helpers; compilation is ~0.5 s.
-  Next: longer TBs + direct chaining, register residency, an inline softmmu
-  fast path, WFI idle fast-forward and page-level invalidation. Measure with
-  `./run.sh bench --runs N` and `RHETSIM_JIT_HOT`.
+- **P7 performance**: tiering and the fast TLB landed (24.2 s → ~3.1 s; slow
+  loads -68%). The remaining measured cost is per-block dispatch/state copies
+  and helper calls. Next is WFI idle fast-forward: interactive and quick-mode
+  runs currently spin a host core while the guest idles. After that, build a
+  compute-bound benchmark (Dhrystone/CoreMark) before any further codegen
+  tuning; register residency, AMO/softmmu inlining, page-level invalidation and
+  MTTCG are the larger open items. Long TB/chaining is blocked on the chain>=64 hang and had
+  only ~4% upside at chain=16. Measure with `./run.sh bench --runs N` and
+  `RHETSIM_JIT_HOT`.
+- **P3 SDK/release** is the next product milestone: first SDK bundle with
+  sysroot and kernel config/headers, the `sdk/examples/hello` consumer, and
+  release automation (P4).
 - Optional: embedded DTB source (`FW_FDT_PATH`/kernel built-in DTB) with the
   planned embedded > external > generated precedence, plus `-device`-style
   quick-mode extensions.

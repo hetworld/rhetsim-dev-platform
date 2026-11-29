@@ -1,7 +1,7 @@
 # Roadmap
 
-> Current focus: simulator performance tuning (JIT). SDK/release (P3/P4) are
-> planned but not an active workstream.
+> Current focus: JIT performance wrap-up (WFI idle fast-forward). SDK/release
+> (P3/P4) are the next product workstream.
 
 | Phase | Status | Goal |
 |---|---|---|
@@ -12,7 +12,7 @@
 | P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 | P6 | Done | QEMU-style quick CLI + generated device trees |
-| P7 | In progress | JIT performance: tiering done, long TB/chaining next |
+| P7 | In progress | JIT performance: tiering + fast TLB done, WFI idle next |
 
 ## P0 — skeleton (done)
 
@@ -147,6 +147,15 @@ device models from M1–M4.
 - [x] Block tiering via `RHETSIM_JIT_HOT` (default 64): compile-on-first
   24.2 s → 3.1 s; the interpreter is 6.7 s. Five-profile matrix, JIT difftest,
   ISA and Spike pass (`43c3b6c`).
-- [ ] Longer TBs + direct chaining.
-- [ ] Register residency and an inline softmmu fast path.
-- [ ] WFI idle fast-forward, page-level TB invalidation, MTTCG.
+- [x] Fast TLB: 256 → 1024 entries with the mask derived from the size
+  (`4fc489d`). slow loads -68%, slow stores -18%, boot wall unchanged
+  (~3.1 s); verified with workspace tests, ISA 171/171 and the boot matrix.
+- [ ] WFI idle fast-forward (next): quick-mode and interactive runs currently
+  spin a host core while the guest is idle.
+- [ ] Compute-bound benchmark (Dhrystone/CoreMark) to make codegen changes
+  measurable; then register residency, AMO/softmmu inlining, page-level TB
+  invalidation and MTTCG.
+- Measured and not merged: long TB/chaining (~4% at chain=16, hangs at
+  chain>=64), global/dual-module `opt_level=speed` (FP-flag and compile-time
+  regressions), hot-block tier-up (no code-quality win). See
+  `docs/memory/jit-perf-tuning.md`.
