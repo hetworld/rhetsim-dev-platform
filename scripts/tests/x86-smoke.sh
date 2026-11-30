@@ -67,6 +67,7 @@ HVC_READY="RHETSIM_X86_SMOKE_HVC_READY"
 BOOT_INPUT_QUICK="smoke-quick"
 BOOT_INPUT_MANIFEST="smoke-manifest"
 BOOT_INPUT_INTX="smoke-intx"
+BOOT_INPUT_REBOOT="smoke-reboot"
 BOOT_INPUT_QCOW2="smoke-qcow2"
 BOOT_INPUT_QCOW2_REOPEN="smoke-qcow2-reopen"
 BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
@@ -213,6 +214,18 @@ cat > "$WORK/rootfs/init" <<'INIT'
 /bin/busybox mount -t proc proc /proc
 /bin/busybox mount -t sysfs sysfs /sys
 exec >/dev/ttyS0 2>&1 </dev/ttyS0
+# A dedicated smoke boot asks for one ACPI reset; the marker persists in the
+# rootfs so the next boot powers off instead of looping.
+if /bin/busybox grep -q "rhetsim.reboot=1" /proc/cmdline; then
+    if [ -f /root/rebooted ]; then
+        echo RHETSIM_X86_SMOKE_REBOOT_DONE
+    else
+        echo 1 > /root/rebooted
+        /bin/busybox sync
+        echo RHETSIM_X86_SMOKE_REBOOT_REQUEST
+        /bin/busybox reboot -f
+    fi
+fi
 # Do the hvc0 handshake before any ttyS0 marker: COM1 output is drained
 # asynchronously, so a marker written while the guest switches to hvc0 can be
 # interleaved with the virtio-console bytes.
@@ -320,15 +333,16 @@ expect_rng() {
 }
 
 run_quick_boot() {
-    local name="$1" image="$2" input="$3"
+    local name="$1" image="$2" input="$3" cmdline="$4"
+    shift 4
     boot_with_input "$name" "$input" \
         "$SIM" -machine x86-kvm -kernel "$KERNEL" -m 512M \
-        -append "$CMDLINE" --virtio-blk "$image" --virtio-console --virtio-rng \
-        --boot-timeout "$BOOT_TIMEOUT" -nographic
+        -append "$cmdline" --virtio-blk "$image" --virtio-console --virtio-rng \
+        --boot-timeout "$BOOT_TIMEOUT" -nographic "$@"
 }
 
 log "booting quick mode"
-run_quick_boot quick "$IMG" "$BOOT_INPUT_QUICK"
+run_quick_boot quick "$IMG" "$BOOT_INPUT_QUICK" "$CMDLINE"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDA_OK"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_QUICK"
@@ -366,10 +380,7 @@ expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
 expect_marker "$LAST_LOG" "reboot: Power down"
 
 log "booting INTx mode (pci=nomsi)"
-boot_with_input intx "$BOOT_INPUT_INTX" \
-    "$SIM" -machine x86-kvm -kernel "$KERNEL" -m 512M \
-    -append "$CMDLINE pci=nomsi" --virtio-blk "$IMG" --virtio-console --virtio-rng \
-    --boot-timeout "$BOOT_TIMEOUT" -nographic
+run_quick_boot intx "$IMG" "$BOOT_INPUT_INTX" "$CMDLINE pci=nomsi"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDA_OK"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_INTX"
@@ -377,6 +388,18 @@ expect_rng "$LAST_LOG"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_EXISTING"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
 expect_marker "$LAST_LOG" "reboot: Power down"
+
+log "booting reboot mode (ACPI reset)"
+run_quick_boot reboot "$IMG" "$BOOT_INPUT_REBOOT" "$CMDLINE rhetsim.reboot=1" \
+    --max-reboots 1
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_REBOOT_REQUEST"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_REBOOT_DONE"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_REBOOT"
+expect_rng "$LAST_LOG"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
+expect_marker "$LAST_LOG" "reboot: Power down"
+[ "$(grep -c 'Linux version' "$LAST_LOG")" -ge 2 ] ||
+    die "reboot boot did not reboot (single Linux boot)"
 
 QCOW2_TESTED=0
 if command -v qemu-img >/dev/null 2>&1; then
@@ -387,7 +410,7 @@ if command -v qemu-img >/dev/null 2>&1; then
     base_sha="$(sha256sum "$QCOW" | awk '{print $1}')"
 
     log "booting qcow2 (read-only base, COW overlay)"
-    run_quick_boot qcow2 "$QCOW" "$BOOT_INPUT_QCOW2"
+    run_quick_boot qcow2 "$QCOW" "$BOOT_INPUT_QCOW2" "$CMDLINE"
     expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
     expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDA_OK"
     expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_QCOW2"
@@ -400,7 +423,7 @@ if command -v qemu-img >/dev/null 2>&1; then
         die "qcow2 base image changed during boot"
 
     log "rebooting qcow2 to reopen the COW overlay"
-    run_quick_boot qcow2-reopen "$QCOW" "$BOOT_INPUT_QCOW2_REOPEN"
+    run_quick_boot qcow2-reopen "$QCOW" "$BOOT_INPUT_QCOW2_REOPEN" "$CMDLINE"
     expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_QCOW2_REOPEN"
     expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
     expect_marker "$LAST_LOG" "reboot: Power down"
@@ -413,9 +436,9 @@ else
 fi
 
 if [ "$QCOW2_TESTED" -eq 1 ]; then
-    log "x86 smoke test passed (raw quick + manifest + INTx, qcow2 COW)"
+    log "x86 smoke test passed (raw quick + manifest + INTx + reboot, qcow2 COW)"
 else
-    log "x86 smoke test passed (raw quick + manifest + INTx; qcow2 skipped)"
+    log "x86 smoke test passed (raw quick + manifest + INTx + reboot; qcow2 skipped)"
 fi
 if [ "$KEEP" -eq 1 ]; then
     log "logs kept under $WORK"
