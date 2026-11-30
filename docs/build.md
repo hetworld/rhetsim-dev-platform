@@ -112,6 +112,7 @@ Simulator validation:
 ./run.sh test isa riscv-virt-2hart             # riscv-tests through JIT + interpreter
 ./run.sh test difftest riscv-virt-2hart        # instruction-level diff against Spike
 ./run.sh bench --runs 3                        # boot wall time + JIT counters
+./run.sh bench --compute --runs 3              # guest compute workload (add --no-jit to compare)
 ```
 
 `test sim` uses the instance worktree when present. The rhetsim `linux_boot`
@@ -122,6 +123,13 @@ JIT tiering is controlled by `RHETSIM_JIT_HOT` (default 64): a block start is
 interpreted until it has been seen that many times, then compiled. Set it to
 `1` for compile-on-first. `./run.sh bench --runs N` reports wall time and the
 per-hart counters (`compiles`, `compile_ms`, `fast_hits/misses`, `tier_skips`).
+
+`./run.sh bench --compute` boots the instance interactively, waits for the
+guest shell and runs a BusyBox awk integer loop (10,000 iterations by default,
+`--iterations N` to change it). It reports host wall time per run and the
+median, plus the JIT counters; add `--no-jit` to measure the interpreter.
+Two-hart scheduling and per-hart JIT caches add run-to-run variance, so compare
+medians. A Dhrystone/CoreMark port can use the same mode later.
 
 `test isa` fetches the pinned `riscv-tests` repository into
 `workspace/shared/isa-tests/<ref>/`, builds the `rv64*-p-*` tests with the Linux

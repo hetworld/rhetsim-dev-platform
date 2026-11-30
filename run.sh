@@ -27,7 +27,7 @@ Commands:
   publish [opts]               Publish an SDK (dry run by default)
   test [smoke|boot|boot-matrix|isa|difftest|sim|consumer]
                                Run tests (default: smoke)
-  bench [opts]                 Benchmark the Linux boot (JIT stats)
+  bench [opts]                 Benchmark the Linux boot or a guest compute workload
   gc [opts]                    Garbage-collect the shared build cache
   pin <component> [ref]        Pin/update a component in env/versions.toml
   verify-lock                  Verify repos/ matches env/versions.toml

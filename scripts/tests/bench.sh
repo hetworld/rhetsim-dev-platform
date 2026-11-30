@@ -8,23 +8,31 @@ source "$ROOT/scripts/lib/common.sh"
 
 INSTANCE="$DEFAULT_INSTANCE"
 RUNS=3
+RUNS_SET=0
 STEPS="${BOOT_STEPS:-200000000}"
 TIMEOUT="${BENCH_TIMEOUT:-180}"
 NO_JIT=0
+COMPUTE=0
+ITERATIONS="${BENCH_ITERATIONS:-10000}"
 while [ $# -gt 0 ]; do
     case "$1" in
         --instance) INSTANCE="$2"; shift 2 ;;
         --instance=*) INSTANCE="${1#*=}"; shift ;;
-        --runs) RUNS="$2"; shift 2 ;;
-        --runs=*) RUNS="${1#*=}"; shift ;;
+        --runs) RUNS="$2"; RUNS_SET=1; shift 2 ;;
+        --runs=*) RUNS="${1#*=}"; RUNS_SET=1; shift ;;
         --steps) STEPS="$2"; shift 2 ;;
         --steps=*) STEPS="${1#*=}"; shift ;;
         --timeout) TIMEOUT="$2"; shift 2 ;;
         --timeout=*) TIMEOUT="${1#*=}"; shift ;;
         --no-jit) NO_JIT=1; shift ;;
+        --compute) COMPUTE=1; shift ;;
+        --iterations) ITERATIONS="$2"; shift 2 ;;
+        --iterations=*) ITERATIONS="${1#*=}"; shift ;;
         --help|-h)
             echo "usage: $0 [--instance NAME] [--runs N] [--steps N] [--timeout SEC] [--no-jit]"
-            echo "  runs the Linux boot with RHETSIM_JIT_STATS=1 and reports wall time/steps"
+            echo "          [--compute] [--iterations N]"
+            echo "  default: runs the Linux boot with RHETSIM_JIT_STATS=1 and reports wall time/steps"
+            echo "  --compute: runs a guest compute workload (BusyBox awk loop) and reports wall time"
             exit 0
             ;;
         *) die "unknown argument: $1" ;;
@@ -40,6 +48,113 @@ done
 require_cmd timeout
 require_cmd awk
 require_cmd mktemp
+
+# Guest compute workload: BusyBox awk runs a tight integer loop, giving a
+# compute-bound guest binary that exercises the interpreter/JIT without I/O.
+# The marker is split in the awk source ("AWK" "DONE") so the echoed command
+# line does not match the output marker.
+run_compute_bench() {
+    require_cmd setsid
+    require_cmd mkfifo
+    require_cmd date
+
+    local tmp fifo uart simlog pid offset start_ns end_ns elapsed_ms found
+    local deadline run_id result median_ms
+    local results=()
+    local extra=()
+
+    tmp="$(mktemp -d)"
+    fifo="$tmp/in"
+    uart="$tmp/uart"
+    simlog="$tmp/sim.log"
+    mkfifo "$fifo"
+    [ "$NO_JIT" -eq 1 ] && extra+=(--no-jit)
+    run_id="bench-compute-$(date -u +%Y%m%dT%H%M%SZ)"
+
+    RHETSIM_JIT_STATS=1 setsid "$ROOT/run.sh" start "$INSTANCE" --no-lock \
+        --run-id "$run_id" "${extra[@]}" < "$fifo" > "$uart" 2> "$simlog" &
+    pid=$!
+    exec 7>"$fifo"
+
+    deadline=$((SECONDS + TIMEOUT))
+    until grep -aq 'RHETSIM_INIT_OK' "$uart" 2>/dev/null; do
+        if [ "$SECONDS" -ge "$deadline" ] || ! kill -0 "$pid" 2>/dev/null; then
+            tail -n 20 "$uart" >&2 || true
+            exec 7>&-
+            kill -TERM -"$pid" 2>/dev/null || true
+            rm -rf "$tmp"
+            die "compute bench: guest did not reach RHETSIM_INIT_OK"
+        fi
+        sleep 0.2
+    done
+    # /init takes a real-time-paced 1 s sleep before it execs the shell.
+    sleep 1.5
+    printf '\n' >&7
+    deadline=$((SECONDS + 15))
+    until grep -aq '~ #' "$uart" 2>/dev/null; do
+        if [ "$SECONDS" -ge "$deadline" ]; then
+            tail -n 20 "$uart" >&2 || true
+            exec 7>&-
+            kill -TERM -"$pid" 2>/dev/null || true
+            rm -rf "$tmp"
+            die "compute bench: guest shell prompt not seen"
+        fi
+        sleep 0.1
+    done
+
+    log "compute benchmark: instance=$INSTANCE iterations=$ITERATIONS runs=$RUNS no_jit=$NO_JIT"
+    for i in $(seq 1 "$RUNS"); do
+        offset=$(wc -c < "$uart")
+        start_ns=$(date +%s%N)
+        printf "awk 'BEGIN{for(i=0;i<%s;i++)s+=i%%7; print \"AWK\" \"DONE\", s}'\n" \
+            "$ITERATIONS" >&7
+        found=0
+        deadline=$((SECONDS + TIMEOUT))
+        while [ "$SECONDS" -lt "$deadline" ]; do
+            if tail -c +$((offset + 1)) "$uart" | grep -aq 'AWKDONE'; then
+                found=1
+                break
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then
+                break
+            fi
+            sleep 0.05
+        done
+        end_ns=$(date +%s%N)
+        if [ "$found" -ne 1 ]; then
+            tail -n 30 "$uart" >&2 || true
+            exec 7>&-
+            kill -TERM -"$pid" 2>/dev/null || true
+            rm -rf "$tmp"
+            die "compute bench: run $i did not finish (iterations=$ITERATIONS)"
+        fi
+        elapsed_ms=$(( (end_ns - start_ns) / 1000000 ))
+        results+=("$elapsed_ms")
+        result="$(tail -c +$((offset + 1)) "$uart" | grep -a 'AWKDONE' | tail -1)"
+        printf 'run %d: %6d ms  [%s]\n' "$i" "$elapsed_ms" "$result"
+    done
+
+    median_ms="$(printf '%s\n' "${results[@]}" | sort -n | awk '{a[NR]=$1} END { if (NR==0) {print 0} else if (NR%2) {print a[(NR+1)/2]} else {print int((a[NR/2]+a[NR/2+1])/2)} }')"
+    log "compute median: ${median_ms} ms (iterations=$ITERATIONS, runs=$RUNS, no_jit=$NO_JIT)"
+
+    printf '\001x' >&7 2>/dev/null || true
+    local wait_ticks=0
+    while kill -0 "$pid" 2>/dev/null && [ "$wait_ticks" -lt 50 ]; do
+        sleep 0.1
+        wait_ticks=$((wait_ticks + 1))
+    done
+    exec 7>&-
+    kill -TERM -"$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    grep -m1 'jit-stats hart=0' "$simlog" || true
+    rm -rf "$tmp"
+}
+
+if [ "$COMPUTE" -eq 1 ]; then
+    [ "$RUNS_SET" -eq 0 ] && RUNS=1
+    run_compute_bench
+    exit 0
+fi
 
 args=(--instance "$INSTANCE" --batch --steps "$STEPS")
 [ "$NO_JIT" -eq 1 ] && args+=(--no-jit)

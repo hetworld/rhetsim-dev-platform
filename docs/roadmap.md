@@ -1,8 +1,8 @@
 # Roadmap
 
-> Current focus: JIT performance — WFI idle fast-forward is done; a
-> compute-bound benchmark is next. SDK/release (P3/P4) are the next product
-> workstream.
+> Current focus: JIT performance — WFI idle fast-forward and the guest compute
+> benchmark are done; codegen work is next. SDK/release (P3/P4) are the next
+> product workstream.
 
 | Phase | Status | Goal |
 |---|---|---|
@@ -157,9 +157,11 @@ device models from M1–M4.
   3.55 s → 3.09 s, JIT execs 8.71M → 6.91M, interactive idle host CPU
   ~100% → ~19% of a core. Also fixed the Sstc idle hang (immediate IRQ poll
   after interrupt-enable CSR writes, exec stops at the WFI boundary).
-- [ ] Compute-bound benchmark (Dhrystone/CoreMark) to make codegen changes
-  measurable; then register residency, AMO/softmmu inlining, page-level TB
-  invalidation and MTTCG.
+- [x] Guest compute benchmark (`./run.sh bench --compute`): BusyBox awk
+  integer loop; JIT 1.25 s vs interpreter 7.6 s median (10k iterations,
+  3 runs). A Dhrystone/CoreMark port can plug into the same mode later.
+- [ ] Register residency, AMO/softmmu inlining, page-level TB invalidation and
+  MTTCG, measured with both the boot and compute benchmarks.
 - Measured and not merged: long TB/chaining (~4% at chain=16, hangs at
   chain>=64), global/dual-module `opt_level=speed` (FP-flag and compile-time
   regressions), hot-block tier-up (no code-quality win). See

@@ -101,10 +101,20 @@ infrastructure stays on the branches.
 - Five-profile boot matrix (with shells), ISA 171/171, Spike 167/171 and the
   workspace tests pass.
 
-Remaining ideas, roughly by value: a compute-bound benchmark to make codegen
-work measurable; register residency and further softmmu/AMO inlining;
-page-level TB invalidation; MTTCG for host parallelism. Long TBs + chaining
-are blocked on the chain>=64 hang and had only ~4% upside at chain=16.
+2026-11-30 compute benchmark (`./run.sh bench --compute`): a BusyBox awk
+integer loop (`for(i=0;i<N;i++) s+=i%7`, 10,000 iterations) runs guest compute
+without I/O. Median of 3 on the custom profile: **JIT 1.25 s vs interpreter
+7.6 s** (~6x). Run-to-run variance is high (one run in each set was 3-5x
+slower), because the guest process can migrate between the two harts and each
+hart has its own JIT cache; compare medians and use more runs for regressions.
+The marker is split in the awk source (`"AWK" "DONE"`) so the echoed command
+line does not match the output marker. A Dhrystone/CoreMark port can replace
+or complement the awk loop in the same mode.
+
+Remaining ideas, roughly by value: register residency and further
+softmmu/AMO inlining; page-level TB invalidation; MTTCG for host parallelism;
+a Dhrystone/CoreMark port to complement the awk compute workload. Long TBs +
+chaining are blocked on the chain>=64 hang and had only ~4% upside at chain=16.
 
 **Why:** the performance state and the negative result are not in git history yet, and the numbers/variables are easy to lose.
 **How to apply:** re-measure with the same benchmark after any JIT change; keep `RHETSIM_JIT_STATS` instrumentation for A/B runs. See [[dev-platform-architecture]] for how these builds feed the planned SDK.

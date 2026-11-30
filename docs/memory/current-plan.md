@@ -53,6 +53,11 @@ execs 8.71M → 6.91M) and interactive shell idle host CPU dropped from ~100% to
 WFI boundary, and interrupt-enable CSR writes poll interrupts immediately so a
 pending timer is not missed by the short idle loop.
 
+A guest compute benchmark is available via `./run.sh bench --compute`: a
+BusyBox awk integer loop (10k iterations by default) reports host wall time per
+run and the median. On the custom profile the median of 3 is ~1.25 s with JIT
+vs ~7.6 s with `--no-jit`.
+
 P2 dev-platform platform integration is also complete: an instance selects
 `[platform] profile = custom | advanced | u74 | c908 | c908-full` in
 `instance.toml`; `build` materializes the profile manifest/DTB into `bin/` and
@@ -77,13 +82,13 @@ the Spike difftest (167/171, four documented skips) pass.
 Next work:
 
 - **P7 performance**: tiering, the fast TLB and WFI idle fast-forward landed
-  (24.2 s → ~3.1 s; slow loads -68%; idle host CPU ~100% → ~19%). The
-  remaining measured cost is per-block dispatch/state copies and helper calls.
-  Next is a compute-bound benchmark (Dhrystone/CoreMark) before any further
-  codegen tuning; register residency, AMO/softmmu inlining, page-level
-  invalidation and MTTCG are the larger open items. Long TB/chaining is blocked
-  on the chain>=64 hang and had only ~4% upside at chain=16. Measure with
-  `./run.sh bench --runs N` and `RHETSIM_JIT_HOT`.
+  (24.2 s → ~3.1 s; slow loads -68%; idle host CPU ~100% → ~19%). A guest
+  compute benchmark also landed (`./run.sh bench --compute`, BusyBox awk):
+  ~1.25 s JIT vs ~7.6 s interpreter median for 10k iterations. Next is
+  register residency, AMO/softmmu inlining, page-level invalidation and
+  MTTCG, measured with both benchmarks. Long TB/chaining is blocked on the
+  chain>=64 hang and had only ~4% upside at chain=16. Measure with
+  `./run.sh bench --runs N` / `bench --compute` and `RHETSIM_JIT_HOT`.
 - **P3 SDK/release** is the next product milestone: first SDK bundle with
   sysroot and kernel config/headers, the `sdk/examples/hello` consumer, and
   release automation (P4).
