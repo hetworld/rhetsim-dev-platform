@@ -140,3 +140,61 @@ Next work:
 - Optional: riscv-arch-test integration and a QEMU cross-check (the Spike
   difftest covers this area); the CI cache key currently uses the lock hash, so
   cache hits never refresh the stored cache (a run-id suffix would fix that).
+
+## 待办备忘（2026-11-30）
+
+状态：4/8-hart MTTCG + 整数基准已完成并推送（rhetsim `dev` `03dd65c`，
+dev-platform `main` `999e39d`，pin `03dd65c`）。以下按优先级排列。
+
+### 立即（低风险）
+
+- [ ] 在 GitHub Actions 手动 dispatch `mttcg`（或等 nightly 04:47），确认
+  workspace tests（含 4-hart atomics）、4-hart quick-boot gate
+  （ST/fast/safe + DTB guard）、五 profile MTTCG matrix 和 report-only
+  intbench 全绿。当前环境没有 `gh`，用 Actions UI；失败按 job 日志修。
+- [ ] 确认 push 触发的 boot-matrix（ST）仍是绿的。
+
+### P3 SDK/release（下一产品里程碑）
+
+- [ ] 盘点并跑通：`scripts/package-sdk.sh`、`sdk/layout.md`、
+  `env/sdk.toml`、`sdk/examples/hello`、`scripts/tests/consumer-ci.sh`、
+  `.github/workflows/release.yml`。
+- [ ] 修复 `tools/toolchain/build-toolchain.sh` 的 specs 路径 bug（它读
+  `$ENV_DIR/configs/musl/musl-gcc.specs.in`，模板实际在
+  `tools/toolchain/configs/musl/musl-gcc.specs.in`），验证 musl sysroot
+  可重建；决定 SDK 是否强制包含工具链（CI 目前没有 sysroot）。
+- [ ] 补齐 SDK bundle：simulator、`fw_jump.bin`、`Image`、manifest/DTB、
+  initramfs、SDK 脚本；若 consumer 需要，加 kernel config/headers。
+- [ ] 验收：`package-sdk` 产出 manifest/checksums；`sdk/scripts/run.sh`
+  能启动；`consumer-ci` 能编译 hello；版本号/发布说明/文档更新。
+- [ ] release 自动化（P4）：打包、校验和、可复现；保持 2-hart 实例为默认。
+  8-hart SDK 打包暂不做。
+
+### 可选：8-hart 扩展性（数据驱动）
+
+- [ ] 先在空闲 8-vCPU 主机复测 intbench（7 runs），确认 8-hart 2.6-2.9x。
+- [ ] PLIC context 轮询合并：per-context “pending & enabled & above
+  threshold” 原子摘要，`is_asserted` 只读原子。
+- [ ] AtomicMonitor 分片：按物理地址 hash；不同地址的 spurious SC 失败是
+  架构允许的。
+- 门槛：8-hart median 提升 ≥5%，2/4-hart 和 ST boot 无 >2% 回退，
+  atomics 和五 profile 矩阵全绿；否则回退并记录负结果。
+- 参考：WakeHub `min_deadline` 去锁 A/B 中性（4-hart 655→653 ms，
+  8-hart 1279→1274 ms），已回退。
+
+### 可选：page-level TB invalidation
+
+- [ ] rebase `jit-page-invalidation`（`d7edaa0`，基于 `6c87b3d`）到
+  `dev` `03dd65c`（落后 3 个提交）。
+- [ ] 解决 code-VA remap-without-store 缺口；评估 correctness guard 的
+  ~17% 启动成本；重测 boot/compiles。
+- [ ] 只有覆盖面可接受且收益稳定才合并；否则保留分支并记录。
+
+### 维护
+
+- [ ] CI 缓存键只用 `env/versions.toml` 哈希，命中后不会刷新；加 run-id
+  后缀或改为仅在 miss 时保存。
+- [ ] 8-hart 内核变体可能被 `cache-gc` 回收；`test smp`/`bench --intbench`
+  会按需重建，文档已说明。
+- [ ] 可选：embedded DTB source、riscv-arch-test/QEMU 交叉验证。
+
