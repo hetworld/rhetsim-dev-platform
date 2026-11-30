@@ -121,7 +121,7 @@ x86 KVM is now a second execution backend on rhetsim `dev` (raw disk support
 `2c75114`; virtio-console `510db69`, virtio-rng `ad9e046`, console input
 `f2c2377`, MCFG/ECAM + 64-bit BARs `0cb4a19`, INTx fallback `c31911a`, guest
 reboot `abe8530`, compressed qcow2 `4bbafdc`, shared disk-image crate
-`f510a21`, pin `2b51dd5`):
+`f510a21`, multiple virtio-blk disks `e5ac009`, pin `3200692`):
 real16/protected32/long64 flat payloads, a Linux
 bzImage boot path (boot_params/E820/initrd), 16550 COM1 with IRQ4, in-kernel
 PIC/IOAPIC/PIT, ACPI S5 poweroff and FADT reset, and 1-64 vCPUs with
@@ -135,7 +135,8 @@ or a qcow2 v2/v3 image (disk formats live in the transport-independent
 `storage/rhetsim-disk-image` crate shared with future virtio-scsi; read-only
 base plus a persisted `<image>.cow` COW overlay, `VIRTIO_BLK_F_FLUSH`;
 compressed clusters are inflated on read, so distribution cloud images boot
-directly): virtio-net with null/loopback/TCP-socket/TAP
+directly; repeated `--virtio-blk`/array `virtio_blk` attaches several disks,
+enabling a root disk plus a NoCloud seed): virtio-net with null/loopback/TCP-socket/TAP
 RX backends; single-port virtio-console (`/dev/hvc0`, TX mirrored to stdout,
 host stdin delivered to RX); and virtio-rng (`/dev/urandom`). A 64 MiB ext4
 rootfs built with `mke2fs -d`
@@ -147,7 +148,8 @@ boot checks are scripted as `./run.sh test x86` (dev-platform `5ae20cb`,
 qcow2 COW case `eeb0473`): quick plus manifest boots of a generated ext4
 rootfs with virtio-blk, hvc0
 stdin/stdout, virtio-rng and ACPI poweroff, a `pci=nomsi` INTx boot, an ACPI
-reboot boot (`--max-reboots 1`), plus qcow2 conversion with base
+reboot boot (`--max-reboots 1`), a multi-disk `/dev/vdb` boot, plus qcow2
+conversion with base
 checksum checks, a COW-overlay reopen and a compressed-cluster boot. The
 `x86-smoke` workflow
 (`02ed010`) schedules it on a self-hosted KVM runner (opt-in nightly via

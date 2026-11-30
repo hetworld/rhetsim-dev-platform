@@ -10,8 +10,9 @@ metadata:
 Implemented on rhetsim `dev` (KVM base `a22f5e8`, virtio-console `510db69`,
 virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `0cb4a19`, INTx fallback `c31911a`, guest reboot `abe8530`, compressed qcow2
-`4bbafdc`, shared disk-image crate `f510a21`); the `x86-kvm` task branch is
-merged into local `dev` and pinned by dev-platform `2b51dd5`. Quick mode is
+`4bbafdc`, shared disk-image crate `f510a21`, multiple virtio-blk disks
+`e5ac009`); the `x86-kvm` task branch is merged into local `dev` and pinned by
+dev-platform `3200692`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -34,6 +35,11 @@ merged into local `dev` and pinned by dev-platform `2b51dd5`. Quick mode is
   `<image>.cow` overlay (sector bitmap plus sparse data, persisted on flush
   and drop). Raw writes persist in place; compressed qcow2 clusters are
   inflated on read, so distribution cloud images boot without conversion.
+- virtio-blk disks are repeatable: quick mode accepts repeated
+  `--virtio-blk` flags and manifest `virtio_blk` accepts a string or an array.
+  Each image becomes a separate virtio-pci function in argument order
+  (`vda`, `vdb`, ...), so a root disk plus a cloud-init NoCloud seed can be
+  attached.
 - virtio-net with a 12-byte header, TX gather and RX scatter; null/loopback/
   TCP-socket/TAP backends. Host RX threads kick the vCPU with SIGUSR1 and the
   run loop polls the RX queue on wake.
@@ -126,7 +132,8 @@ host stdin (a FIFO writer waits for the guest's READY marker), `/dev/hwrng`
 when the host virtio-rng module exists, persistence across boots, and ACPI
 poweroff. A further `pci=nomsi` boot checks the INTx fallback, and a
 `rhetsim.reboot=1` boot with `--max-reboots 1` checks that the guest resets and
-boots twice. When
+boots twice, and a multi-disk boot (a 1 MiB scratch image, in quick and
+manifest modes) checks `/dev/vdb`. When
 `qemu-img` is available it also converts the rootfs to
 qcow2, boots it twice through the `<image>.cow` overlay, and verifies that the
 base image checksum is unchanged and the overlay was created; a third boot uses
