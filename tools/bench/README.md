@@ -47,7 +47,7 @@ result through an FNV-style checksum so it cannot be optimized away.
 `./run.sh bench --intbench --harts 1,2,4,8 --runs 5 --iterations 200000
 [--mttcg]`:
 
-- builds the `CONFIG_NR_CPUS=8` kernel variant and this binary;
+- builds the `CONFIG_NR_CPUS=64` kernel variant and this binary;
 - stages `/bench/bench` in an appended cpio
   (`scripts/build-bench-initramfs.sh`) and boots quick mode with `-smp N`;
 - verifies the guest selftest and the online CPU count, runs one unrecorded

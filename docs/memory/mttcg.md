@@ -13,8 +13,9 @@ metadata:
 Implemented on rhetsim `dev` (`3880516` M0, `e5eeb29` M1, `6c87b3d` M2);
 the 4/8-hart work is on task branch `mttcg-8hart` (DTB guard, divided clock,
 4-hart atomics) and merges into local `dev`. Dev-platform `main` carries the
-bench/boot-matrix flags, the 8-hart kernel variant, the integer benchmark and
-these docs. `dev`/`main` are pushed in batches when requested.
+bench/boot-matrix flags, the max-hart (`CONFIG_NR_CPUS=64`) kernel variant, the
+integer benchmark and these docs. `dev`/`main` are pushed in batches when
+requested.
 
 ## Usage
 
@@ -136,10 +137,12 @@ hatches, mirroring QEMU's default-multi-with-fallbacks model.
 
 ## >2 harts
 
-- `scripts/build-smp-kernel.sh` builds a `CONFIG_NR_CPUS=8` Linux variant
-  (`env/configs/linux/fragments/smp-8hart.config`) on demand, cached by
-  fragment content. The 2-hart instance kernel, reference DTBs, goldens and
-  default build are untouched.
+- `scripts/build-smp-kernel.sh` builds a `CONFIG_NR_CPUS=64` Linux variant
+  (the platform maximum: the simulator's `-smp` cap;
+  `env/configs/linux/fragments/smp-8hart.config`) on demand, cached by
+  fragment content. The 2-hart instance kernel now carries the same maximum,
+  but its DTB stays at 2 CPUs; reference DTBs, goldens and the default build
+  are untouched.
 - `scripts/tests/smp-boot.sh` (`./run.sh test smp`) boots quick-mode guests with
   `-smp N`, generated manifest+DTB, and checks `smp: Brought up ... N CPUs`,
   INIT_OK, N `/proc/interrupts` CPU columns and non-decreasing timer/PLIC
@@ -240,9 +243,9 @@ better); the two-loop 50k compute medians of 5 at 1024/2048/4096 were
   PLIC asserted caching and AtomicMonitor sharding were measured and reverted
   (no gate win). A persistent-worker benchmark would give an exact compute
   throughput number.
-- The 8-hart kernel is built on demand and may be reclaimed by `cache-gc`;
-  `test smp`/`bench --intbench` rebuild it. It is not part of `./run.sh build`,
-  the 2-hart instance, the SDK, or the boot matrix.
+- The max-hart kernel (`CONFIG_NR_CPUS=64`) is built on demand and may be
+  reclaimed by `cache-gc`; `test smp`/`bench --intbench` rebuild it. It is not
+  part of `./run.sh build`, the 2-hart instance, the SDK, or the boot matrix.
 - 16/32+ harts, CPU hotplug, NUMA, MSI/AIA and a shared JIT code cache remain
   out of scope.
 - The generic `rhetsim-runtime` Scheduler/UnitThread remains single-threaded;

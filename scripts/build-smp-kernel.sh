@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the shared SMP benchmark kernel (CONFIG_NR_CPUS=8) used by the
-# 4/8-hart quick-mode boot test and the integer benchmark.
+# Build the shared SMP benchmark kernel (CONFIG_NR_CPUS=64, the platform
+# maximum) used by the 4/8-hart quick-mode boot test and the integer benchmark.
 #
 # The variant is built on demand and cached like every other kernel build; it
 # does not change the 2-hart instance kernel produced by build-all.sh.
@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do
         --fragment=*) FRAGMENT="${1#*=}"; shift ;;
         --help|-h)
             echo "usage: $0 [--instance NAME] [--fragment FILE]"
-            echo "  builds a CONFIG_NR_CPUS=8 kernel variant (cached under workspace/shared)"
+            echo "  builds a CONFIG_NR_CPUS=64 kernel variant (cached under workspace/shared)"
             exit 0
             ;;
         -*) die "unknown argument: $1" ;;
@@ -46,7 +46,7 @@ require_file "$artifact"
 config="$(dirname "$artifact")/kernel.config"
 require_file "$config"
 grep -qx 'CONFIG_SMP=y' "$config" || die "SMP benchmark kernel is missing CONFIG_SMP=y: $config"
-grep -qx 'CONFIG_NR_CPUS=8' "$config" || die "SMP benchmark kernel does not have CONFIG_NR_CPUS=8: $config"
+grep -qx 'CONFIG_NR_CPUS=64' "$config" || die "SMP benchmark kernel does not have CONFIG_NR_CPUS=64: $config"
 grep -qx 'CONFIG_INITRAMFS_SOURCE=""' "$config" \
     || die "SMP benchmark kernel embeds an initramfs; expected an external initrd: $config"
 

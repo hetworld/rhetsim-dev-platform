@@ -201,8 +201,8 @@ unmerged.
 2026-11-30 >2-hart MTTCG and the integer benchmark (rhetsim branch
 `mttcg-8hart`; dev-platform):
 
-- A `CONFIG_NR_CPUS=8` Linux variant (`smp-8hart.config`,
-  `scripts/build-smp-kernel.sh`) makes 4/8-hart quick-mode guests possible
+- A Linux variant (`smp-8hart.config`, `scripts/build-smp-kernel.sh`, now
+  `CONFIG_NR_CPUS=64`) makes 4/8-hart quick-mode guests possible
   without touching the 2-hart instance kernel, reference DTBs or goldens.
   `./run.sh test smp` checks `smp: Brought up N CPUs`, N
   `/proc/interrupts` columns and non-decreasing timer/PLIC counts; a negative

@@ -74,7 +74,7 @@ host atomics; safe mode routes everything through the locked bus. Task branch
 virtual clock** (`--mttcg-clock div`, now the default): each worker adds
 `slice_steps / active_harts`, so the guest timer rate no longer grows with N;
 `aggregate` restores the old semantics. Dev-platform `main` adds the
-`CONFIG_NR_CPUS=8` kernel variant, `./run.sh test smp`, the freestanding
+`CONFIG_NR_CPUS=64` kernel variant, `./run.sh test smp`, the freestanding
 integer benchmark (`bench --intbench --harts N`) and the 4/8-hart tests.
 Measured on the 8-vCPU host: 2-hart boot 2920 ms ST -> 2122 ms MTTCG; two 50k
 awk loops 7536 ms ST -> 3519 ms MTTCG (1.29x a single loop, 2.14x sequential);
@@ -101,9 +101,10 @@ boots plus the full five-profile boot matrix.
 
 State when this note was written: rhetsim `dev` = `6c87b3d` plus the merged
 `mttcg-8hart` work (DTB CPU-count guard, divided MTTCG clock, 4-hart atomics);
-dev-platform `main` carries the 8-hart kernel variant, `test smp`, the
-freestanding integer benchmark, `bench --intbench` and the 4/8-hart CI/
-documentation changes. `repos/` was fetched and `./run.sh verify-lock` passes.
+dev-platform `main` carries the max-hart (`CONFIG_NR_CPUS=64`) kernel variant,
+`test smp`, the freestanding integer benchmark, `bench --intbench` and the
+4/8-hart CI/documentation changes. `repos/` was fetched and
+`./run.sh verify-lock` passes.
 `cargo fmt/clippy/test --workspace`, ISA 171/171, Spike 167/171, layered boots,
 quick-mode generated-DTB boots, the five-profile ST boot matrix and the
 five-profile MTTCG matrix pass. The tiered JIT with the fast TLB, WFI

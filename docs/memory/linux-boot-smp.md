@@ -24,10 +24,12 @@ As of 2026-11-26, RhetSim boots a 2-hart SMP Linux to `/init`:
 ## 2026-11-30: 4/8-hart support
 
 - `env/configs/linux/fragments/smp-8hart.config` builds a shared
-  `CONFIG_NR_CPUS=8` kernel variant via `scripts/build-smp-kernel.sh`; it is
-  merged after the instance fragment so `NR_CPUS=8` wins. The 2-hart instance
-  kernel is unchanged. OpenSBI needs no rebuild (generic platform reads the
-  DTB, up to 128 harts).
+  `CONFIG_NR_CPUS=64` kernel variant via `scripts/build-smp-kernel.sh`; it is
+  merged after the instance fragment so `NR_CPUS=64` wins. 64 is the platform
+  maximum: the simulator's `-smp` cap and the Kconfig max with
+  `CONFIG_RISCV_SBI_V01=y` on 64-bit. The 2-hart instance kernel carries the
+  same maximum, but its DTB stays at 2 CPUs. OpenSBI needs no rebuild (generic
+  platform reads the DTB, up to 128 harts).
 - Quick mode `-smp N` already generated CLINT `num_harts=N`, PLIC
   `num_contexts=2N`, N CPU units and a matching DTB. `test smp` boots the
   variant with `-smp 4`/`-smp 8` and checks `smp: Brought up N CPUs`, N

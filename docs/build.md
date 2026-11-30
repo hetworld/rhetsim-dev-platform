@@ -111,7 +111,7 @@ Simulator validation:
 ./run.sh test boot-matrix riscv-virt-2hart     # custom, U74, C908 base/full
 ./run.sh test isa riscv-virt-2hart             # riscv-tests through JIT + interpreter
 ./run.sh test difftest riscv-virt-2hart        # instruction-level diff against Spike
-./run.sh test smp riscv-virt-2hart --harts 4   # quick-mode 4-hart boot (shared 8-hart kernel)
+./run.sh test smp riscv-virt-2hart --harts 4   # quick-mode 4-hart boot (shared max-hart kernel)
 ./run.sh test smp riscv-virt-2hart --harts 8 --mttcg --mttcg-mode fast
 ./run.sh bench --runs 3                        # boot wall time + JIT counters
 ./run.sh bench --compute --runs 3              # guest compute workload (add --no-jit to compare)
@@ -159,7 +159,7 @@ Design, limits and measured numbers are in `docs/memory/mttcg.md`. The opt-in
 workspace tests including the atomics, the five-profile MTTCG matrix and a
 report-only single/two-loop bench.
 
-`./run.sh test smp` builds the shared `CONFIG_NR_CPUS=8` kernel variant
+`./run.sh test smp` builds the shared `CONFIG_NR_CPUS=64` kernel variant
 (`scripts/build-smp-kernel.sh`, cached by fragment content) and boots quick-mode
 guests with `-smp N` for each N in `--harts`. It checks the `smp: Brought up ...
 N CPUs` line, N `/proc/interrupts` columns, non-decreasing timer/PLIC counts and
@@ -249,11 +249,14 @@ prebuilt rootfs:
 - `./run.sh export` dereferences the symlinks, so an exported instance is
   self-contained.
 - The 4/8-hart tests and the integer benchmark use a separate
-  `CONFIG_NR_CPUS=8` kernel variant built on demand by
+  `CONFIG_NR_CPUS=64` kernel variant built on demand by
   `scripts/build-smp-kernel.sh` (fragment `smp-8hart.config`, merged after the
-  instance fragment). It is cached like any kernel build, is not part of
-  `./run.sh build`, and may be reclaimed by `cache-gc`; callers rebuild it.
-  The 2-hart instance kernel, reference DTBs and goldens are unchanged.
+  instance fragment). 64 is the platform maximum: the simulator's `-smp` cap
+  and the Kconfig max with `CONFIG_RISCV_SBI_V01=y` on 64-bit, so any hart
+  count up to 64 works without rebuilding. It is cached like any kernel build,
+  is not part of `./run.sh build`, and may be reclaimed by `cache-gc`; callers
+  rebuild it. The 2-hart instance kernel now carries the same platform-max
+  `NR_CPUS`; reference DTBs and goldens are unchanged.
 
 ## Build pipeline
 

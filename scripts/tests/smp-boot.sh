@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boot a quick-mode guest with N harts and assert that all N CPUs come online.
 #
-# Uses the shared CONFIG_NR_CPUS=8 benchmark kernel (scripts/build-smp-kernel.sh)
+# Uses the shared CONFIG_NR_CPUS=64 benchmark kernel (scripts/build-smp-kernel.sh)
 # and the instance's firmware/rootfs. The 2-hart instance and its reference DTB
 # are untouched: quick mode generates an N-hart manifest and matching DTB.
 set -euo pipefail
@@ -31,7 +31,7 @@ usage: $0 [instance] [--instance NAME] [--harts LIST] [--runs N]
           [--steps N] [--timeout SEC] [--mttcg] [--mttcg-mode safe|fast]
           [--mttcg-clock div|aggregate] [--no-jit] [--kernel PATH] [--check-dtb-guard]
 
-  Boots the shared CONFIG_NR_CPUS=8 kernel in quick mode with -smp N for each N
+  Boots the shared CONFIG_NR_CPUS=64 kernel in quick mode with -smp N for each N
   in --harts (comma/space separated, default 4) and checks that Linux brings up
   N CPUs, /proc/interrupts has N columns, and RHETSIM_INIT_OK is reached.
 
@@ -94,9 +94,12 @@ require_file "$KERNEL"
 
 read -r -a hart_list <<< "${HARTS//,/ }"
 [ "${#hart_list[@]}" -gt 0 ] || die "--harts is empty"
+# 64 is the platform maximum: the simulator's -smp cap and the benchmark
+# kernel's CONFIG_NR_CPUS. CI still exercises 4/8 harts; the wider range is for
+# manual scaling checks.
 for n in "${hart_list[@]}"; do
     [[ "$n" =~ ^[0-9]+$ ]] || die "invalid hart count: $n"
-    [ "$n" -ge 1 ] && [ "$n" -le 8 ] || die "hart count must be between 1 and 8: $n"
+    [ "$n" -ge 1 ] && [ "$n" -le 64 ] || die "hart count must be between 1 and 64: $n"
 done
 
 extra=()
