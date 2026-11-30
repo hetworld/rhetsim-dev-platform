@@ -116,11 +116,14 @@ Next work:
   `./run.sh bench --compute-smp [--mttcg]` measures two concurrent loops.
   Register residency (two forms) and native AMO lowering (two forms) were tried
   and regressed; details in [[jit-perf-tuning]]. MTTCG design and limits are in
-  [[mttcg]]. Next are page-level TB invalidation, >2-hart support (kernel
-  `NR_CPUS`/PLIC sizing), and a Dhrystone/CoreMark port. Long TB/chaining is
-  blocked on the chain>=64 hang and had only ~4% upside at chain=16. Measure
-  with `./run.sh bench --runs N` / `bench --compute[-smp]` and
-  `RHETSIM_JIT_HOT`.
+  [[mttcg]]. Page-level TB invalidation was implemented and measured on branch
+  `jit-page-invalidation` (`d7edaa0`): ~1.2% boot win and -7.8% compiles, but
+  code-VA remaps without a store are not covered and the correctness guard
+  costs ~17% boot, so it was not merged. Next are >2-hart support (kernel
+  `NR_CPUS`/PLIC sizing), a Dhrystone/CoreMark port, and the SDK. Measure with
+  `./run.sh bench --runs N` / `bench --compute[-smp]` and `RHETSIM_JIT_HOT`.
+  Long TB/chaining remains blocked on the chain>=64 hang and had only ~4%
+  upside at chain=16.
 - **P3 SDK/release** is the next product milestone: first SDK bundle with
   sysroot and kernel config/headers, the `sdk/examples/hello` consumer, and
   release automation (P4).

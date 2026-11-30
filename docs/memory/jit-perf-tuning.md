@@ -177,10 +177,28 @@ unmerged.
   matrix, and the cross-hart atomics tests (AMO add and LR/SC, JIT/interpreter,
   safe/raw DRAM) pass. Default ISA/Spike/ST matrix gates unchanged.
 
-Remaining ideas, roughly by value: page-level TB invalidation; a
-Dhrystone/CoreMark port to complement the awk compute workload; MTTCG slice
-tuning and multi-hart (>2) support. Long TBs + chaining are blocked on the
-chain>=64 hang and had only ~4% upside at chain=16.
+2026-11-30 page-level TB invalidation experiment (branch
+`jit-page-invalidation` `d7edaa0`, **not merged**):
+
+- Each translated block records the guest physical pages it came from; a
+  per-engine code/dirty page bitmap routes stores to code pages through the
+  slow path and marks them dirty. FENCE.I invalidates only blocks on dirty
+  pages (MTTCG keeps the full flush for cross-hart safety).
+- Custom boot, same window, 5 runs: 2876 -> 2842 ms (~1.2%); compiles
+  6221 -> 5733 (-7.8%); compile time 598 -> 559 ms; fast-cache misses -13%;
+  slow stores +21%. Compute benchmarks were within their usual noise.
+- A correctness guard that full-flushes after SFENCE.VMA/satp (to cover a
+  code-VA remap without a store to the new page) made the boot 3290 ms and
+  compiles 9156 (+47%), negating the win. The page-level path cannot cover
+  remap-without-store, so the branch was not merged.
+- The experiment also re-enabled interpreter-executed FENCE.I invalidation
+  (gated since M1); the page-level dirty check made it free when no code page
+  was written.
+
+Remaining ideas, roughly by value: a Dhrystone/CoreMark port to complement the
+awk compute workload; MTTCG >2-hart support (kernel `NR_CPUS`/PLIC sizing);
+MTTCG slice tuning is done (default 1024 retained). Long TBs + chaining are
+blocked on the chain>=64 hang and had only ~4% upside at chain=16.
 
 **Why:** the performance state and the negative result are not in git history yet, and the numbers/variables are easy to lose.
 **How to apply:** re-measure with the same benchmark after any JIT change; keep `RHETSIM_JIT_STATS` instrumentation for A/B runs. See [[dev-platform-architecture]] for how these builds feed the planned SDK.

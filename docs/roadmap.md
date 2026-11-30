@@ -1,8 +1,8 @@
 # Roadmap
 
 > Current focus: JIT/SMP performance — MTTCG landed (1.77x on two concurrent
-> guest loops); page-level TB invalidation and MTTCG slice/multi-hart tuning
-> are next. SDK/release (P3/P4) are the next product workstream.
+> guest loops); page-level TB invalidation was attempted (not merged); >2-hart
+> support and the SDK are next.
 
 | Phase | Status | Goal |
 |---|---|---|
@@ -13,7 +13,7 @@
 | P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 | P6 | Done | QEMU-style quick CLI + generated device trees |
-| P7 | In progress | JIT/SMP performance: tiering, fast TLB, WFI, TB cache merge and MTTCG done; page-level invalidation next |
+| P7 | In progress | JIT/SMP performance: tiering, fast TLB, WFI, TB cache merge and MTTCG done; page-level invalidation attempted (not merged) |
 
 ## P0 — skeleton (done)
 
@@ -177,9 +177,11 @@ device models from M1–M4.
   The opt-in `mttcg.yml` CI job (dispatch/nightly) runs the workspace tests, the
   five-profile MTTCG matrix and a report-only bench; the slice sweep kept the
   1024 default.
-- [ ] Page-level TB invalidation, measured with both the boot and compute
-  benchmarks. Register residency (two forms) and native AMO lowering (two
-  forms) regressed; see `jit-perf-tuning.md`.
+- [ ] Page-level TB invalidation was attempted (`jit-page-invalidation`
+  `d7edaa0`, not merged): ~1.2% boot win and -7.8% compiles, but code-VA
+  remaps without a store are not covered and the correctness guard costs
+  ~17% boot. Register residency and native AMO lowering also regressed.
+  Remaining: >2-hart support and a Dhrystone/CoreMark port.
 - Measured and not merged: long TB/chaining (~4% at chain=16, hangs at
   chain>=64), global/dual-module `opt_level=speed` (FP-flag and compile-time
   regressions), hot-block tier-up (no code-quality win). See
