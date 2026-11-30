@@ -9,10 +9,10 @@ metadata:
 
 Implemented on rhetsim `dev` (KVM base `a22f5e8`, virtio-console `510db69`,
 virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
-`0cb4a19`, INTx fallback `c31911a`); the `x86-kvm` task branch is
-merged into local `dev` and pinned by dev-platform `b9b4eef`. Quick mode is
-`-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
-`backend = "kvm"`.
+`0cb4a19`, INTx fallback `c31911a`, guest reboot `abe8530`); the `x86-kvm`
+task branch is merged into local `dev` and pinned by dev-platform `5820c5a`.
+Quick mode is `-machine x86-kvm`; manifest units use
+`kind = "rhetsim-cpu-x86"`, `backend = "kvm"`.
 
 ## Covered
 
@@ -38,6 +38,10 @@ merged into local `dev` and pinned by dev-platform `b9b4eef`. Quick mode is
   with a vCPU kick. virtio-rng fills guest buffers from `/dev/urandom`.
 - ext4 rootfs from a raw image, no initrd:
   `root=/dev/vda rw rootwait rootfstype=ext4 init=/init`.
+- ACPI reset is reported separately from poweroff. Quick mode rebuilds the VM
+  and reloads the bzImage up to `--max-reboots N` (default 0 ends the run),
+  keeping the console stdin queue and UART sink; devices and disk files are
+  recreated. Manifest mode still ends the run on reset.
 
 ## Non-obvious fixes worth remembering
 
@@ -58,6 +62,14 @@ merged into local `dev` and pinned by dev-platform `b9b4eef`. Quick mode is
   created. KVM_IRQ_LINE with level true/false matches the IOAPIC
   level/active-low entry once the guest has programmed it; reading the virtio
   ISR deasserts the line.
+- A reboot rebuilds the whole VM, so every device's MSI sender and the console
+  kicker point at dead state. `ConsoleInput` keeps a replaceable kicker and the
+  CLI owns the stdin reader; the KVM attach method re-points it before each
+  boot. Drop the old KvmCpu before creating the next one so COW overlays and
+  socket/TAP backends release their files and ports.
+- A guest reboot test needs its marker in the persistent rootfs; check the
+  kernel command line (for example `rhetsim.reboot=1`) so other boots do not
+  reset.
 - Linux uses the 12-byte `virtio_net_hdr_mrg_rxbuf` whenever
   `VIRTIO_F_VERSION_1` is negotiated, even without MRG_RXBUF; a 10-byte header
   breaks RX.
@@ -103,7 +115,9 @@ creates a 64 MiB ext4 rootfs with a static BusyBox, and boots the host kernel
 bzImage in quick and manifest modes. It asserts `/dev/vda`, hvc0 output and
 host stdin (a FIFO writer waits for the guest's READY marker), `/dev/hwrng`
 when the host virtio-rng module exists, persistence across boots, and ACPI
-poweroff. A further `pci=nomsi` boot checks the INTx fallback. When
+poweroff. A further `pci=nomsi` boot checks the INTx fallback, and a
+`rhetsim.reboot=1` boot with `--max-reboots 1` checks that the guest resets and
+boots twice. When
 `qemu-img` is available it also converts the rootfs to
 qcow2, boots it twice through the `<image>.cow` overlay, and verifies that the
 base image checksum is unchanged and the overlay was created. The kernel comes
@@ -118,7 +132,7 @@ manual dispatch can validate a newly registered runner.
 
 ## Next
 
-- Deferred: virtio-9p host share. Other optional work: reboot restart,
-  user-mode networking (large), then the P3 SDK milestone.
+- Deferred: virtio-9p host share. Other optional work: user-mode networking
+  (large), then the P3 SDK milestone.
 - qcow2 limits: no backing-file chains, compressed clusters, encryption or
   extended L2 entries; convert with `qemu-img convert -O qcow2` (no `-c`).
