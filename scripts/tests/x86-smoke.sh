@@ -62,6 +62,7 @@ require_cmd timeout
 WORK="$SHARED_DIR/test/x86-smoke"
 IMG="$WORK/rootfs.img"
 QCOW="$WORK/rootfs.qcow2"
+QCOW_COMPRESSED="$WORK/rootfs-compressed.qcow2"
 CMDLINE="console=ttyS0 earlycon=uart8250,io,0x3f8,115200n8 nokaslr root=/dev/vda rw rootwait rootfstype=ext4 init=/init"
 HVC_READY="RHETSIM_X86_SMOKE_HVC_READY"
 BOOT_INPUT_QUICK="smoke-quick"
@@ -70,6 +71,7 @@ BOOT_INPUT_INTX="smoke-intx"
 BOOT_INPUT_REBOOT="smoke-reboot"
 BOOT_INPUT_QCOW2="smoke-qcow2"
 BOOT_INPUT_QCOW2_REOPEN="smoke-qcow2-reopen"
+BOOT_INPUT_QCOW2_COMPRESSED="smoke-qcow2-compressed"
 BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
 
 cleanup() {
@@ -429,6 +431,25 @@ if command -v qemu-img >/dev/null 2>&1; then
     expect_marker "$LAST_LOG" "reboot: Power down"
     [ "$(sha256sum "$QCOW" | awk '{print $1}')" = "$base_sha" ] ||
         die "qcow2 base image changed after reopening the overlay"
+
+    log "booting compressed qcow2 (qemu-img convert -c)"
+    rm -f "$QCOW_COMPRESSED" "$QCOW_COMPRESSED.cow"
+    qemu-img convert -f raw -O qcow2 -c "$IMG" "$QCOW_COMPRESSED"
+    compressed_sha="$(sha256sum "$QCOW_COMPRESSED" | awk '{print $1}')"
+    run_quick_boot qcow2-compressed "$QCOW_COMPRESSED" \
+        "$BOOT_INPUT_QCOW2_COMPRESSED" "$CMDLINE"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDA_OK"
+    expect_marker "$LAST_LOG" \
+        "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_QCOW2_COMPRESSED"
+    expect_rng "$LAST_LOG"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_EXISTING"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+    [ -s "$QCOW_COMPRESSED.cow" ] ||
+        die "compressed qcow2 boot did not create a COW overlay"
+    [ "$(sha256sum "$QCOW_COMPRESSED" | awk '{print $1}')" = "$compressed_sha" ] ||
+        die "compressed qcow2 base image changed during boot"
     QCOW2_TESTED=1
     log "qcow2 base image unchanged; COW overlay persisted"
 else
@@ -436,7 +457,7 @@ else
 fi
 
 if [ "$QCOW2_TESTED" -eq 1 ]; then
-    log "x86 smoke test passed (raw quick + manifest + INTx + reboot, qcow2 COW)"
+    log "x86 smoke test passed (raw quick + manifest + INTx + reboot, qcow2 COW + compressed)"
 else
     log "x86 smoke test passed (raw quick + manifest + INTx + reboot; qcow2 skipped)"
 fi
