@@ -12,4 +12,5 @@
 - [MTTCG](mttcg.md) — free-running hart threads, div work clock, safe/fast DRAM, 4/8-hart scaling, integer benchmark
 - [CPU topology sockets](cpu-topology.md) — optional cpu-map socket grouping, Linux package/cluster mapping, no die level
 - [Spike difftest](spike-difftest.md) — p-test trace comparison, ISA string and skip reasons
-- [Current plan](current-plan.md) — 2026-11-30 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT + fast TLB + MTTCG + 4/8-hart/bench + NR_CPUS=64 + socket cpu-map done; next SDK
+- [Current plan](current-plan.md) — 2026-12-01 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT + fast TLB + MTTCG + 4/8-hart/bench + NR_CPUS=64 + socket cpu-map + x86 KVM done; next SDK
+- [x86 KVM](x86-kvm.md) — KVM backend, bzImage/ACPI/SMP, PCI virtio-blk/net, raw ext4 rootfs, and the non-obvious fixes behind each

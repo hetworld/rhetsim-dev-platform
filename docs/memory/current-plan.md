@@ -1,4 +1,4 @@
-# Current plan and progress (2026-11-30)
+# Current plan and progress (2026-12-01)
 
 Completed: P0 (XThead/Smepmp/C908 full profile, FP/bitmanip JIT lowering),
 P1 (JIT/interpreter difftest, riscv-tests compliance 171/171 under both
@@ -115,6 +115,20 @@ the integer benchmark scales 1.45x/2.19x/2.58x at 2/4/8 harts in the 7-run
 table (4-hart also measured 2.59x in a 5-run table). 4-hart ST/fast 5/5 and
 safe 2/2; 8-hart ST/fast 3/3. The boot-matrix shell check anchors its markers
 because the echoed command line used to match an unanchored grep.
+
+x86 KVM is now a second execution backend on rhetsim `dev` (`a22f5e8`,
+dev-platform pin `e94113b`): real16/protected32/long64 flat payloads, a Linux
+bzImage boot path (boot_params/E820/initrd), 16550 COM1 with IRQ4, in-kernel
+PIC/IOAPIC/PIT, ACPI S5 poweroff and FADT reset, and 1-64 vCPUs with
+ACPI/MADT. A legacy CF8/CFC PCI host bridge assigns 32-bit MMIO BARs and hosts
+modern MSI-X virtio-pci devices: virtio-blk, now backed by a persistent raw
+image file (`BlockDevice` + `RawFileDisk`, `VIRTIO_BLK_F_FLUSH`), and
+virtio-net with null/loopback/TCP-socket/TAP RX backends. A 64 MiB ext4
+rootfs built with `mke2fs -d` and a static BusyBox boots without an initrd via
+`root=/dev/vda rw rootwait rootfstype=ext4 init=/init`, and guest writes
+survive reboots. The non-obvious KVM/ACPI/virtio fixes and the test recipe are
+in [[x86-kvm]]. Next on this line: qcow2 (read-only base + raw COW overlay),
+then virtio-console/rng, optional virtio-9p, and ECAM/64-bit BAR/INTx.
 
 Next work:
 
