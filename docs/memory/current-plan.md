@@ -65,6 +65,20 @@ two. Same-window boot A/B: 3.19 s → 3.01 s median (-5.6%), compile time
 register-file-pointer experiment (removing the 256-byte per-block state copy)
 was neutral and was reverted.
 
+MTTCG is implemented on rhetsim local `dev` (`3880516`, `e5eeb29`, `6c87b3d`,
+not pushed): opt-in `--mttcg` runs free-running hart threads on a work-driven
+clock with a WakeHub and CLINT/PLIC/UART/stdin wake hooks. Fast mode (default
+on x86-64 with the JIT) keeps the direct-DRAM fast TLB and adds a raw Dram with
+host atomics; safe mode routes everything through the locked bus. Two
+concurrent 50k awk loops: 8.64 s sequential round-robin → 4.88 s MTTCG (1.77x)
+vs 4.41 s for one loop; the MTTCG boot is 3.72 s → 2.57 s. `./run.sh bench
+--compute-smp` and `BOOT_MATRIX_MTTCG=1` exercise it; the five-profile MTTCG
+matrix, cross-hart atomics tests (JIT/interpreter, safe/raw) and all default
+gates pass. The interpreter FENCE.I JIT flush is gated to MTTCG so the ST JIT
+counters stay identical. Dev-platform `main` `b5ac020` adds the bench/matrix
+flags; the pin stays `61b29d0` until the rhetsim commits are pushed.
+Details in [[mttcg]].
+
 P2 dev-platform platform integration is also complete: an instance selects
 `[platform] profile = custom | advanced | u74 | c908 | c908-full` in
 `instance.toml`; `build` materializes the profile manifest/DTB into `bin/` and
@@ -73,32 +87,36 @@ P2 dev-platform platform integration is also complete: an instance selects
 follows the selected profile. Verified with instance-selected u74 and c908-full
 boots plus the full five-profile boot matrix.
 
-State when this note was written: rhetsim local `dev` = `61b29d0` (M5 topology
-layers, quick CLI/DTB generation, tiered JIT, fast TLB, WFI idle
-fast-forward, merged TB cache); dev-platform `main` pins `61b29d0` and keeps
-`./run.sh test difftest`, its CI step and the `device-tree-compiler`
-dependency. `repos/` was fetched and `./run.sh verify-lock` passes.
-`cargo fmt/clippy/test --workspace`, layered boots for
-`riscv-virt`/`advanced`/`k230`/`visionfive2`, quick-mode generated-DTB boots,
-an external DTB with `-append`, and the five-profile boot matrix pass. The
-tiered JIT with the fast TLB, WFI fast-forward and merged TB cache benchmarks
-at ~3.0 s median vs 6.7 s no-JIT; the compute benchmark is ~1.25 s JIT vs
-~7.6 s interpreter. The boot-matrix shell check anchors its markers because
-the echoed command line used to match an unanchored grep. The 171-test ISA run
-and the Spike difftest (167/171, four documented skips) pass.
+State when this note was written: rhetsim local `dev` = `6c87b3d` (M5 topology
+layers, quick CLI/DTB generation, tiered JIT, fast TLB, WFI idle fast-forward,
+merged TB cache, MTTCG M0–M2); dev-platform `main` = `b5ac020` pins `61b29d0`
+and keeps `./run.sh test difftest`, its CI step and the
+`device-tree-compiler` dependency. `repos/` was fetched and
+`./run.sh verify-lock` passes. `cargo fmt/clippy/test --workspace`, layered
+boots for `riscv-virt`/`advanced`/`k230`/`visionfive2`, quick-mode generated-DTB
+boots, an external DTB with `-append`, and the five-profile boot matrix pass.
+The tiered JIT with the fast TLB, WFI fast-forward and merged TB cache
+benchmarks at ~3.0-3.7 s median vs 6.7 s no-JIT; the compute benchmark is
+~1.25 s JIT vs ~7.6 s interpreter per 10k iterations. MTTCG boots in 2.57 s
+and runs two concurrent 50k loops in 4.88 s vs 8.64 s sequential. The
+boot-matrix shell check anchors its markers because the echoed command line
+used to match an unanchored grep. The 171-test ISA run and the Spike difftest
+(167/171, four documented skips) pass.
 
 Next work:
 
-- **P7 performance**: tiering, the fast TLB, WFI idle fast-forward and the
-  merged TB cache landed (24.2 s → ~3.0 s; slow loads -68%; idle host CPU
-  ~100% → ~19%). A guest compute benchmark is available
-  (`./run.sh bench --compute`): ~1.25 s JIT vs ~7.6 s interpreter median for
-  10k iterations (noisy; see below). Register residency (two forms) and
-  native AMO lowering (two forms) were tried and regressed; details in
-  [[jit-perf-tuning]]. Next are page-level invalidation and MTTCG, measured
-  with both benchmarks. Long TB/chaining is blocked on the chain>=64 hang and
-  had only ~4% upside at chain=16. Measure with `./run.sh bench --runs N` /
-  `bench --compute` and `RHETSIM_JIT_HOT`.
+- **P7 performance**: tiering, the fast TLB, WFI idle fast-forward, the merged
+  TB cache and MTTCG landed (24.2 s → ~3.0-3.7 s ST boot; MTTCG boot 2.57 s;
+  two concurrent 50k awk loops 4.88 s vs 8.64 s sequential). A guest compute
+  benchmark is available (`./run.sh bench --compute`): ~1.25 s JIT vs ~7.6 s
+  interpreter median for 10k iterations (noisy; see below), and
+  `./run.sh bench --compute-smp [--mttcg]` measures two concurrent loops.
+  Register residency (two forms) and native AMO lowering (two forms) were tried
+  and regressed; details in [[jit-perf-tuning]]. MTTCG design and limits are in
+  [[mttcg]]. Next are page-level TB invalidation, MTTCG slice tuning and >2-hart
+  support, and a Dhrystone/CoreMark port. Long TB/chaining is blocked on the
+  chain>=64 hang and had only ~4% upside at chain=16. Measure with
+  `./run.sh bench --runs N` / `bench --compute[-smp]` and `RHETSIM_JIT_HOT`.
 - **P3 SDK/release** is the next product milestone: first SDK bundle with
   sysroot and kernel config/headers, the `sdk/examples/hello` consumer, and
   release automation (P4).

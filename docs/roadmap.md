@@ -1,8 +1,8 @@
 # Roadmap
 
-> Current focus: JIT performance — WFI idle fast-forward, the guest compute
-> benchmark and the TB cache merge are done; register residency and softmmu
-> work are next. SDK/release (P3/P4) are the next product workstream.
+> Current focus: JIT/SMP performance — MTTCG landed (1.77x on two concurrent
+> guest loops); page-level TB invalidation and MTTCG slice/multi-hart tuning
+> are next. SDK/release (P3/P4) are the next product workstream.
 
 | Phase | Status | Goal |
 |---|---|---|
@@ -13,7 +13,7 @@
 | P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 | P6 | Done | QEMU-style quick CLI + generated device trees |
-| P7 | In progress | JIT performance: tiering + fast TLB done, WFI idle next |
+| P7 | In progress | JIT/SMP performance: tiering, fast TLB, WFI, TB cache merge and MTTCG done; page-level invalidation next |
 
 ## P0 — skeleton (done)
 
@@ -165,10 +165,18 @@ device models from M1–M4.
   Same-window boot A/B 3.19 s → 3.01 s (-5.6%), compile 630-640 ms →
   600-620 ms; compute unchanged. A register-file-pointer experiment was
   neutral and was not kept.
-- [ ] Register residency, AMO/softmmu inlining, page-level TB invalidation and
-  MTTCG, measured with both the boot and compute benchmarks. Register
-  residency (two forms) and native AMO lowering (two forms) both regressed;
-  see `jit-perf-tuning.md`.
+- [x] Opt-in MTTCG (`3880516`, `e5eeb29`, `6c87b3d`, local dev): free-running
+  hart threads on a work-driven clock, WakeHub WFI parking, CLINT/PLIC/UART/
+  stdin wake hooks, and a shared AtomicMonitor for AMO/LR/SC. Fast mode keeps
+  the direct-DRAM fast TLB and adds raw DRAM + host atomics; safe mode uses the
+  locked bus. Two concurrent 50k awk loops 4.88 s vs 8.64 s sequential
+  (1.77x); MTTCG boot 2.57 s vs 3.72 s ST. Exercised by
+  `./run.sh bench --compute-smp [--mttcg]` and `BOOT_MATRIX_MTTCG=1`; the
+  five-profile MTTCG matrix, cross-hart atomics tests (JIT/interpreter,
+  safe/raw) and all default gates pass. Details in `docs/memory/mttcg.md`.
+- [ ] Page-level TB invalidation, measured with both the boot and compute
+  benchmarks. Register residency (two forms) and native AMO lowering (two
+  forms) regressed; see `jit-perf-tuning.md`.
 - Measured and not merged: long TB/chaining (~4% at chain=16, hangs at
   chain>=64), global/dual-module `opt_level=speed` (FP-flag and compile-time
   regressions), hot-block tier-up (no code-quality win). See

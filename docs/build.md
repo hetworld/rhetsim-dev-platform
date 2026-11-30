@@ -113,6 +113,8 @@ Simulator validation:
 ./run.sh test difftest riscv-virt-2hart        # instruction-level diff against Spike
 ./run.sh bench --runs 3                        # boot wall time + JIT counters
 ./run.sh bench --compute --runs 3              # guest compute workload (add --no-jit to compare)
+./run.sh bench --compute-smp --runs 3 [--mttcg] # two concurrent guest loops
+BOOT_MATRIX_MTTCG=1 ./run.sh test boot-matrix --no-shell # five profiles on MTTCG
 ```
 
 `test sim` uses the instance worktree when present. The rhetsim `linux_boot`
@@ -130,6 +132,22 @@ guest shell and runs a BusyBox awk integer loop (10,000 iterations by default,
 median, plus the JIT counters; add `--no-jit` to measure the interpreter.
 Two-hart scheduling and per-hart JIT caches add run-to-run variance, so compare
 medians. A Dhrystone/CoreMark port can use the same mode later.
+
+`--mttcg` opts the boot into the free-running MTTCG runtime (one host thread per
+hart, a work-driven CLINT clock, WFI parking and CLINT/PLIC/UART/stdin wake
+hooks). It is off by default; the sequential loop is unchanged. The default
+`fast` mode on x86-64 with the JIT keeps the direct-DRAM fast TLB and uses a raw
+shared DRAM with host atomics; `--mttcg-mode safe` keeps the locked-bus memory
+path (the non-x86 fallback and correctness reference). `--mttcg-slice N` sets
+the scheduling slice (default 1024 instructions). `--trace exec|cpu` and
+single-hart manifests fall back to the sequential loop.
+
+`./run.sh bench --compute-smp` boots the instance, starts two concurrent BusyBox
+awk loops (one per guest hart), waits for both markers and checks both sums;
+combine it with `--mttcg` to measure SMP scaling. `BOOT_MATRIX_MTTCG=1` (or
+`test boot-matrix --mttcg`) boots every profile on the MTTCG runtime; use
+`--no-shell` there because the interactive shell probe is timing-sensitive.
+Design, limits and measured numbers are in `docs/memory/mttcg.md`.
 
 `test isa` fetches the pinned `riscv-tests` repository into
 `workspace/shared/isa-tests/<ref>/`, builds the `rv64*-p-*` tests with the Linux

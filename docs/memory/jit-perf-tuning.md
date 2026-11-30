@@ -155,10 +155,32 @@ Softmmu slow-path inlining only targets ~117k helper accesses per boot
 (77k loads + 40k stores), so it is unlikely to pay off either. Both were left
 unmerged.
 
-Remaining ideas, roughly by value: page-level TB invalidation; MTTCG for host
-parallelism; a Dhrystone/CoreMark port to complement the awk compute
-workload. Long TBs + chaining are blocked on the chain>=64 hang and had only
-~4% upside at chain=16.
+2026-11-30 MTTCG (rhetsim local `dev` `3880516`/`e5eeb29`/`6c87b3d`, not pushed):
+
+- Free-running hart threads with a work-driven clock (CLINT `mtime` advances by
+  retired instructions plus all-parked idle jumps), a WakeHub for WFI parking,
+  device wake hooks (CLINT/PLIC/UART/stdin) and a shared `AtomicMonitor` for
+  AMO/LR/SC. The default sequential path is untouched; `--mttcg` is opt-in.
+- Fast mode (default on x86-64 with the JIT) keeps the direct-DRAM fast TLB and
+  enables `Dram::enable_mttcg_raw()`: raw unaligned plain accesses, raw bulk
+  copies and host-atomic AMO/CAS. Safe mode routes every access through the
+  locked bus and is the x86 fallback/correctness reference.
+- 50k-iteration awk compute, medians of 5: one loop 4.41 s; two concurrent loops
+  8.64 s with the sequential round-robin vs **4.88 s with MTTCG (1.77x)**, i.e.
+  only 1.11x a single loop. Boot: 3.72 s ST vs **2.57 s MTTCG**. Safe-mode
+  boots ~2.7 s; with `--no-jit` ~5 s. See [[mttcg]].
+- Lesson: making interpreter-executed FENCE.I flush the JIT cache in the
+  sequential path cost +47% compiles (6221→9175) and ~10% boot (3.36→3.70 s in
+  the same window). The flush is now gated on MTTCG; compiled FENCE.I exits
+  still flush. The ST JIT counters match the pre-MTTCG binary exactly.
+- 5/5 fast boots, 5/5 safe boots, 2/2 safe+no-JIT, the five-profile MTTCG boot
+  matrix, and the cross-hart atomics tests (AMO add and LR/SC, JIT/interpreter,
+  safe/raw DRAM) pass. Default ISA/Spike/ST matrix gates unchanged.
+
+Remaining ideas, roughly by value: page-level TB invalidation; a
+Dhrystone/CoreMark port to complement the awk compute workload; MTTCG slice
+tuning and multi-hart (>2) support. Long TBs + chaining are blocked on the
+chain>=64 hang and had only ~4% upside at chain=16.
 
 **Why:** the performance state and the negative result are not in git history yet, and the numbers/variables are easy to lose.
 **How to apply:** re-measure with the same benchmark after any JIT change; keep `RHETSIM_JIT_STATS` instrumentation for A/B runs. See [[dev-platform-architecture]] for how these builds feed the planned SDK.

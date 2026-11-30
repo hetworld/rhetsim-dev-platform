@@ -8,5 +8,6 @@
 - [Dev-platform architecture](dev-platform-architecture.md) — planned dev-platform vs software-dev-platform split, decisions, open questions
 - [Dev-platform layout](dev-platform-layout.md) — final repo layout, instance model, patch layering and build conventions
 - [JIT performance tuning](jit-perf-tuning.md) — tiering 24.2s→3.1s, fast TLB, negative chaining/opt/tier-up experiments
+- [MTTCG](mttcg.md) — free-running hart threads, work-driven clock, safe/fast DRAM, 1.77x SMP compute
 - [Spike difftest](spike-difftest.md) — p-test trace comparison, ISA string and skip reasons
-- [Current plan](current-plan.md) — 2026-11-30 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT + fast TLB done, next WFI/SDK
+- [Current plan](current-plan.md) — 2026-11-30 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT + fast TLB + MTTCG done, next page-level invalidation/SDK
