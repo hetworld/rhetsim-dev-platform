@@ -8,9 +8,10 @@ metadata:
 # x86 KVM backend
 
 Implemented on rhetsim `dev` (KVM base `a22f5e8`, virtio-console `510db69`,
-virtio-rng `ad9e046`); the `x86-kvm` task branch is merged into local `dev`
-and pinned by dev-platform `d705f5d`. Quick mode is `-machine x86-kvm`;
-manifest units use `kind = "rhetsim-cpu-x86"`, `backend = "kvm"`.
+virtio-rng `ad9e046`, console input `f2c2377`); the `x86-kvm` task branch is
+merged into local `dev` and pinned by dev-platform `ca30e83`. Quick mode is
+`-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
+`backend = "kvm"`.
 
 ## Covered
 
@@ -29,9 +30,9 @@ manifest units use `kind = "rhetsim-cpu-x86"`, `backend = "kvm"`.
 - virtio-net with a 12-byte header, TX gather and RX scatter; null/loopback/
   TCP-socket/TAP backends. Host RX threads kick the vCPU with SIGUSR1 and the
   run loop polls the RX queue on wake.
-- virtio-console (single port, `/dev/hvc0`): TX buffers mirror to stdout; RX
-  is not wired yet, so its buffers stay queued. virtio-rng fills guest buffers
-  from `/dev/urandom`.
+- virtio-console (single port, `/dev/hvc0`): TX buffers mirror to stdout and
+  host stdin is queued in a bounded `ConsoleInput`, delivered to RX buffers
+  with a vCPU kick. virtio-rng fills guest buffers from `/dev/urandom`.
 - ext4 rootfs from a raw image, no initrd:
   `root=/dev/vda rw rootwait rootfstype=ext4 init=/init`.
 
@@ -73,10 +74,14 @@ manifest units use `kind = "rhetsim-cpu-x86"`, `backend = "kvm"`.
   virtio-net TX.
 - virtio-console output goes straight to process stdout, independent of the
   COM1 `--uart-log`/mirror path; log interleaving is expected.
+- Host input is delivered as soon as guest RX buffers exist, which is before
+  userspace opens `/dev/hvc0`; the tty layer drops bytes received before the
+  open. Tests that feed input must wait for a guest marker written to hvc0
+  after the port is open (a FIFO plus a log-watching writer works).
 
 ## Next
 
-- Optional: virtio-console host input (stdin), virtio-9p host share,
-  ECAM/64-bit BAR/INTx, and a self-hosted KVM CI smoke boot.
+- Optional: virtio-9p host share, ECAM/64-bit BAR/INTx, and a self-hosted KVM
+  CI smoke boot.
 - qcow2 limits: no backing-file chains, compressed clusters, encryption or
   extended L2 entries; convert with `qemu-img convert -O qcow2` (no `-c`).
