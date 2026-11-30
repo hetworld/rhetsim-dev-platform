@@ -15,6 +15,7 @@ NO_JIT=0
 COMPUTE=0
 MTTCG=0
 MTTCG_MODE=""
+MTTCG_SLICE=""
 SMP=0
 ITERATIONS="${BENCH_ITERATIONS:-10000}"
 while [ $# -gt 0 ]; do
@@ -31,16 +32,19 @@ while [ $# -gt 0 ]; do
         --mttcg) MTTCG=1; shift ;;
         --mttcg-mode) MTTCG_MODE="$2"; shift 2 ;;
         --mttcg-mode=*) MTTCG_MODE="${1#*=}"; shift ;;
+        --mttcg-slice) MTTCG_SLICE="$2"; shift 2 ;;
+        --mttcg-slice=*) MTTCG_SLICE="${1#*=}"; shift ;;
         --compute) COMPUTE=1; shift ;;
         --compute-smp) COMPUTE=1; SMP=1; shift ;;
         --iterations) ITERATIONS="$2"; shift 2 ;;
         --iterations=*) ITERATIONS="${1#*=}"; shift ;;
         --help|-h)
             echo "usage: $0 [--instance NAME] [--runs N] [--steps N] [--timeout SEC] [--no-jit]"
-            echo "          [--mttcg] [--mttcg-mode safe|fast]"
+            echo "          [--mttcg] [--mttcg-mode safe|fast] [--mttcg-slice N]"
             echo "          [--compute|--compute-smp] [--iterations N]"
             echo "  default: runs the Linux boot with RHETSIM_JIT_STATS=1 and reports wall time/steps"
             echo "  --mttcg: run the workload with MTTCG (free-running hart threads)"
+            echo "  --mttcg-slice: MTTCG instructions per hart scheduling slice (default 1024)"
             echo "  --compute: runs a guest compute workload (BusyBox awk loop) and reports wall time"
             echo "  --compute-smp: two concurrent awk loops (one per guest hart) for MTTCG scaling"
             exit 0
@@ -81,6 +85,7 @@ run_compute_bench() {
     [ "$NO_JIT" -eq 1 ] && extra+=(--no-jit)
     [ "$MTTCG" -eq 1 ] && extra+=(--mttcg)
     [ -n "$MTTCG_MODE" ] && extra+=(--mttcg-mode "$MTTCG_MODE")
+    [ -n "$MTTCG_SLICE" ] && extra+=(--mttcg-slice "$MTTCG_SLICE")
     run_id="bench-compute-$(date -u +%Y%m%dT%H%M%SZ)"
 
     RHETSIM_JIT_STATS=1 setsid "$ROOT/run.sh" start "$INSTANCE" --no-lock \
@@ -199,6 +204,7 @@ args=(--instance "$INSTANCE" --batch --steps "$STEPS")
 [ "$NO_JIT" -eq 1 ] && args+=(--no-jit)
 [ "$MTTCG" -eq 1 ] && args+=(--mttcg)
 [ -n "$MTTCG_MODE" ] && args+=(--mttcg-mode "$MTTCG_MODE")
+[ -n "$MTTCG_SLICE" ] && args+=(--mttcg-slice "$MTTCG_SLICE")
 export RHETSIM_JIT_STATS=1
 
 # The simulator prints JIT counters to stderr from RiscvCpu::drop; keep stderr

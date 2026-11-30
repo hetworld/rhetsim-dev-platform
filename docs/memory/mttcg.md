@@ -101,6 +101,12 @@ hart 0 runs freely; the MTTCG boot also skips the round-robin wait for the
 parked hart. Safe mode boots in ~2.7 s (JIT) and ~5 s with `--no-jit`; fast
 mode in ~1.9-2.6 s in different windows.
 
+Slice sweep (`--mttcg-slice`/`RHETSIM_MTTCG_SLICE`): boot medians of 3 at
+512/1024/2048/4096/8192 were 2219/2238/2265/2304/2365 ms (smaller is slightly
+better); the two-loop 50k compute medians of 5 at 1024/2048/4096 were
+4344/4457/4404 ms, i.e. all within noise. The default stays **1024**: it is
+best for boot and the compute difference is not robust.
+
 ## Validation
 
 - 5/5 fast-mode custom boots and a five-profile fast MTTCG boot matrix
@@ -114,6 +120,9 @@ mode in ~1.9-2.6 s in different windows.
   the ST boot A/B matches the M0 binary's JIT counters (compiles 6221,
   invalidations 122).
 - Interactive MTTCG boot reaches the shell and responds to typed input.
+- `.github/workflows/mttcg.yml` (workflow_dispatch + nightly 04:47) runs the
+  workspace tests (including the atomics), `BOOT_MATRIX_MTTCG=1 --no-shell`
+  for all five profiles, and a report-only single/two-loop bench.
 
 ## Limits / next
 
@@ -122,11 +131,12 @@ mode in ~1.9-2.6 s in different windows.
 - Fast mode is x86-64 only; aarch64 would need guest-fence/host-ordering work.
 - Free-running scheduling is nondeterministic; tests must compare markers,
   checksums and medians, never exact step counts or full UART logs.
-- No MTTCG CI workflow yet: it needs the rhetsim commits pushed and the
-  dev-platform pin updated first. Planned: `workflow_dispatch`/nightly job for
-  the atomics test, `BOOT_MATRIX_MTTCG=1 --no-shell`, and the bench (report-only).
-- Optional tuning: slice sweep (512/1024/4096), per-page TB invalidation, a
-  bare-metal 2-hart atomic microbenchmark, and a Dhrystone/CoreMark port.
+- No MTTCG CI workflow gating yet beyond the opt-in dispatch/nightly job above;
+  it runs the matrix and reports the bench but does not fail on bench numbers.
+- Optional tuning: slice sweep is done (default 1024 retained); per-page TB
+  invalidation, a bare-metal 2-hart atomic microbenchmark, >2-hart support (needs
+  a kernel `NR_CPUS` rebuild and PLIC context sizing), and a Dhrystone/CoreMark
+  port remain.
 - The generic `rhetsim-runtime` Scheduler/UnitThread remains single-threaded;
   MTTCG is a CLI boot-path feature.
 

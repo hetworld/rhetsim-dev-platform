@@ -174,6 +174,9 @@ device models from M1–M4.
   `./run.sh bench --compute-smp [--mttcg]` and `BOOT_MATRIX_MTTCG=1`; the
   five-profile MTTCG matrix, cross-hart atomics tests (JIT/interpreter,
   safe/raw) and all default gates pass. Details in `docs/memory/mttcg.md`.
+  The opt-in `mttcg.yml` CI job (dispatch/nightly) runs the workspace tests, the
+  five-profile MTTCG matrix and a report-only bench; the slice sweep kept the
+  1024 default.
 - [ ] Page-level TB invalidation, measured with both the boot and compute
   benchmarks. Register residency (two forms) and native AMO lowering (two
   forms) regressed; see `jit-perf-tuning.md`.

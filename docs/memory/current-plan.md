@@ -76,7 +76,11 @@ vs 4.41 s for one loop; the MTTCG boot is 3.72 s → 2.57 s. `./run.sh bench
 matrix, cross-hart atomics tests (JIT/interpreter, safe/raw) and all default
 gates pass. The interpreter FENCE.I JIT flush is gated to MTTCG so the ST JIT
 counters stay identical. Dev-platform `main` `b5ac020` adds the bench/matrix
-flags and the pin is `6c87b3d`. Details in [[mttcg]].
+flags and the pin is `6c87b3d`. Details in [[mttcg]]. The opt-in
+`.github/workflows/mttcg.yml` job (dispatch/nightly) runs the workspace tests,
+the five-profile MTTCG matrix and a report-only bench; the slice sweep
+(512/1024/2048/4096/8192) showed no robust compute gain, so the default stays
+1024.
 
 P2 dev-platform platform integration is also complete: an instance selects
 `[platform] profile = custom | advanced | u74 | c908 | c908-full` in
@@ -112,10 +116,11 @@ Next work:
   `./run.sh bench --compute-smp [--mttcg]` measures two concurrent loops.
   Register residency (two forms) and native AMO lowering (two forms) were tried
   and regressed; details in [[jit-perf-tuning]]. MTTCG design and limits are in
-  [[mttcg]]. Next are page-level TB invalidation, MTTCG slice tuning and >2-hart
-  support, and a Dhrystone/CoreMark port. Long TB/chaining is blocked on the
-  chain>=64 hang and had only ~4% upside at chain=16. Measure with
-  `./run.sh bench --runs N` / `bench --compute[-smp]` and `RHETSIM_JIT_HOT`.
+  [[mttcg]]. Next are page-level TB invalidation, >2-hart support (kernel
+  `NR_CPUS`/PLIC sizing), and a Dhrystone/CoreMark port. Long TB/chaining is
+  blocked on the chain>=64 hang and had only ~4% upside at chain=16. Measure
+  with `./run.sh bench --runs N` / `bench --compute[-smp]` and
+  `RHETSIM_JIT_HOT`.
 - **P3 SDK/release** is the next product milestone: first SDK bundle with
   sysroot and kernel config/headers, the `sdk/examples/hello` consumer, and
   release automation (P4).

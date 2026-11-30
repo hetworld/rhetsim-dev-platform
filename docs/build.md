@@ -147,7 +147,10 @@ awk loops (one per guest hart), waits for both markers and checks both sums;
 combine it with `--mttcg` to measure SMP scaling. `BOOT_MATRIX_MTTCG=1` (or
 `test boot-matrix --mttcg`) boots every profile on the MTTCG runtime; use
 `--no-shell` there because the interactive shell probe is timing-sensitive.
-Design, limits and measured numbers are in `docs/memory/mttcg.md`.
+Design, limits and measured numbers are in `docs/memory/mttcg.md`. The opt-in
+`.github/workflows/mttcg.yml` job (workflow_dispatch or nightly) runs the
+workspace tests including the atomics, the five-profile MTTCG matrix and a
+report-only single/two-loop bench.
 
 `test isa` fetches the pinned `riscv-tests` repository into
 `workspace/shared/isa-tests/<ref>/`, builds the `rv64*-p-*` tests with the Linux

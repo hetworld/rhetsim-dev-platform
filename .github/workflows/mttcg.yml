@@ -1,0 +1,90 @@
+name: mttcg
+
+# Opt-in MTTCG guard. The default boot-matrix workflow covers the sequential
+# path; this one runs the full workspace tests (including the cross-hart
+# atomics), the five-profile boot matrix on the MTTCG runtime, and a
+# report-only scaling benchmark. Dispatch it manually or let the nightly run.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Nightly after the sequential boot matrix; off the hour to avoid the
+    # fleet-wide cron spike.
+    - cron: "47 4 * * *"
+
+concurrency:
+  group: mttcg-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mttcg:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential cpio device-tree-compiler file flex \
+            libelf-dev libssl-dev python3 rsync gcc-riscv64-linux-gnu \
+            binutils-riscv64-linux-gnu
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # env/versions.toml uses SSH URLs for the component repositories. They
+      # are public, so rewrite them to HTTPS for tokenless checkout.
+      - name: Use HTTPS for component repositories
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      # Reuse the boot-matrix cache: the pinned sources and content-addressed
+      # builds are identical for both workflows.
+      - name: Restore component and build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            repos
+            workspace/shared
+          key: boot-${{ runner.os }}-${{ hashFiles('env/versions.toml') }}
+          restore-keys: |
+            boot-${{ runner.os }}-
+
+      - name: Fetch pinned sources
+        run: ./run.sh fetch
+
+      - name: Verify lock
+        run: ./run.sh verify-lock
+
+      - name: Create instance
+        run: ./run.sh create riscv-virt-2hart
+
+      - name: Build platform
+        run: ./run.sh build riscv-virt-2hart
+
+      - name: Simulator tests (including MTTCG atomics)
+        run: ./run.sh test sim
+
+      - name: MTTCG boot matrix (custom, U74, C908 base/full, advanced)
+        run: BOOT_MATRIX_MTTCG=1 ./run.sh test boot-matrix riscv-virt-2hart --no-shell
+        env:
+          BOOT_TIMEOUT: "240"
+
+      # Guest timing on a shared CI runner is too noisy for a hard gate; keep
+      # the numbers in the job log for comparison across runs.
+      - name: MTTCG scaling benchmark (report only)
+        continue-on-error: true
+        run: |
+          ./run.sh bench --compute --iterations 20000 --runs 3 || true
+          ./run.sh bench --compute-smp --iterations 20000 --runs 3 --mttcg || true
+
+      - name: Upload MTTCG logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mttcg-logs
+          path: workspace/instances/riscv-virt-2hart/logs/matrix-*
+          if-no-files-found: warn
