@@ -138,6 +138,15 @@ override it and `--keep` to retain logs under
 `workspace/shared/test/x86-smoke`. Without `/dev/kvm` the test skips with exit
 code 0.
 
+The `x86-smoke` workflow (`.github/workflows/x86-smoke.yml`) runs this test on
+a self-hosted runner labeled `self-hosted, linux, x86_64, kvm`, because
+GitHub-hosted runners do not expose `/dev/kvm`. The nightly schedule is
+opt-in through the repository variable `X86_SMOKE_ENABLED=true`; manual
+dispatch always queues so a new runner can be validated. The runner user must
+be able to read and write `/dev/kvm` and have `mke2fs`, `qemu-img`,
+`dpkg-deb`, a static BusyBox and the Rust toolchain installed. Smoke logs are
+uploaded as the `x86-smoke-logs` artifact.
+
 JIT tiering is controlled by `RHETSIM_JIT_HOT` (default 64): a block start is
 interpreted until it has been seen that many times, then compiled. Set it to
 `1` for compile-on-first. `./run.sh bench --runs N` reports wall time and the

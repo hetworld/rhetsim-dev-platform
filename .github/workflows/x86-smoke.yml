@@ -1,0 +1,68 @@
+name: x86-smoke
+
+# GitHub-hosted runners do not expose /dev/kvm. This workflow therefore uses
+# a self-hosted runner with the labels below; its user must be able to read and
+# write /dev/kvm (member of the kvm group or a permissive device node).
+#
+# The nightly schedule is opt-in: set the repository variable
+# X86_SMOKE_ENABLED=true once the runner is registered. Manual dispatch always
+# queues, so it can be used to validate a new runner.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Nightly, off the hour to avoid the fleet-wide cron spike.
+    - cron: "43 3 * * *"
+
+concurrency:
+  group: x86-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || vars.X86_SMOKE_ENABLED == 'true'
+    runs-on: [self-hosted, linux, x86_64, kvm]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check KVM access
+        run: |
+          test -e /dev/kvm
+          test -r /dev/kvm
+          test -w /dev/kvm
+
+      # env/versions.toml uses SSH URLs for the component repositories. They
+      # are public, so rewrite them to HTTPS for tokenless checkout.
+      - name: Use HTTPS for component repositories
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Restore component and build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            repos
+            workspace/shared
+          key: x86-smoke-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('env/versions.toml') }}
+          restore-keys: |
+            x86-smoke-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Fetch pinned sources
+        run: ./run.sh fetch
+
+      - name: Verify lock
+        run: ./run.sh verify-lock
+
+      - name: x86 KVM smoke boot
+        run: ./run.sh test x86 --keep
+
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: x86-smoke-logs
+          path: workspace/shared/test/x86-smoke
+          if-no-files-found: warn
