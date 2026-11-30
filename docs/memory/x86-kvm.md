@@ -12,7 +12,8 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `0cb4a19`, INTx fallback `c31911a`, guest reboot `abe8530`, compressed qcow2
 `4bbafdc`, shared disk-image crate `f510a21`, multiple virtio-blk disks
 `e5ac009`, libslirp user-mode networking `6ef0ef4`, PCIe root complex
-`6640ac5`); the `x86-kvm` task branch is merged into local `dev`. Quick mode is
+`6640ac5`, PNP0A08 + `_OSC` `3c85488`); the `x86-kvm` task branch is merged
+into local `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -56,7 +57,7 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 - ext4 rootfs from a raw image, no initrd:
   `root=/dev/vda rw rootwait rootfstype=ext4 init=/init`.
 - ACPI tables: FACS at 0xe1000 and MCFG at 0xe1100 leave room for the larger
-  DSDT at 0xe0c00 (272 bytes); the MCFG end bus is 15 and the DSDT `_CRS`
+  DSDT at 0xe0c00 (399 bytes); the MCFG end bus is 15 and the DSDT `_CRS`
   bus range is 0-15.
 - ACPI reset is reported separately from poweroff. Quick mode rebuilds the VM
   and reloads the bzImage up to `--max-reboots N` (default 0 ends the run),
@@ -154,11 +155,14 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
   00:1c.0; all device numbers are multiples of four so an endpoint's INTA#
   swizzles to the root port's INTA#. Also set the multifunction bit when
   functions are used, or Linux never scans functions 1-7.
-- The host bridge keeps `_HID PNP0A03`. With `PNP0A08` (and no `_OSC`),
-  Linux 6.8 fails `acpi_pci_irq_lookup` for the root ports and endpoints
-  ("can't derive routing for PCI INT A"), even though the PCIe capabilities
-  are present; `PNP0A03` keeps `_PRT` routing working and the root ports and
-  endpoints are still reported as PCIe from their capabilities.
+- The host bridge uses `_HID PNP0A08` with `_CID PNP0A03` and a minimal
+  `_OSC`. Linux's ACPI PCI root scan handler matches only PNP0A03, so a
+  PNP0A08 bridge without the compatible `_CID` is created by the non-ACPI
+  x86 root path; the root bus then has no ACPI companion and `_PRT` lookups
+  fail with "can't derive routing for PCI INT A". The `_OSC` method (PCIe
+  UUID, revision 1, grants only PCIe capability control) succeeds and dmesg
+  shows `_OSC: OS now controls [PCIeCapability]`; the ACPI root bridge covers
+  bus 00-0f and the `_PRT` GSIs resolve.
 - A 64-bit non-prefetchable BAR placed behind a root port lands inside the
   root bus's 32-bit MMIO window (0x80000000): the type-1 non-prefetchable
   bridge window is 32-bit only. The 64-bit `_CRS` window is not used by these

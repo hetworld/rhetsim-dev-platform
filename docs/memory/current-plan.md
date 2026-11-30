@@ -122,7 +122,8 @@ x86 KVM is now a second execution backend on rhetsim `dev` (raw disk support
 `f2c2377`, MCFG/ECAM + 64-bit BARs `0cb4a19`, INTx fallback `c31911a`, guest
 reboot `abe8530`, compressed qcow2 `4bbafdc`, shared disk-image crate
 `f510a21`, multiple virtio-blk disks `e5ac009`, libslirp user-mode
-networking `6ef0ef4`, PCIe root complex `6640ac5`):
+networking `6ef0ef4`, PCIe root complex `6640ac5`, PNP0A08 + `_OSC`
+`3c85488`):
 real16/protected32/long64 flat payloads, a Linux
 bzImage boot path (boot_params/E820/initrd), 16550 COM1 with IRQ4, in-kernel
 PIC/IOAPIC/PIT, ACPI S5 poweroff and FADT reset, and 1-64 vCPUs with
