@@ -138,7 +138,9 @@ boot checks are scripted as `./run.sh test x86` (dev-platform `5ae20cb`,
 qcow2 COW case `eeb0473`): quick plus manifest boots of a generated ext4
 rootfs with virtio-blk, hvc0
 stdin/stdout, virtio-rng and ACPI poweroff, plus qcow2 conversion with base
-checksum checks and a COW-overlay reopen. Next on
+checksum checks and a COW-overlay reopen. The `x86-smoke` workflow
+(`02ed010`) schedules it on a self-hosted KVM runner (opt-in nightly via
+`X86_SMOKE_ENABLED=true`, plus manual dispatch). Next on
 this line: optional virtio-9p, and ECAM/64-bit BAR/INTx.
 
 Next work:

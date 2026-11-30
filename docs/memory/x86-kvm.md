@@ -93,11 +93,13 @@ from `/boot` or is extracted from the
 installed `linux-image` package and cached under
 `workspace/shared/resources/x86/kernel/<release>`; logs are kept under
 `workspace/shared/test/x86-smoke` with `--keep`. The test skips without
-`/dev/kvm`.
+`/dev/kvm`. The `x86-smoke` workflow (dev-platform `02ed010`) runs it on a
+self-hosted runner labeled `self-hosted, linux, x86_64, kvm`; the nightly
+schedule is gated by the repository variable `X86_SMOKE_ENABLED=true`, and
+manual dispatch can validate a newly registered runner.
 
 ## Next
 
-- Optional: virtio-9p host share, ECAM/64-bit BAR/INTx, and a self-hosted KVM
-  CI smoke boot.
+- Optional: virtio-9p host share and ECAM/64-bit BAR/INTx.
 - qcow2 limits: no backing-file chains, compressed clusters, encryption or
   extended L2 entries; convert with `qemu-img convert -O qcow2` (no `-c`).
