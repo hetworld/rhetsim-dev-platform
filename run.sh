@@ -25,7 +25,7 @@ Commands:
   destroy <instance>           Remove the instance workspace
   sdk <instance> [opts]        Package an SDK bundle
   publish [opts]               Publish an SDK (dry run by default)
-  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer]
+  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86]
                                Run tests (default: smoke)
   bench [opts]                 Benchmark the Linux boot or a guest compute workload
   gc [opts]                    Garbage-collect the shared build cache
@@ -144,8 +144,11 @@ case "$cmd" in
             consumer)
                 exec "$ROOT/scripts/tests/consumer-ci.sh" "$@"
                 ;;
+            x86)
+                exec "$ROOT/scripts/tests/x86-smoke.sh" "$@"
+                ;;
             *)
-                die "unknown test suite: $sub (expected smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer)"
+                die "unknown test suite: $sub (expected smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86)"
                 ;;
         esac
         ;;

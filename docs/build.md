@@ -114,6 +114,7 @@ Simulator validation:
 ./run.sh test smp riscv-virt-2hart --harts 4   # quick-mode 4-hart boot (shared max-hart kernel)
 ./run.sh test smp riscv-virt-2hart --harts 8 --mttcg --mttcg-mode fast
 ./run.sh test smp riscv-virt-2hart --harts 4 --sockets 2 --mttcg --mttcg-mode fast
+./run.sh test x86                              # x86 KVM smoke boot (needs /dev/kvm)
 ./run.sh bench --runs 3                        # boot wall time + JIT counters
 ./run.sh bench --compute --runs 3              # guest compute workload (add --no-jit to compare)
 ./run.sh bench --compute-smp --runs 3 [--mttcg] # two concurrent guest loops
@@ -124,6 +125,15 @@ BOOT_MATRIX_MTTCG=1 ./run.sh test boot-matrix --no-shell # five profiles on MTTC
 `test sim` uses the instance worktree when present. The rhetsim `linux_boot`
 integration test skips when its sibling firmware/kernel artifacts are absent; use
 `test boot` for the platform-level boot check.
+
+`test x86` builds a 64 MiB ext4 rootfs with a static BusyBox and boots the host
+kernel bzImage in quick and manifest modes, checking virtio-blk,
+virtio-console (hvc0 output and host stdin), virtio-rng (`/dev/hwrng` when the
+host module is present) and ACPI poweroff. The kernel comes from `/boot` or is
+extracted from the installed `linux-image-<release>` package and cached under
+`workspace/shared/resources/x86/kernel/`; use `--kernel <bzImage>` to override
+it and `--keep` to retain logs under `workspace/shared/test/x86-smoke`. Without
+`/dev/kvm` the test skips with exit code 0.
 
 JIT tiering is controlled by `RHETSIM_JIT_HOT` (default 64): a block start is
 interpreted until it has been seen that many times, then compiled. Set it to

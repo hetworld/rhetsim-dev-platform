@@ -1,0 +1,355 @@
+#!/usr/bin/env bash
+# x86 KVM smoke test: build a minimal ext4 rootfs, boot the host kernel in
+# quick and manifest modes, and assert virtio-blk, virtio-console (including
+# host stdin), virtio-rng and ACPI poweroff.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
+
+KERNEL_ARG="${RHETSIM_X86_KERNEL:-}"
+SIM_ARG="${RHETSIM_X86_SIM:-}"
+RNG_MODULE="${RHETSIM_X86_RNG_MODULE:-}"
+TIMEOUT="${X86_SMOKE_TIMEOUT:-120}"
+KEEP=0
+
+usage() {
+    cat <<'EOF'
+usage: x86-smoke.sh [options]
+
+Boot a minimal ext4 rootfs on the x86 KVM backend and check the virtio
+devices, console input and ACPI poweroff in quick and manifest modes.
+
+options:
+  --kernel <bzImage>     Kernel to boot (default: host bzImage, cached)
+  --sim <path>           rhetsim-cli binary (default: build the pinned one)
+  --rng-module <ko>      virtio-rng module to load in the guest
+  --timeout <seconds>    Per-boot timeout (default: 120)
+  --keep                 Keep the work directory and logs
+  -h, --help             Show this help
+
+The host kernel is taken from /boot or from the installed linux-image
+package (downloaded once and cached under workspace/shared/resources/x86).
+EOF
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --kernel) KERNEL_ARG="$2"; shift 2 ;;
+        --kernel=*) KERNEL_ARG="${1#*=}"; shift ;;
+        --sim) SIM_ARG="$2"; shift 2 ;;
+        --sim=*) SIM_ARG="${1#*=}"; shift ;;
+        --rng-module) RNG_MODULE="$2"; shift 2 ;;
+        --rng-module=*) RNG_MODULE="${1#*=}"; shift ;;
+        --timeout) TIMEOUT="$2"; shift 2 ;;
+        --timeout=*) TIMEOUT="${1#*=}"; shift ;;
+        --keep) KEEP=1; shift ;;
+        --help|-h) usage; exit 0 ;;
+        *) die "unknown argument: $1 (see --help)" ;;
+    esac
+done
+
+[ -e /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ] ||
+    { log "SKIP: /dev/kvm is not available"; exit 0; }
+
+require_cmd mke2fs
+require_cmd file
+require_cmd timeout
+
+WORK="$SHARED_DIR/test/x86-smoke"
+IMG="$WORK/rootfs.img"
+CMDLINE="console=ttyS0 earlycon=uart8250,io,0x3f8,115200n8 nokaslr root=/dev/vda rw rootwait rootfstype=ext4 init=/init"
+HVC_READY="RHETSIM_X86_SMOKE_HVC_READY"
+BOOT_INPUT_QUICK="smoke-quick"
+BOOT_INPUT_MANIFEST="smoke-manifest"
+
+cleanup() {
+    if [ "$KEEP" -eq 0 ]; then
+        rm -rf "$WORK"
+    fi
+}
+trap cleanup EXIT
+
+# Find a statically linked BusyBox for the guest.
+find_busybox() {
+    local candidate
+    for candidate in "${BUSYBOX:-}" /bin/busybox /usr/bin/busybox \
+        "$(command -v busybox 2>/dev/null || true)"; do
+        [ -n "$candidate" ] && [ -x "$candidate" ] || continue
+        if file -L "$candidate" | grep -q 'statically linked'; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+BUSYBOX="$(find_busybox)" ||
+    die "no statically linked busybox found; install busybox-static or set BUSYBOX=/path/to/busybox"
+
+extract_kernel_from_deb() {
+    local deb="$1" out="$2" release tmp member
+    release="$(uname -r)"
+    require_cmd dpkg-deb
+    require_cmd tar
+    tmp="$(mktemp -d)"
+    if ! dpkg-deb --fsys-tarfile "$deb" |
+        tar -x -C "$tmp" "./boot/vmlinuz-$release" 2>/dev/null; then
+        rm -rf "$tmp"
+        return 1
+    fi
+    member="$tmp/boot/vmlinuz-$release"
+    if [ ! -r "$member" ]; then
+        rm -rf "$tmp"
+        return 1
+    fi
+    mkdir -p "$(dirname "$out")"
+    cp "$member" "$out"
+    chmod 644 "$out"
+    rm -rf "$tmp"
+}
+
+resolve_kernel() {
+    local release cache deb candidate
+    release="$(uname -r)"
+    if [ -n "$KERNEL_ARG" ]; then
+        require_file "$KERNEL_ARG"
+        KERNEL="$KERNEL_ARG"
+        return
+    fi
+    cache="$SHARED_DIR/resources/x86/kernel/$release/vmlinuz-$release"
+    if [ -r "$cache" ]; then
+        KERNEL="$cache"
+        return
+    fi
+    if [ -r "/boot/vmlinuz-$release" ]; then
+        KERNEL="/boot/vmlinuz-$release"
+        return
+    fi
+    deb=""
+    for candidate in "$(dirname "$cache")"/linux-image-"$release"_*.deb \
+        "$SHARED_DIR"/resources/x86/kernel/linux-image-"$release"_*.deb \
+        /var/cache/apt/archives/linux-image-"$release"_*.deb \
+        /tmp/linux-image-"$release"_*.deb; do
+        if [ -f "$candidate" ]; then
+            deb="$candidate"
+            break
+        fi
+    done
+    if [ -z "$deb" ]; then
+        command -v apt-get >/dev/null 2>&1 ||
+            die "no readable kernel and apt-get is unavailable; pass --kernel <bzImage>"
+        log "downloading linux-image-$release (cached for later runs)"
+        mkdir -p "$(dirname "$cache")"
+        if ! (cd "$(dirname "$cache")" && apt-get download "linux-image-$release" >/dev/null); then
+            die "failed to download linux-image-$release; pass --kernel <bzImage>"
+        fi
+        for candidate in "$(dirname "$cache")"/linux-image-"$release"_*.deb; do
+            if [ -f "$candidate" ]; then
+                deb="$candidate"
+                break
+            fi
+        done
+    fi
+    [ -n "$deb" ] || die "no linux-image-$release package found; pass --kernel <bzImage>"
+    extract_kernel_from_deb "$deb" "$cache" ||
+        die "failed to extract vmlinuz-$release from $deb"
+    KERNEL="$cache"
+}
+
+resolve_kernel
+
+SIM="${SIM_ARG}"
+if [ -z "$SIM" ]; then
+    log "building the pinned simulator"
+    SIM="$("$ROOT/scripts/build-simulator.sh")"
+fi
+[ -x "$SIM" ] || die "simulator is not executable: $SIM"
+
+# Use the host's virtio-rng module only when the kernel release matches.
+HAVE_RNG=0
+RNG_SOURCE=""
+kernel_release="$(basename "$KERNEL")"
+kernel_release="${kernel_release#vmlinuz-}"
+if [ -n "$RNG_MODULE" ]; then
+    require_file "$RNG_MODULE"
+    RNG_SOURCE="$RNG_MODULE"
+elif [ "$kernel_release" = "$(uname -r)" ]; then
+    candidate="/lib/modules/$(uname -r)/kernel/drivers/char/hw_random/virtio-rng.ko"
+    if [ -r "$candidate" ]; then
+        RNG_SOURCE="$candidate"
+    fi
+fi
+if [ -n "$RNG_SOURCE" ]; then
+    HAVE_RNG=1
+fi
+
+log "kernel: $KERNEL"
+log "simulator: $SIM"
+if [ "$HAVE_RNG" -eq 1 ]; then
+    log "virtio-rng module: $RNG_SOURCE"
+else
+    log "virtio-rng module: none (guest rng check will be skipped)"
+fi
+
+rm -rf "$WORK"
+mkdir -p "$WORK/rootfs"/{bin,dev,proc,sys,tmp,root}
+cp "$BUSYBOX" "$WORK/rootfs/bin/busybox"
+chmod 755 "$WORK/rootfs/bin/busybox"
+if [ "$HAVE_RNG" -eq 1 ]; then
+    cp "$RNG_SOURCE" "$WORK/rootfs/virtio-rng.ko"
+fi
+
+cat > "$WORK/rootfs/init" <<'INIT'
+#!/bin/busybox sh
+/bin/busybox mount -t devtmpfs devtmpfs /dev 2>/dev/null
+/bin/busybox mount -t proc proc /proc
+/bin/busybox mount -t sysfs sysfs /sys
+exec >/dev/ttyS0 2>&1 </dev/ttyS0
+echo RHETSIM_X86_SMOKE_INIT
+if [ -b /dev/vda ]; then
+    echo RHETSIM_X86_SMOKE_VDA_OK
+else
+    echo RHETSIM_X86_SMOKE_VDA_MISSING
+fi
+if [ -c /dev/hvc0 ]; then
+    exec </dev/hvc0
+    echo RHETSIM_X86_SMOKE_HVC_READY > /dev/hvc0
+    if read -r line; then
+        echo "RHETSIM_X86_SMOKE_HVC_INPUT: $line" > /dev/hvc0
+    else
+        echo RHETSIM_X86_SMOKE_HVC_INPUT_EOF > /dev/hvc0
+    fi
+else
+    echo RHETSIM_X86_SMOKE_HVC_MISSING
+fi
+if [ -f /virtio-rng.ko ]; then
+    /bin/busybox insmod /virtio-rng.ko 2>/dev/null
+    if [ -c /dev/hwrng ]; then
+        echo RHETSIM_X86_SMOKE_HWRNG_OK
+    else
+        echo RHETSIM_X86_SMOKE_HWRNG_MISSING
+    fi
+else
+    echo RHETSIM_X86_SMOKE_HWRNG_SKIP
+fi
+if [ -f /root/persist.txt ]; then
+    echo RHETSIM_X86_SMOKE_PERSIST_EXISTING
+else
+    echo RHETSIM_X86_SMOKE_PERSIST_FRESH
+fi
+echo smoke > /root/persist.txt
+/bin/busybox sync
+echo RHETSIM_X86_SMOKE_DONE
+/bin/busybox poweroff -f
+INIT
+chmod 755 "$WORK/rootfs/init"
+
+log "creating 64 MiB ext4 rootfs"
+: > "$IMG"
+mke2fs -q -t ext4 -d "$WORK/rootfs" -F "$IMG" 64M
+
+LAST_LOG=""
+
+# Start the simulator with a FIFO as stdin and send one line once the guest
+# has opened /dev/hvc0 and announced itself.
+boot_with_input() {
+    local name="$1" input="$2" log fifo writer rc
+    shift 2
+    log="$WORK/$name.log"
+    fifo="$WORK/$name.fifo"
+    rm -f "$log" "$fifo"
+    mkfifo "$fifo"
+    (
+        exec 3>"$fifo"
+        local i=0
+        while [ "$i" -lt "$((TIMEOUT * 10))" ]; do
+            if grep -qF "$HVC_READY" "$log" 2>/dev/null; then
+                break
+            fi
+            sleep 0.1
+            i=$((i + 1))
+        done
+        printf '%s\n' "$input" >&3 2>/dev/null || true
+        exec 3>&-
+    ) &
+    writer=$!
+
+    set +e
+    timeout "$TIMEOUT" "$@" < "$fifo" > "$log" 2>&1
+    rc=$?
+    set -e
+
+    kill "$writer" 2>/dev/null || true
+    wait "$writer" 2>/dev/null || true
+    rm -f "$fifo"
+
+    LAST_LOG="$log"
+    if [ "$rc" -ne 0 ]; then
+        tail -n 80 "$log" >&2 || true
+        die "boot '$name' failed (simulator exit code $rc)"
+    fi
+}
+
+expect_marker() {
+    local log="$1" marker="$2"
+    if ! grep -qF "$marker" "$log"; then
+        tail -n 80 "$log" >&2 || true
+        die "missing '$marker' in $log"
+    fi
+}
+
+expect_rng() {
+    local log="$1"
+    if [ "$HAVE_RNG" -eq 1 ]; then
+        expect_marker "$log" "RHETSIM_X86_SMOKE_HWRNG_OK"
+    else
+        expect_marker "$log" "RHETSIM_X86_SMOKE_HWRNG_SKIP"
+    fi
+}
+
+log "booting quick mode"
+boot_with_input quick "$BOOT_INPUT_QUICK" \
+    "$SIM" -machine x86-kvm -kernel "$KERNEL" -m 512M \
+    -append "$CMDLINE" --virtio-blk "$IMG" --virtio-console --virtio-rng \
+    --boot-timeout "$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))" -nographic
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDA_OK"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_QUICK"
+expect_rng "$LAST_LOG"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_FRESH"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
+expect_marker "$LAST_LOG" "reboot: Power down"
+
+MANIFEST="$WORK/x86-smoke.toml"
+cat > "$MANIFEST" <<EOF
+name = "x86-smoke"
+
+[[units]]
+id = "cpu0"
+kind = "rhetsim-cpu-x86"
+backend = "kvm"
+
+[units.config]
+memory_size = 536870912
+payload = "$KERNEL"
+cmdline = "$CMDLINE"
+virtio_blk = "$IMG"
+virtio_console = true
+virtio_rng = true
+console = true
+EOF
+
+log "booting manifest mode"
+boot_with_input manifest "$BOOT_INPUT_MANIFEST" "$SIM" "$MANIFEST" -nographic
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_MANIFEST"
+expect_rng "$LAST_LOG"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_EXISTING"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
+expect_marker "$LAST_LOG" "reboot: Power down"
+
+log "x86 smoke test passed (quick + manifest)"
+if [ "$KEEP" -eq 1 ]; then
+    log "logs kept under $WORK"
+fi
