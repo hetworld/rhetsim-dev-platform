@@ -11,9 +11,8 @@ Implemented on rhetsim `dev` (KVM base `a22f5e8`, virtio-console `510db69`,
 virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `0cb4a19`, INTx fallback `c31911a`, guest reboot `abe8530`, compressed qcow2
 `4bbafdc`, shared disk-image crate `f510a21`, multiple virtio-blk disks
-`e5ac009`, libslirp user-mode networking `6ef0ef4`); the `x86-kvm` task branch
-is merged into local `dev` and pinned by dev-platform `5f76b96` (smoke
-`050a23b`). Quick mode is
+`e5ac009`, libslirp user-mode networking `6ef0ef4`, PCIe root complex
+`6640ac5`); the `x86-kvm` task branch is merged into local `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -24,10 +23,14 @@ is merged into local `dev` and pinned by dev-platform `5f76b96` (smoke
 - 16550 COM1 at 0x3F8/IRQ4, in-kernel PIC/IOAPIC/LAPIC and PIT, ACPI
   RSDP/RSDT/XSDT/FADT/MADT/DSDT/FACS with S5 poweroff and the FADT reset
   register (0xCF9), 1-64 vCPUs; `KVM_RUN` retries on EINTR/EAGAIN.
-- Legacy CF8/CFC PCI host bridge with an MCFG/ECAM window, 64-bit BAR
-  sizing/assignment and MSI-X virtio-pci (common/notify/ISR/device
-  capabilities, split virtqueue). When MSI-X is disabled the functions fall
-  back to INTA# through `_PRT` (GSIs 17-20) and KVM_IRQ_LINE.
+- A minimal PCIe root complex: a conventional CF8/CFC host bridge plus seven
+  PCIe root ports at 00:04.0-00:1c.0 (type-1 functions with a PCIe capability,
+  link up at 5 GT/s x1, one secondary bus each). virtio-pci endpoints attach
+  behind them on buses 1-7 with a PCIe endpoint capability and a 16 KiB
+  64-bit BAR; config and MMIO routing follow the guest-programmed secondary
+  bus. ECAM covers 16 buses and MSI-X virtio-pci works as before. When MSI-X
+  is disabled the functions fall back to INTA# through `_PRT` (GSIs 16-22, one
+  per root port) and KVM_IRQ_LINE.
 - Disk images live in the transport-independent `storage/rhetsim-disk-image`
   crate (`BlockDevice`, `MemoryDisk`, `RawFileDisk`, `Qcow2Disk`, `CowDisk`,
   `open_disk()`), shared with future virtio-scsi/NVMe models. virtio-blk
@@ -52,6 +55,9 @@ is merged into local `dev` and pinned by dev-platform `5f76b96` (smoke
   with a vCPU kick. virtio-rng fills guest buffers from `/dev/urandom`.
 - ext4 rootfs from a raw image, no initrd:
   `root=/dev/vda rw rootwait rootfstype=ext4 init=/init`.
+- ACPI tables: FACS at 0xe1000 and MCFG at 0xe1100 leave room for the larger
+  DSDT at 0xe0c00 (272 bytes); the MCFG end bus is 15 and the DSDT `_CRS`
+  bus range is 0-15.
 - ACPI reset is reported separately from poweroff. Quick mode rebuilds the VM
   and reloads the bzImage up to `--max-reboots N` (default 0 ends the run),
   keeping the console stdin queue and UART sink; devices and disk files are
@@ -141,6 +147,24 @@ is merged into local `dev` and pinned by dev-platform `5f76b96` (smoke
 - libslirp timers: `clock_get_ns` is nanoseconds but `timer_mod` takes
   milliseconds (libslirp divides the clock by `SCALE_MS`). The timer callbacks
   only drive the IPv6 RA timer in 4.6.1; in6 is disabled here.
+- PCIe root ports must be separate *devices*, not functions of one device:
+  Linux's `_PRT` parser (`acpi_pci_irq_check_entry`) matches the `_PRT` address
+  by device number and ignores the function, so per-function entries would all
+  collapse to the first GSI. The root ports are at 00:04.0, 00:08.0, ...,
+  00:1c.0; all device numbers are multiples of four so an endpoint's INTA#
+  swizzles to the root port's INTA#. Also set the multifunction bit when
+  functions are used, or Linux never scans functions 1-7.
+- The host bridge keeps `_HID PNP0A03`. With `PNP0A08` (and no `_OSC`),
+  Linux 6.8 fails `acpi_pci_irq_lookup` for the root ports and endpoints
+  ("can't derive routing for PCI INT A"), even though the PCIe capabilities
+  are present; `PNP0A03` keeps `_PRT` routing working and the root ports and
+  endpoints are still reported as PCIe from their capabilities.
+- A 64-bit non-prefetchable BAR placed behind a root port lands inside the
+  root bus's 32-bit MMIO window (0x80000000): the type-1 non-prefetchable
+  bridge window is 32-bit only. The 64-bit `_CRS` window is not used by these
+  BARs.
+- The `/proc` PCI scan test payload in `tools/rhetsim-cli/tests/x86_kvm.rs`
+  reads bus 1 (`0x8001_0000`) now that endpoints live behind root ports.
 - The simulator links libslirp, so `pkg-config`, `libslirp-dev` and
   `libglib2.0-dev` are host prerequisites for every build (the net crate is
   part of rhetsim-cli). `slirp.pc` has `Requires: glib-2.0`, so the glib
@@ -173,6 +197,7 @@ installed `linux-image` package and cached under
 (`--virtio-net --net-backend user`) runs busybox `udhcpc`, pings 10.0.2.2 and
 fetches `http://10.0.2.2:<port>/hello.txt` from a Python HTTP server on the
 host loopback, asserting `NET_DHCP_OK`, `NET_PING_OK` and `NET_HTTP_OK`. The
+quick boot also asserts `PCIe Root Port` and `PCIe Endpoint` in dmesg. The
 test skips without `/dev/kvm`. The `x86-smoke` workflow (dev-platform
 `02ed010`) runs it on a self-hosted runner labeled `self-hosted, linux,
 x86_64, kvm`; the nightly schedule is gated by the repository variable

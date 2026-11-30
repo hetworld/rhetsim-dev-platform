@@ -122,16 +122,17 @@ x86 KVM is now a second execution backend on rhetsim `dev` (raw disk support
 `f2c2377`, MCFG/ECAM + 64-bit BARs `0cb4a19`, INTx fallback `c31911a`, guest
 reboot `abe8530`, compressed qcow2 `4bbafdc`, shared disk-image crate
 `f510a21`, multiple virtio-blk disks `e5ac009`, libslirp user-mode
-networking `6ef0ef4`, pin `5f76b96`):
+networking `6ef0ef4`, PCIe root complex `6640ac5`):
 real16/protected32/long64 flat payloads, a Linux
 bzImage boot path (boot_params/E820/initrd), 16550 COM1 with IRQ4, in-kernel
 PIC/IOAPIC/PIT, ACPI S5 poweroff and FADT reset, and 1-64 vCPUs with
 ACPI/MADT. Quick mode reports ACPI reset separately and rebuilds the VM up to
 `--max-reboots N` times (default: end the run); manifest mode still ends the
 run on reset. A CF8/CFC + MCFG/ECAM PCI host bridge assigns 64-bit MMIO BARs
-(above 4G through a QWordMemory `_CRS` window) and hosts modern MSI-X
-virtio-pci devices (INTx fallback through `_PRT` to GSIs 17-20 when MSI-X is
-disabled): virtio-blk, backed by a persistent raw image
+(above 4G through a QWordMemory `_CRS` window), now with seven PCIe root
+ports at 00:04.0-00:1c.0 and virtio-pci endpoints behind them on buses 1-7
+(PCIe capabilities, ECAM over 16 buses, INTx fallback through `_PRT` to GSIs
+16-22 when MSI-X is disabled): virtio-blk, backed by a persistent raw image
 or a qcow2 v2/v3 image (disk formats live in the transport-independent
 `storage/rhetsim-disk-image` crate shared with future virtio-scsi; read-only
 base plus a persisted `<image>.cow` COW overlay, `VIRTIO_BLK_F_FLUSH`;
