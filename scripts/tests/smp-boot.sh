@@ -12,6 +12,7 @@ source "$ROOT/scripts/lib/common.sh"
 
 INSTANCE="$DEFAULT_INSTANCE"
 HARTS="4"
+SOCKETS=""
 RUNS=1
 # MTTCG counts --steps across all harts. OpenSBI's secondary harts busy-spin in
 # wait_for_coldboot before parking, so an 8-hart boot needs a much larger
@@ -27,13 +28,16 @@ CHECK_DTB_GUARD=0
 
 usage() {
     cat <<EOF
-usage: $0 [instance] [--instance NAME] [--harts LIST] [--runs N]
+usage: $0 [instance] [--instance NAME] [--harts LIST] [--sockets N] [--runs N]
           [--steps N] [--timeout SEC] [--mttcg] [--mttcg-mode safe|fast]
           [--mttcg-clock div|aggregate] [--no-jit] [--kernel PATH] [--check-dtb-guard]
 
   Boots the shared CONFIG_NR_CPUS=64 kernel in quick mode with -smp N for each N
   in --harts (comma/space separated, default 4) and checks that Linux brings up
   N CPUs, /proc/interrupts has N columns, and RHETSIM_INIT_OK is reached.
+
+  --sockets N  pass -smp N,sockets=S so quick mode generates a socket-level
+               cpu-map; S must divide N (default: flat topology, no cpu-map).
 
   --check-dtb-guard  also boots an N-CPU manifest against the 2-CPU instance DTB
                      and expects the DTB/manifest CPU-count guard to reject it.
@@ -46,6 +50,8 @@ while [ $# -gt 0 ]; do
         --instance=*) INSTANCE="${1#*=}"; shift ;;
         --harts) HARTS="$2"; shift 2 ;;
         --harts=*) HARTS="${1#*=}"; shift ;;
+        --sockets) SOCKETS="$2"; shift 2 ;;
+        --sockets=*) SOCKETS="${1#*=}"; shift ;;
         --runs) RUNS="$2"; shift 2 ;;
         --runs=*) RUNS="${1#*=}"; shift ;;
         --steps) STEPS="$2"; shift 2 ;;
@@ -102,6 +108,15 @@ for n in "${hart_list[@]}"; do
     [ "$n" -ge 1 ] && [ "$n" -le 64 ] || die "hart count must be between 1 and 64: $n"
 done
 
+if [ -n "$SOCKETS" ]; then
+    [[ "$SOCKETS" =~ ^[0-9]+$ ]] || die "invalid socket count: $SOCKETS"
+    [ "$SOCKETS" -ge 1 ] && [ "$SOCKETS" -le 64 ] \
+        || die "socket count must be between 1 and 64: $SOCKETS"
+    for n in "${hart_list[@]}"; do
+        [ $((10#$n % 10#$SOCKETS)) -eq 0 ] || die "--sockets $SOCKETS does not divide $n harts"
+    done
+fi
+
 extra=()
 [ "$MTTCG" -eq 1 ] && extra+=(--mttcg)
 [ -n "$MTTCG_MODE" ] && extra+=(--mttcg-mode "$MTTCG_MODE")
@@ -109,8 +124,10 @@ extra=()
 [ "$NO_JIT" -eq 1 ] && extra+=(--no-jit)
 mode="st"
 [ "$MTTCG" -eq 1 ] && mode="mttcg-${MTTCG_MODE:-default}"
+suffix=""
+[ -n "$SOCKETS" ] && suffix="-sockets$SOCKETS"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-base="$ws/logs/smp-boot/$stamp-$mode"
+base="$ws/logs/smp-boot/$stamp-$mode$suffix"
 mkdir -p "$base"
 
 tail_log() {
@@ -189,8 +206,10 @@ guard_check() {
     log "DTB guard rejected ${n}-CPU manifest + 2-CPU DTB as expected"
 }
 
-log "SMP boot test: instance=$INSTANCE harts=[${hart_list[*]}] runs=$RUNS mttcg=$MTTCG mode=${MTTCG_MODE:-default}"
+log "SMP boot test: instance=$INSTANCE harts=[${hart_list[*]}] runs=$RUNS mttcg=$MTTCG mode=${MTTCG_MODE:-default} sockets=${SOCKETS:-none}"
 for n in "${hart_list[@]}"; do
+    smp_arg="$n"
+    [ -n "$SOCKETS" ] && smp_arg="$n,sockets=$SOCKETS"
     for ((run = 1; run <= RUNS; run++)); do
         logdir="$base/n$n/run$run"
         mkdir -p "$logdir"
@@ -198,7 +217,7 @@ for n in "${hart_list[@]}"; do
         simlog="$logdir/sim.log"
         log "boot n=$n run=$run/$RUNS (log: $logdir)"
         set +e
-        timeout "$TIMEOUT" "$ws/bin/rhetsim-cli" -machine virt -m 64M -smp "$n" \
+        timeout "$TIMEOUT" "$ws/bin/rhetsim-cli" -machine virt -m 64M -smp "$smp_arg" \
             -bios "$ws/bin/fw_jump.bin" -kernel "$KERNEL" \
             -initrd "$ws/bin/initramfs.cpio" \
             --batch --steps "$STEPS" --uart-log "$uart" --log-file "$simlog" \
@@ -218,5 +237,5 @@ for n in "${hart_list[@]}"; do
     fi
 done
 
-log "SMP boot test passed (harts=[${hart_list[*]}], runs=$RUNS, mode=$mode)"
+log "SMP boot test passed (harts=[${hart_list[*]}], runs=$RUNS, mode=$mode, sockets=${SOCKETS:-none})"
 log "logs: $base"

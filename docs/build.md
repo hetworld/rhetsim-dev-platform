@@ -113,6 +113,7 @@ Simulator validation:
 ./run.sh test difftest riscv-virt-2hart        # instruction-level diff against Spike
 ./run.sh test smp riscv-virt-2hart --harts 4   # quick-mode 4-hart boot (shared max-hart kernel)
 ./run.sh test smp riscv-virt-2hart --harts 8 --mttcg --mttcg-mode fast
+./run.sh test smp riscv-virt-2hart --harts 4 --sockets 2 --mttcg --mttcg-mode fast
 ./run.sh bench --runs 3                        # boot wall time + JIT counters
 ./run.sh bench --compute --runs 3              # guest compute workload (add --no-jit to compare)
 ./run.sh bench --compute-smp --runs 3 [--mttcg] # two concurrent guest loops
@@ -161,11 +162,14 @@ report-only single/two-loop bench.
 
 `./run.sh test smp` builds the shared `CONFIG_NR_CPUS=64` kernel variant
 (`scripts/build-smp-kernel.sh`, cached by fragment content) and boots quick-mode
-guests with `-smp N` for each N in `--harts`. It checks the `smp: Brought up ...
-N CPUs` line, N `/proc/interrupts` columns, non-decreasing timer/PLIC counts and
-INIT_OK. `--check-dtb-guard` also boots an N-CPU manifest against the 2-CPU
-instance DTB and expects the CPU-count guard to reject it. The variant does not
-change the 2-hart instance kernel, reference DTBs or `./run.sh build`.
+guests with `-smp N` for each N in `--harts`. `--sockets S` passes
+`-smp N,sockets=S` instead, so the generated DTB carries a socket-level
+`cpu-map` (S must divide every N); the boot checks are unchanged. It checks the
+`smp: Brought up ... N CPUs` line, N `/proc/interrupts` columns, non-decreasing
+timer/PLIC counts and INIT_OK. `--check-dtb-guard` also boots an N-CPU manifest
+against the 2-CPU instance DTB and expects the CPU-count guard to reject it.
+The variant does not change the 2-hart instance kernel, reference DTBs or
+`./run.sh build`.
 
 `./run.sh bench --intbench --harts 1,2,4,8 --runs 5 --iterations 200000
 [--mttcg]` runs the freestanding integer benchmark (`tools/bench/`) one pinned
