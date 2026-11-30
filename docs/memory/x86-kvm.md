@@ -11,8 +11,9 @@ Implemented on rhetsim `dev` (KVM base `a22f5e8`, virtio-console `510db69`,
 virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `0cb4a19`, INTx fallback `c31911a`, guest reboot `abe8530`, compressed qcow2
 `4bbafdc`, shared disk-image crate `f510a21`, multiple virtio-blk disks
-`e5ac009`); the `x86-kvm` task branch is merged into local `dev` and pinned by
-dev-platform `3200692`. Quick mode is
+`e5ac009`, libslirp user-mode networking `6ef0ef4`); the `x86-kvm` task branch
+is merged into local `dev` and pinned by dev-platform `5f76b96` (smoke
+`050a23b`). Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -41,8 +42,11 @@ dev-platform `3200692`. Quick mode is
   (`vda`, `vdb`, ...), so a root disk plus a cloud-init NoCloud seed can be
   attached.
 - virtio-net with a 12-byte header, TX gather and RX scatter; null/loopback/
-  TCP-socket/TAP backends. Host RX threads kick the vCPU with SIGUSR1 and the
-  run loop polls the RX queue on wake.
+  TCP-socket/TAP and libslirp user-mode backends. `user` (alias `slirp`) gives
+  the guest 10.0.2.0/24 (DHCP 10.0.2.15, gateway/host alias 10.0.2.2, DNS proxy
+  10.0.2.3), NATs TCP to the host network, forwards 10.0.2.2:<port> to the
+  host's 127.0.0.1, and proxies DNS to the host resolver. Host RX threads kick
+  the vCPU with SIGUSR1 and the run loop polls the RX queue on wake.
 - virtio-console (single port, `/dev/hvc0`): TX buffers mirror to stdout and
   host stdin is queued in a bounded `ConsoleInput`, delivered to RX buffers
   with a vCPU kick. virtio-rng fills guest buffers from `/dev/urandom`.
@@ -122,6 +126,30 @@ dev-platform `3200692`. Quick mode is
   userspace opens `/dev/hvc0`; the tty layer drops bytes received before the
   open. Tests that feed input must wait for a guest marker written to hvc0
   after the port is open (a FIFO plus a log-watching writer works).
+- libslirp is not thread safe. The `user` backend owns one worker thread:
+  guest frames arrive over a channel, the worker calls `slirp_input`, runs
+  `slirp_pollfds_fill`/`slirp_pollfds_poll`, fires libslirp timers and hands
+  `send_packet` frames to the RX queue. A nonblocking pipe wakes the poll loop
+  on TX and shutdown. The `SlirpCb` table and the callback context are boxed
+  and live for the whole `Slirp` lifetime because libslirp stores pointers to
+  them. The 4.6.1 API uses config version 1; the `libslirp-sys` 4.2.1 struct
+  has a trailing `disable_dhcp` field that 4.6.1 ignores.
+- libslirp emits an IP frame to the guest only after resolving the guest MAC
+  in its ARP table; a guest that sends IP traffic without any prior ARP
+  exchange gets an ARP request and a queued packet instead. Unit tests must
+  prime the table with a gateway ARP request (real guests do this naturally).
+- libslirp timers: `clock_get_ns` is nanoseconds but `timer_mod` takes
+  milliseconds (libslirp divides the clock by `SCALE_MS`). The timer callbacks
+  only drive the IPv6 RA timer in 4.6.1; in6 is disabled here.
+- The simulator links libslirp, so `pkg-config`, `libslirp-dev` and
+  `libglib2.0-dev` are host prerequisites for every build (the net crate is
+  part of rhetsim-cli). `slirp.pc` has `Requires: glib-2.0`, so the glib
+  development package is needed for pkg-config even though linking only uses
+  `-lslirp`.
+- Static busybox 1.30.1's `wget -T 10` segfaults in the guest before
+  connecting (a null write in its timeout path); plain `wget`, `nc` and
+  `ping` work. The smoke test omits `-T` and checks the HTTP body fetched via
+  10.0.2.2.
 
 ## Smoke test
 
@@ -141,16 +169,22 @@ base image checksum is unchanged and the overlay was created; a third boot uses
 from `/boot` or is extracted from the
 installed `linux-image` package and cached under
 `workspace/shared/resources/x86/kernel/<release>`; logs are kept under
-`workspace/shared/test/x86-smoke` with `--keep`. The test skips without
-`/dev/kvm`. The `x86-smoke` workflow (dev-platform `02ed010`) runs it on a
-self-hosted runner labeled `self-hosted, linux, x86_64, kvm`; the nightly
-schedule is gated by the repository variable `X86_SMOKE_ENABLED=true`, and
-manual dispatch can validate a newly registered runner.
+`workspace/shared/test/x86-smoke` with `--keep`. A user-mode network boot
+(`--virtio-net --net-backend user`) runs busybox `udhcpc`, pings 10.0.2.2 and
+fetches `http://10.0.2.2:<port>/hello.txt` from a Python HTTP server on the
+host loopback, asserting `NET_DHCP_OK`, `NET_PING_OK` and `NET_HTTP_OK`. The
+test skips without `/dev/kvm`. The `x86-smoke` workflow (dev-platform
+`02ed010`) runs it on a self-hosted runner labeled `self-hosted, linux,
+x86_64, kvm`; the nightly schedule is gated by the repository variable
+`X86_SMOKE_ENABLED=true`, and manual dispatch can validate a newly registered
+runner. The runner needs `libslirp-dev`/`libglib2.0-dev` (checked by a
+workflow step).
 
 ## Next
 
-- Deferred: virtio-9p host share. Other optional work: user-mode networking
-  (large), then the P3 SDK milestone.
+- Deferred: virtio-9p host share. Optional follow-ups: hostfwd CLI flags
+  (libslirp already supports them) and a `RHETSIM_SLIRP_DNS`-style resolver
+  override for offline DNS tests. The next product milestone is the P3 SDK.
 - qcow2 limits: no backing-file chains, encryption or extended L2 entries;
   compressed clusters are supported. `qemu-img check`/`convert` are still the
   quick way to detect truncated downloads.

@@ -121,7 +121,8 @@ x86 KVM is now a second execution backend on rhetsim `dev` (raw disk support
 `2c75114`; virtio-console `510db69`, virtio-rng `ad9e046`, console input
 `f2c2377`, MCFG/ECAM + 64-bit BARs `0cb4a19`, INTx fallback `c31911a`, guest
 reboot `abe8530`, compressed qcow2 `4bbafdc`, shared disk-image crate
-`f510a21`, multiple virtio-blk disks `e5ac009`, pin `3200692`):
+`f510a21`, multiple virtio-blk disks `e5ac009`, libslirp user-mode
+networking `6ef0ef4`, pin `5f76b96`):
 real16/protected32/long64 flat payloads, a Linux
 bzImage boot path (boot_params/E820/initrd), 16550 COM1 with IRQ4, in-kernel
 PIC/IOAPIC/PIT, ACPI S5 poweroff and FADT reset, and 1-64 vCPUs with
@@ -137,7 +138,8 @@ base plus a persisted `<image>.cow` COW overlay, `VIRTIO_BLK_F_FLUSH`;
 compressed clusters are inflated on read, so distribution cloud images boot
 directly; repeated `--virtio-blk`/array `virtio_blk` attaches several disks,
 enabling a root disk plus a NoCloud seed): virtio-net with null/loopback/TCP-socket/TAP
-RX backends; single-port virtio-console (`/dev/hvc0`, TX mirrored to stdout,
+RX backends plus a libslirp `user` backend (DHCP 10.0.2.15, gateway/host alias
+10.0.2.2, DNS proxy 10.0.2.3, TCP NAT, 10.0.2.2 -> host loopback); single-port virtio-console (`/dev/hvc0`, TX mirrored to stdout,
 host stdin delivered to RX); and virtio-rng (`/dev/urandom`). A 64 MiB ext4
 rootfs built with `mke2fs -d`
 and a static
@@ -153,8 +155,10 @@ conversion with base
 checksum checks, a COW-overlay reopen and a compressed-cluster boot. The
 `x86-smoke` workflow
 (`02ed010`) schedules it on a self-hosted KVM runner (opt-in nightly via
-`X86_SMOKE_ENABLED=true`, plus manual dispatch). Next on
-this line: user-mode networking (large), or the P3 SDK milestone
+`X86_SMOKE_ENABLED=true`, plus manual dispatch). The smoke test also boots
+the libslirp `user` backend and checks udhcpc, ping 10.0.2.2 and an HTTP GET
+through the 10.0.2.2 host alias (`050a23b`). Hostfwd CLI flags and a resolver
+override are optional follow-ups; the next product milestone is P3 SDK
 (virtio-9p deferred).
 
 Next work:
