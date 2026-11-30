@@ -16,7 +16,8 @@ case "${1:-}" in
 esac
 
 required=(git make gcc bison flex bc python3 cargo rustc flock cpio file sha256sum tar curl
-          riscv64-linux-gnu-gcc riscv64-linux-gnu-ar riscv64-linux-gnu-objcopy riscv64-linux-gnu-nm)
+          pkg-config riscv64-linux-gnu-gcc riscv64-linux-gnu-ar riscv64-linux-gnu-objcopy
+          riscv64-linux-gnu-nm)
 optional=(tmux jq zstd xz bzip2)
 
 missing=0
@@ -44,6 +45,12 @@ for cmd in "${optional[@]}"; do
         [ "$QUIET" -eq 1 ] || printf '  skip  %s\n' "$cmd"
     fi
 done
+
+if command -v pkg-config >/dev/null 2>&1 && ! pkg-config --exists slirp; then
+    printf '  MISS  %-28s %s\n' "libslirp (pkg-config)" \
+        "install libslirp-dev and libglib2.0-dev"
+    missing=$((missing + 1))
+fi
 
 if [ "$missing" -ne 0 ]; then
     die "$missing required command(s) missing or unusable"

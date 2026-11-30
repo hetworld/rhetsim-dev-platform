@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # x86 KVM smoke test: build a minimal ext4 rootfs, boot the host kernel in
 # quick and manifest modes, and assert virtio-blk, virtio-console (including
-# host stdin), virtio-rng and ACPI poweroff.
+# host stdin), virtio-rng, user-mode networking and ACPI poweroff.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -19,7 +19,8 @@ usage() {
 usage: x86-smoke.sh [options]
 
 Boot a minimal ext4 rootfs on the x86 KVM backend and check the virtio
-devices, console input and ACPI poweroff in quick and manifest modes. When
+devices, console input, user-mode networking (DHCP, ICMP and HTTP through
+10.0.2.2) and ACPI poweroff in quick and manifest modes. When
 qemu-img is available the image is also converted to qcow2, booted twice
 through a COW overlay, and the base image checksum is verified unchanged.
 
@@ -75,9 +76,15 @@ BOOT_INPUT_MULTIDISK="smoke-multidisk"
 BOOT_INPUT_QCOW2="smoke-qcow2"
 BOOT_INPUT_QCOW2_REOPEN="smoke-qcow2-reopen"
 BOOT_INPUT_QCOW2_COMPRESSED="smoke-qcow2-compressed"
+BOOT_INPUT_USERNET="smoke-usernet"
 BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
+HTTP_PID=""
+HTTP_PORT=""
 
 cleanup() {
+    if [ -n "$HTTP_PID" ]; then
+        kill "$HTTP_PID" 2>/dev/null || true
+    fi
     if [ "$KEEP" -eq 0 ]; then
         rm -rf "$WORK"
     fi
@@ -206,7 +213,7 @@ else
 fi
 
 rm -rf "$WORK"
-mkdir -p "$WORK/rootfs"/{bin,dev,proc,sys,tmp,root}
+mkdir -p "$WORK/rootfs"/{bin,dev,proc,sys,tmp,root,etc}
 cp "$BUSYBOX" "$WORK/rootfs/bin/busybox"
 chmod 755 "$WORK/rootfs/bin/busybox"
 if [ "$HAVE_RNG" -eq 1 ]; then
@@ -276,6 +283,41 @@ if [ -f /root/persist.txt ]; then
 else
     echo RHETSIM_X86_SMOKE_PERSIST_FRESH
 fi
+if /bin/busybox grep -q "rhetsim.usernet=1" /proc/cmdline; then
+    http_port=$(
+        /bin/busybox sed -n 's/.*rhetsim.http_port=\([0-9][0-9]*\).*/\1/p' /proc/cmdline
+    )
+    cat > /etc/udhcpc.script <<'UDHCPC'
+#!/bin/busybox sh
+case "$1" in
+    bound|renew)
+        /bin/busybox ifconfig "$interface" "$ip" netmask "$subnet" up
+        /bin/busybox route add default gw "$router"
+        ;;
+esac
+UDHCPC
+    /bin/busybox chmod 755 /etc/udhcpc.script
+    /bin/busybox ifconfig eth0 up 2>/dev/null
+    if /bin/busybox udhcpc -f -q -n -i eth0 -t 5 -T 2 -s /etc/udhcpc.script >/tmp/udhcpc.log 2>&1; then
+        echo RHETSIM_X86_SMOKE_NET_DHCP_OK
+    else
+        echo RHETSIM_X86_SMOKE_NET_DHCP_FAIL
+    fi
+    if /bin/busybox ping -c 1 -W 2 10.0.2.2 >/tmp/ping.log 2>&1; then
+        echo RHETSIM_X86_SMOKE_NET_PING_OK
+    else
+        echo RHETSIM_X86_SMOKE_NET_PING_FAIL
+    fi
+    if /bin/busybox wget -q -O /tmp/hello.txt "http://10.0.2.2:$http_port/hello.txt"; then
+        if [ "$(/bin/busybox cat /tmp/hello.txt)" = "rhetsim user net" ]; then
+            echo RHETSIM_X86_SMOKE_NET_HTTP_OK
+        else
+            echo RHETSIM_X86_SMOKE_NET_HTTP_BAD
+        fi
+    else
+        echo RHETSIM_X86_SMOKE_NET_HTTP_FAIL
+    fi
+fi
 echo smoke > /root/persist.txt
 /bin/busybox sync
 echo RHETSIM_X86_SMOKE_DONE
@@ -288,6 +330,40 @@ log "creating 64 MiB ext4 rootfs"
 mke2fs -q -t ext4 -d "$WORK/rootfs" -F "$IMG" 64M
 : > "$SCRATCH"
 truncate -s 1M "$SCRATCH"
+
+# Host HTTP server for the user-mode network boot. The guest fetches
+# http://10.0.2.2:<port>/hello.txt, which libslirp forwards to 127.0.0.1.
+if command -v python3 >/dev/null 2>&1; then
+    cat > "$WORK/http-server.py" <<'PY'
+import http.server
+import socketserver
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b"rhetsim user net"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+with socketserver.TCPServer(("127.0.0.1", 0), Handler) as server:
+    print(server.server_address[1], flush=True)
+    server.serve_forever()
+PY
+    python3 "$WORK/http-server.py" > "$WORK/http.port" 2> "$WORK/http.err" &
+    HTTP_PID=$!
+    i=0
+    while [ "$i" -lt 100 ] && [ ! -s "$WORK/http.port" ]; do
+        sleep 0.05
+        i=$((i + 1))
+    done
+    HTTP_PORT="$(cat "$WORK/http.port" 2>/dev/null || true)"
+fi
 
 LAST_LOG=""
 
@@ -366,6 +442,19 @@ expect_rng "$LAST_LOG"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_FRESH"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
 expect_marker "$LAST_LOG" "reboot: Power down"
+
+if [ -n "$HTTP_PORT" ]; then
+    log "booting user-mode network (host HTTP port $HTTP_PORT)"
+    run_quick_boot usernet "$IMG" "$BOOT_INPUT_USERNET" \
+        "$CMDLINE rhetsim.usernet=1 rhetsim.http_port=$HTTP_PORT" \
+        --virtio-net --net-backend user
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_NET_DHCP_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_NET_PING_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_NET_HTTP_OK"
+else
+    log "SKIP: user-mode network boot (python3 or HTTP server unavailable)"
+fi
 
 MANIFEST="$WORK/x86-smoke.toml"
 cat > "$MANIFEST" <<EOF

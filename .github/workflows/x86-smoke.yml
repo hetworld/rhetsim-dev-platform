@@ -35,6 +35,15 @@ jobs:
           test -r /dev/kvm
           test -w /dev/kvm
 
+      # The simulator links libslirp for user-mode networking. The runner
+      # administrator must install libslirp-dev and libglib2.0-dev once.
+      - name: Check libslirp
+        run: |
+          pkg-config --exists slirp || {
+              echo "libslirp-dev and libglib2.0-dev are required on the runner" >&2
+              exit 1
+          }
+
       # env/versions.toml uses SSH URLs for the component repositories. They
       # are public, so rewrite them to HTTPS for tokenless checkout.
       - name: Use HTTPS for component repositories

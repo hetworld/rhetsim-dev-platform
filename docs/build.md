@@ -10,8 +10,13 @@ Run:
 
 Required: `git`, `make`, `gcc`, `bison`, `flex`, `bc`, `python3` (3.8+), Rust
 (`cargo`, `rustc` 1.78+, needed to read the simulator's `Cargo.lock` v4),
-`flock`, `cpio`, `file`, `sha256sum`, `tar`, `curl`, and the RISC-V cross
-toolchain (`riscv64-linux-gnu-{gcc,ar,objcopy,nm}`).
+`flock`, `cpio`, `file`, `sha256sum`, `tar`, `curl`, `pkg-config`, and the
+RISC-V cross toolchain (`riscv64-linux-gnu-{gcc,ar,objcopy,nm}`).
+
+The simulator links libslirp for the x86 KVM user-mode network backend, so the
+library's development files are required even for RISC-V-only builds. On
+Ubuntu 22.04 install `libslirp-dev` and `libglib2.0-dev` (the latter provides
+the `glib-2.0` pkg-config file that `slirp.pc` requires).
 
 If the `cargo` on `PATH` is older than 1.78 (for example Ubuntu 22.04's 1.75)
 and rustup is installed under `$CARGO_HOME` (default `~/.cargo`), the project

@@ -27,6 +27,10 @@ require_file "$src/Cargo.toml"
 require_cmd cargo
 require_cmd rustc
 require_cmd git
+require_cmd pkg-config
+if ! pkg-config --exists slirp; then
+    die "libslirp development files not found (Ubuntu: apt install libslirp-dev libglib2.0-dev)"
+fi
 
 commit="$(git -C "$src" rev-parse HEAD)"
 status_hash="$(git -C "$src" status --porcelain | sha256sum | awk '{print $1}')"
