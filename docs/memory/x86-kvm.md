@@ -79,6 +79,19 @@ merged into local `dev` and pinned by dev-platform `ca30e83`. Quick mode is
   open. Tests that feed input must wait for a guest marker written to hvc0
   after the port is open (a FIFO plus a log-watching writer works).
 
+## Smoke test
+
+`./run.sh test x86` (dev-platform `5ae20cb`) builds the pinned simulator,
+creates a 64 MiB ext4 rootfs with a static BusyBox, and boots the host kernel
+bzImage in quick and manifest modes. It asserts `/dev/vda`, hvc0 output and
+host stdin (a FIFO writer waits for the guest's READY marker), `/dev/hwrng`
+when the host virtio-rng module exists, persistence across the two boots, and
+ACPI poweroff. The kernel comes from `/boot` or is extracted from the
+installed `linux-image` package and cached under
+`workspace/shared/resources/x86/kernel/<release>`; logs are kept under
+`workspace/shared/test/x86-smoke` with `--keep`. The test skips without
+`/dev/kvm`.
+
 ## Next
 
 - Optional: virtio-9p host share, ECAM/64-bit BAR/INTx, and a self-hosted KVM

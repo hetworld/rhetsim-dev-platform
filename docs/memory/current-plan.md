@@ -133,7 +133,10 @@ rootfs built with `mke2fs -d`
 and a static
 BusyBox boots without an initrd via `root=/dev/vda rw rootwait
 rootfstype=ext4 init=/init`, and guest writes survive reboots. The non-obvious
-KVM/ACPI/virtio/qcow2 fixes and the test recipe are in [[x86-kvm]]. Next on
+KVM/ACPI/virtio/qcow2 fixes and the test recipe are in [[x86-kvm]]. The x86
+boot checks are scripted as `./run.sh test x86` (dev-platform `5ae20cb`):
+quick plus manifest boots of a generated ext4 rootfs with virtio-blk, hvc0
+stdin/stdout, virtio-rng and ACPI poweroff. Next on
 this line: optional virtio-9p, and ECAM/64-bit BAR/INTx.
 
 Next work:
