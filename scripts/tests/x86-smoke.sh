@@ -20,7 +20,8 @@ usage: x86-smoke.sh [options]
 
 Boot a minimal ext4 rootfs on the x86 KVM backend and check the virtio
 devices, console input, user-mode networking (DHCP, ICMP and HTTP through
-10.0.2.2) and ACPI poweroff in quick and manifest modes. When
+10.0.2.2), the heterogeneous PCIe RISC-V SoC and ACPI poweroff in quick and
+manifest modes. When
 qemu-img is available the image is also converted to qcow2, booted twice
 through a COW overlay, and the base image checksum is verified unchanged.
 
@@ -77,6 +78,7 @@ BOOT_INPUT_QCOW2="smoke-qcow2"
 BOOT_INPUT_QCOW2_REOPEN="smoke-qcow2-reopen"
 BOOT_INPUT_QCOW2_COMPRESSED="smoke-qcow2-compressed"
 BOOT_INPUT_USERNET="smoke-usernet"
+BOOT_INPUT_HETERO="smoke-hetero"
 BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
 HTTP_PID=""
 HTTP_PORT=""
@@ -283,6 +285,14 @@ if [ -f /root/persist.txt ]; then
 else
     echo RHETSIM_X86_SMOKE_PERSIST_FRESH
 fi
+if /bin/busybox grep -q "rhetsim.hetero=1" /proc/cmdline; then
+    if [ -x /hetero-test ]; then
+        /hetero-test
+        echo "RHETSIM_X86_SMOKE_HETERO_STATUS=$?"
+    else
+        echo RHETSIM_X86_SMOKE_HETERO_MISSING
+    fi
+fi
 if /bin/busybox grep -q "rhetsim.usernet=1" /proc/cmdline; then
     http_port=$(
         /bin/busybox sed -n 's/.*rhetsim.http_port=\([0-9][0-9]*\).*/\1/p' /proc/cmdline
@@ -324,6 +334,114 @@ echo RHETSIM_X86_SMOKE_DONE
 /bin/busybox poweroff -f
 INIT
 chmod 755 "$WORK/rootfs/init"
+
+# Static guest program for the heterogeneous RISC-V SoC boot: find the PCI
+# function, mmap its 1 MiB BAR, check the shared window and ring the doorbell.
+HETERO_TEST="$WORK/rootfs/hetero-test"
+if command -v gcc >/dev/null 2>&1; then
+    cat > "$WORK/hetero-test.c" <<'HETERO_C'
+#include <dirent.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#define VENDOR 0x1b36
+#define DEVICE 0x5256
+#define BAR_SIZE 0x100000u
+#define WINDOW_OFFSET 0x1000u
+#define MAGIC 0x52534f43u
+#define DONE 0x52534f44ull
+
+static int read_hex(const char *path, unsigned *value) {
+    FILE *file = fopen(path, "r");
+    if (!file) return -1;
+    int count = fscanf(file, "%x", value);
+    fclose(file);
+    return count == 1 ? 0 : -1;
+}
+
+int main(void) {
+    DIR *dir = opendir("/sys/bus/pci/devices");
+    if (!dir) {
+        printf("HETERO_SYSFS_MISSING\n");
+        return 1;
+    }
+    char base[512] = {0};
+    char path[600];
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        unsigned vendor = 0, device = 0;
+        if (entry->d_name[0] == '.') continue;
+        snprintf(path, sizeof(path), "/sys/bus/pci/devices/%s/vendor", entry->d_name);
+        if (read_hex(path, &vendor) != 0) continue;
+        snprintf(path, sizeof(path), "/sys/bus/pci/devices/%s/device", entry->d_name);
+        if (read_hex(path, &device) != 0) continue;
+        if (vendor == VENDOR && device == DEVICE) {
+            snprintf(base, sizeof(base), "/sys/bus/pci/devices/%s", entry->d_name);
+            break;
+        }
+    }
+    closedir(dir);
+    if (!base[0]) {
+        printf("HETERO_DEVICE_MISSING\n");
+        return 1;
+    }
+    snprintf(path, sizeof(path), "%s/resource0", base);
+    int fd = open(path, O_RDWR | O_SYNC);
+    if (fd < 0) {
+        printf("HETERO_OPEN_FAILED\n");
+        return 1;
+    }
+    volatile uint8_t *bar = mmap(NULL, BAR_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (bar == MAP_FAILED) {
+        printf("HETERO_MMAP_FAILED\n");
+        return 1;
+    }
+    volatile uint32_t *regs = (volatile uint32_t *)bar;
+    if (regs[0] != MAGIC) {
+        printf("HETERO_MAGIC_BAD=0x%08x\n", regs[0]);
+        return 1;
+    }
+    printf("HETERO_REG_MAGIC_OK\n");
+    volatile uint64_t *shared = (volatile uint64_t *)(bar + WINDOW_OFFSET);
+    int i;
+    for (i = 0; i < 5000; i++) {
+        if (shared[0] == DONE) break;
+        usleep(1000);
+    }
+    if (shared[0] != DONE) {
+        printf("HETERO_DONE_MISSING=0x%llx\n", (unsigned long long)shared[0]);
+        return 1;
+    }
+    printf("HETERO_DONE_OK\n");
+    unsigned mask = 0;
+    for (i = 0; i < 4; i++) {
+        if (shared[2 + i] == 1) mask |= 1u << i;
+    }
+    printf("HETERO_HARTS=0x%x\n", mask);
+    if (mask != 0xf) return 1;
+    uint32_t doorbell = 0x12345678u;
+    regs[2] = doorbell;
+    for (i = 0; i < 5000; i++) {
+        if (shared[1] == doorbell) break;
+        usleep(1000);
+    }
+    if (shared[1] != doorbell) {
+        printf("HETERO_DOORBELL_TIMEOUT\n");
+        return 1;
+    }
+    printf("HETERO_DOORBELL_OK\n");
+    return 0;
+}
+HETERO_C
+    if gcc -static -O2 -o "$HETERO_TEST" "$WORK/hetero-test.c"; then
+        chmod 755 "$HETERO_TEST"
+    else
+        rm -f "$HETERO_TEST"
+    fi
+fi
 
 log "creating 64 MiB ext4 rootfs"
 : > "$IMG"
@@ -453,6 +571,20 @@ expect_marker "$LAST_LOG" "reboot: Power down"
 expect_pattern "$LAST_LOG" "PCIe Root Port"
 expect_pattern "$LAST_LOG" "PCIe Endpoint"
 
+if [ -x "$HETERO_TEST" ]; then
+    log "booting heterogeneous RISC-V SoC"
+    run_quick_boot hetero "$IMG" "$BOOT_INPUT_HETERO" \
+        "$CMDLINE rhetsim.hetero=1" --riscv-soc
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+    expect_marker "$LAST_LOG" "HETERO_REG_MAGIC_OK"
+    expect_marker "$LAST_LOG" "HETERO_DONE_OK"
+    expect_marker "$LAST_LOG" "HETERO_HARTS=0xf"
+    expect_marker "$LAST_LOG" "HETERO_DOORBELL_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HETERO_STATUS=0"
+else
+    log "SKIP: heterogeneous boot (static gcc unavailable)"
+fi
+
 if [ -n "$HTTP_PORT" ]; then
     log "booting user-mode network (host HTTP port $HTTP_PORT)"
     run_quick_boot usernet "$IMG" "$BOOT_INPUT_USERNET" \
@@ -478,10 +610,11 @@ backend = "kvm"
 [units.config]
 memory_size = 536870912
 payload = "$KERNEL"
-cmdline = "$CMDLINE"
+cmdline = "$CMDLINE rhetsim.hetero=1"
 virtio_blk = ["$IMG", "$SCRATCH"]
 virtio_console = true
 virtio_rng = true
+riscv_soc = true
 console = true
 EOF
 
@@ -492,6 +625,9 @@ expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDB_OK"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_MANIFEST"
 expect_rng "$LAST_LOG"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_EXISTING"
+expect_marker "$LAST_LOG" "HETERO_DONE_OK"
+expect_marker "$LAST_LOG" "HETERO_HARTS=0xf"
+expect_marker "$LAST_LOG" "HETERO_DOORBELL_OK"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
 expect_marker "$LAST_LOG" "reboot: Power down"
 
