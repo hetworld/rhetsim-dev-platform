@@ -292,8 +292,11 @@ run_intbench() {
 
     declare -A boot_ms_by_n=()
     declare -A median_ms_by_n=()
+    declare -A median_loop_ms_by_n=()
     declare -A aggregate_by_n=()
+    declare -A aggregate_loop_by_n=()
     declare -A per_hart_by_n=()
+    declare -A per_hart_loop_by_n=()
 
     log "intbench: instance=$INSTANCE harts=[${harts[*]}] iterations=$ITERATIONS runs=$RUNS no_jit=$NO_JIT mttcg=$MTTCG mode=${MTTCG_MODE:-default} pin=$((1 - NO_PIN))"
 
@@ -301,8 +304,9 @@ run_intbench() {
     for n in "${harts[@]}"; do
         local logdir fifo uart simlog extra=() boot_start boot_end boot_ms
         local off online deadline selftest_line guest_selftest_ck guest_selftest_iters
-        local round elapsed_ms start_ns end_ns prompt_deadline
+        local round elapsed_ms loop_ms start_ns end_ns loop_start_ns loop_end_ns prompt_deadline
         local -a round_ms=()
+        local -a round_loop_ms=()
 
         logdir="$base/n$n"
         mkdir -p "$logdir"
@@ -408,29 +412,45 @@ run_intbench() {
                 || intbench_fail "$uart" "intbench n=$n run=$round: lost guest stdin"
 
             deadline=$((SECONDS + TIMEOUT))
+            loop_start_ns=""
+            begins=0
+            while [ "$SECONDS" -lt "$deadline" ]; do
+                seg="$(tail -c +$((off + 1)) "$uart" | tr -d '\r' || true)"
+                begins="$(printf '%s\n' "$seg" \
+                    | grep -aoE 'RHETSIM_BENCH_BEGIN id=[0-9]+' | sort -u | wc -l || true)"
+                if [ "$begins" -ge "$n" ]; then
+                    loop_start_ns="$(date +%s%N)"
+                    break
+                fi
+                kill -0 "$INTBENCH_PID" 2>/dev/null \
+                    || intbench_fail "$uart" "intbench n=$n run=$round: simulator exited before BEGIN"
+                sleep 0.005
+            done
+            [ -n "$loop_start_ns" ] \
+                || intbench_fail "$uart" "intbench n=$n run=$round: only ${begins:-0}/$n BEGIN markers"
+
+            loop_end_ns=""
+            dones=0
             while [ "$SECONDS" -lt "$deadline" ]; do
                 seg="$(tail -c +$((off + 1)) "$uart" | tr -d '\r' || true)"
                 dones="$(printf '%s\n' "$seg" \
                     | grep -aoE 'RHETSIM_BENCH_DONE[0-9]+ checksum=[0-9a-f]+ guest_ns=[0-9]+ iters=[0-9]+ cpu=-?[0-9]+' \
                     | sort -u | wc -l || true)"
                 if [ "$dones" -ge "$n" ]; then
-                    end_ns="$(date +%s%N)"
+                    loop_end_ns="$(date +%s%N)"
+                    end_ns="$loop_end_ns"
                     break
                 fi
                 kill -0 "$INTBENCH_PID" 2>/dev/null \
                     || intbench_fail "$uart" "intbench n=$n run=$round: simulator exited before DONE"
-                sleep 0.05
+                sleep 0.005
             done
-            [ -n "$end_ns" ] \
+            [ -n "$loop_end_ns" ] \
                 || intbench_fail "$uart" "intbench n=$n run=$round: only ${dones:-0}/$n DONE markers"
 
-            seg="$(tail -c +$((off + 1)) "$uart" | tr -d '\r' || true)"
-            begins="$(printf '%s\n' "$seg" \
-                | grep -aoE 'RHETSIM_BENCH_BEGIN id=[0-9]+' | sort -u | wc -l || true)"
-            [ "$begins" -ge "$n" ] \
-                || intbench_fail "$uart" "intbench n=$n run=$round: only ${begins:-0}/$n BEGIN markers"
-
             elapsed_ms=$(( (end_ns - start_ns) / 1000000 ))
+            loop_ms=$(( (loop_end_ns - loop_start_ns) / 1000000 ))
+
             mapfile -t done_lines < <(
                 tail -c +$((off + 1)) "$uart" | tr -d '\r' \
                     | grep -aoE 'RHETSIM_BENCH_DONE[0-9]+ checksum=[0-9a-f]+ guest_ns=[0-9]+ iters=[0-9]+ cpu=-?[0-9]+' \
@@ -465,11 +485,13 @@ run_intbench() {
             done
 
             if [ "$round" -eq 1 ]; then
-                printf 'n=%d warmup: %6d ms (not counted)  checksum=%s\n' \
-                    "$n" "$elapsed_ms" "$run_checksum"
+                printf 'n=%d warmup: wall=%6d ms loop=%6d ms (not counted)  checksum=%s\n' \
+                    "$n" "$elapsed_ms" "$loop_ms" "$run_checksum"
             else
                 round_ms+=("$elapsed_ms")
-                printf 'n=%d run %d: %6d ms  ' "$n" "$((round - 1))" "$elapsed_ms"
+                round_loop_ms+=("$loop_ms")
+                printf 'n=%d run %d: wall=%6d ms loop=%6d ms  ' \
+                    "$n" "$((round - 1))" "$elapsed_ms" "$loop_ms"
                 for ((i = 0; i < n; i++)); do
                     printf 'cpu%s ck=%s ns=%s  ' "${cpu_by_id[$i]}" "${ck_by_id[$i]}" "${ns_by_id[$i]}"
                 done
@@ -485,18 +507,29 @@ run_intbench() {
             done
         done
 
-        local median_ms aggregate per_hart
+        local median_ms median_loop_ms aggregate per_hart
+        local aggregate_loop per_hart_loop
         median_ms="$(median_of "${round_ms[@]}")"
+        median_loop_ms="$(median_of "${round_loop_ms[@]}")"
         if [ "$median_ms" -gt 0 ]; then
             aggregate=$(( n * ITERATIONS * 1000 / median_ms ))
         else
             aggregate=0
         fi
+        if [ "$median_loop_ms" -gt 0 ]; then
+            aggregate_loop=$(( n * ITERATIONS * 1000 / median_loop_ms ))
+        else
+            aggregate_loop=0
+        fi
         per_hart=$(( aggregate / n ))
+        per_hart_loop=$(( aggregate_loop / n ))
         median_ms_by_n[$n]=$median_ms
+        median_loop_ms_by_n[$n]=$median_loop_ms
         aggregate_by_n[$n]=$aggregate
+        aggregate_loop_by_n[$n]=$aggregate_loop
         per_hart_by_n[$n]=$per_hart
-        log "n=$n median=${median_ms} ms aggregate=${aggregate} iters/s per-hart=${per_hart} iters/s"
+        per_hart_loop_by_n[$n]=$per_hart_loop
+        log "n=$n wall median=${median_ms} ms loop median=${median_loop_ms} ms wall aggregate=${aggregate} iters/s loop aggregate=${aggregate_loop} iters/s"
         if grep -aq 'jit-stats hart=' "$simlog"; then
             grep -a 'jit-stats hart=' "$simlog" | sed 's/^/  /' >&2 || true
             log "n=$n jit aggregate: $(grep -a 'jit-stats hart=' "$simlog" | awk '
@@ -516,20 +549,29 @@ run_intbench() {
         wait "$INTBENCH_PID" 2>/dev/null || true
     done
 
-    log "intbench summary (iterations=$ITERATIONS runs=$RUNS, host wall time)"
-    local scale efficiency
+    log "intbench summary (iterations=$ITERATIONS runs=$RUNS; scale_vs_1 uses job wall, loop_scale uses the last-BEGIN to last-DONE window)"
+    local scale efficiency loop_scale loop_efficiency
     for n in "${harts[@]}"; do
         scale="n/a"
         efficiency="n/a"
+        loop_scale="n/a"
+        loop_efficiency="n/a"
         if [ -n "${median_ms_by_n[1]:-}" ] && [ "${median_ms_by_n[1]}" -gt 0 ] \
             && [ "${median_ms_by_n[$n]}" -gt 0 ]; then
             scale="$(awk -v n="$n" -v w1="${median_ms_by_n[1]}" -v wn="${median_ms_by_n[$n]}" \
                 'BEGIN { printf "%.2f", n * w1 / wn }')"
             efficiency="$(awk -v s="$scale" -v n="$n" 'BEGIN { printf "%.2f", s / n }')"
         fi
-        printf 'n=%d boot=%d ms median=%d ms aggregate=%d iters/s per-hart=%d iters/s scale_vs_1=%s efficiency=%s\n' \
-            "$n" "${boot_ms_by_n[$n]}" "${median_ms_by_n[$n]}" \
-            "${aggregate_by_n[$n]}" "${per_hart_by_n[$n]}" "$scale" "$efficiency"
+        if [ -n "${median_loop_ms_by_n[1]:-}" ] && [ "${median_loop_ms_by_n[1]}" -gt 0 ] \
+            && [ "${median_loop_ms_by_n[$n]}" -gt 0 ]; then
+            loop_scale="$(awk -v n="$n" -v w1="${median_loop_ms_by_n[1]}" -v wn="${median_loop_ms_by_n[$n]}" \
+                'BEGIN { printf "%.2f", n * w1 / wn }')"
+            loop_efficiency="$(awk -v s="$loop_scale" -v n="$n" 'BEGIN { printf "%.2f", s / n }')"
+        fi
+        printf 'n=%d boot=%d ms wall=%d ms loop=%d ms scale_vs_1=%s efficiency=%s loop_scale=%s loop_efficiency=%s loop_aggregate=%d iters/s loop_per_hart=%d iters/s\n' \
+            "$n" "${boot_ms_by_n[$n]}" "${median_ms_by_n[$n]}" "${median_loop_ms_by_n[$n]}" \
+            "$scale" "$efficiency" "$loop_scale" "$loop_efficiency" \
+            "${aggregate_loop_by_n[$n]}" "${per_hart_loop_by_n[$n]}"
     done
     [ -n "${median_ms_by_n[1]:-}" ] \
         || log "note: include 1 in --harts to compute scale_vs_1"

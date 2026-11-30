@@ -172,9 +172,13 @@ change the 2-hart instance kernel, reference DTBs or `./run.sh build`.
 worker per hart. It boots quick mode directly (not `run.sh start`, which always
 passes a manifest), stages `/bench/bench` in an appended cpio, checks the guest
 selftest against `tools/bench/selftest.expected`, runs one unrecorded warmup
-round, and reports host-wall medians, aggregate/per-hart throughput and
-`scale_vs_1`. Host wall time is the scaling metric; the guest `guest_ns` uses
-the shared virtual clock and is diagnostic only. `--no-pin` skips the BusyBox
+round, and reports job-wall and timed-loop medians, aggregate/per-hart
+throughput and `scale_vs_1`/`loop_scale`. Job wall (command send to all DONE)
+includes one process start per worker; the guest serializes exec/mmap for
+concurrent starts, so the 8-hart wall is startup-heavy. The timed-loop window
+(last BEGIN to last DONE) excludes startup but can look superlinear because
+starts are staggered; use it as a diagnostic. The guest `guest_ns` uses the
+shared virtual clock and is also diagnostic only. `--no-pin` skips the BusyBox
 `taskset` pinning.
 
 `test isa` fetches the pinned `riscv-tests` repository into

@@ -54,10 +54,15 @@ result through an FNV-style checksum so it cannot be optimized away.
   warmup round, then medians of the timed rounds;
 - pins one worker per hart with `/bin/busybox taskset -c <i>` (use `--no-pin`
   to skip);
-- reports host-wall medians, aggregate/per-hart throughput, `scale_vs_1` and
-  every `jit-stats hart=` line.
+- reports job-wall and timed-loop medians, aggregate/per-hart throughput,
+  `scale_vs_1`/`loop_scale` and every `jit-stats hart=` line.
 
-Host wall time is the scaling metric. The guest `guest_ns` comes from the
+Job wall (command send to all DONE) includes one process start per worker; the
+guest serializes exec/mmap for concurrent starts, so the 8-hart wall is
+startup-heavy. The timed-loop window (last BEGIN to last DONE) excludes
+startup but can look superlinear because process starts are staggered; use it
+as a diagnostic. A persistent-worker variant would give an exact compute
+throughput number. The guest `guest_ns` comes from the
 shared virtual clock (MTTCG adds retired instructions to it) and is diagnostic
 only. Compute timing is noisy; use medians and an idle host.
 

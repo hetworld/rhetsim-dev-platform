@@ -224,25 +224,38 @@ unmerged.
 - 2-hart median of 5 with `div`: boot 2920 ms ST -> 2122 ms MTTCG (was 2570 ms
   under aggregate); two 50k awk loops 7536 ms ST -> 3519 ms MTTCG (was
   4884 ms); single loop 4526 ms, so two-loop MTTCG is 1.29x a single loop.
-- Integer benchmark, 200k iterations/worker, 7 runs (host-wall medians):
-  1/2/4/8 harts = 319/441/583/989 ms, `scale_vs_1` = 1.00/1.45/2.19/2.58. A
-  5-run table in the same window measured 378/447/584/1063 ms
-  (1.00/1.69/2.59/2.84). 4-hart is 2.2-2.6x (target 3.5-4 not fully reached);
-  8-hart is 2.6-2.9x on the 8-vCPU host with 8 worker threads plus the idle
-  manager. The single-hart baseline varies by ~15% between boots; compare
-  medians/ranges, not one table.
-- WakeHub `min_deadline` lock removal A/B: N=4 655 -> 653 ms, N=8 1279 ->
-  1274 ms (neutral) and was reverted. Remaining candidates: PLIC per-context
-  poll coalescing and AtomicMonitor sharding. Beware orphaned simulator
-  processes: three 4-hour-old CLI processes (36% host CPU) distorted one table
-  by ~15%.
+- Integer benchmark, 200k iterations/worker, 7 runs. The harness now reports
+  job wall and the last-BEGIN to last-DONE loop window:
+  1/2/4/8 harts wall = 361/464/638/1105 ms (wall scale
+  1.00/1.56/2.26/2.61), loop = 169/180/124/162 ms (loop scale
+  1.00/1.88/5.45/8.35). The loop window can look superlinear because process
+  starts are staggered (it starts at the last BEGIN); use it as a diagnostic,
+  not an exact throughput number.
+- **The 8-hart wall is dominated by benchmark process startup, not the MTTCG
+  compute loop**: with `--iterations 1`, 1 hart took 194 ms and 8 harts 830 ms;
+  the guest serializes exec/mmap/fault for eight concurrent processes. The
+  200k timed loops were 124-180 ms. Host-only C threads scale normally
+  (8 threads 44 ms vs 1 thread 38 ms for the same integer loop), so the host is
+  not the limit. A persistent-worker benchmark would separate startup from
+  compute; the current per-round process spawn makes the job wall a poor
+  scaling metric.
+- PLIC/AtomicMonitor experiments (2026-11-30), interleaved A/B on an idle host:
+  a per-context atomic asserted cache for PLIC `is_asserted` (avoid the read
+  lock + source scan) was ~4% slower at 4 harts and ~3% slower at 8, reverted.
+  Sharding AtomicMonitor by physical address (64 shards, per-hart LR address)
+  was ~7% faster at 8 harts but ~12% slower at 4, failing the no-4-hart-
+  regression gate, reverted. WakeHub `min_deadline` lock removal was neutral
+  (N=4 655 -> 653 ms, N=8 1279 -> 1274 ms). This is consistent with the
+  compute loop being near-linear and the wall being a startup artifact.
+  Beware orphaned simulator processes: three 4-hour-old CLI processes (36%
+  host CPU) distorted one table by ~15%.
 - 4-hart ST/fast 5/5 and safe 2/2; 8-hart ST/fast 3/3; the five-profile MTTCG
   matrix passes with `div`; 2/4-hart atomics pass.
 
-Remaining ideas, roughly by value: PLIC context poll coalescing and
-AtomicMonitor sharding for 8-hart scaling; long TBs + chaining are blocked on
-the chain>=64 hang and had only ~4% upside at chain=16. MTTCG slice tuning is
-done (default 1024 retained). The Dhrystone/CoreMark-style port is now
+Remaining ideas, roughly by value: a persistent-worker intbench to measure
+exact compute throughput across rounds; long TBs + chaining are blocked on the
+chain>=64 hang and had only ~4% upside at chain=16. MTTCG slice tuning is done
+(default 1024 retained). The Dhrystone/CoreMark-style port is
 `bench --intbench`.
 
 **Why:** the performance state and the negative result are not in git history yet, and the numbers/variables are easy to lose.

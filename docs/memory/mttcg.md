@@ -177,20 +177,34 @@ The old aggregate clock measured 2570 ms boot and 4884 ms two-loop compute;
 `div` improves both. Safe mode boots in ~2.7 s (JIT) and ~5 s with `--no-jit`.
 
 Integer benchmark (`--intbench --iterations 200000`, 7 runs, 200k iterations
-per worker, host-wall medians; single-hart baseline is noisy between boots):
+per worker). The harness reports job wall (command send to all DONE) and the
+timed-loop window (last BEGIN to last DONE):
 
-| Harts | Median | Scale vs 1 | Efficiency |
-|---:|---:|---:|---:|
-| 1 | 319 ms | 1.00 | 1.00 |
-| 2 | 441 ms | 1.45 | 0.72 |
-| 4 | 583 ms | 2.19 | 0.55 |
-| 8 | 989 ms | 2.58 | 0.32 |
+| Harts | wall | loop | wall scale | loop scale |
+|---:|---:|---:|---:|---:|
+| 1 | 361 ms | 169 ms | 1.00 | 1.00 |
+| 2 | 464 ms | 180 ms | 1.56 | 1.88 |
+| 4 | 638 ms | 124 ms | 2.26 | 5.45 |
+| 8 | 1105 ms | 162 ms | 2.61 | 8.35 |
 
-A same-day 5-run table measured 378/447/584/1063 ms (1.00/1.69/2.59/2.84).
-4-hart is 2.2-2.6x, target 3.5-4 not fully reached; 8-hart is 2.6-2.9x on an
-8-vCPU host with 8 worker threads plus the idle manager. Remaining candidates
-are PLIC context poll coalescing and AtomicMonitor sharding; the WakeHub lock
-removal was neutral. The host must be idle: three orphaned simulators (36% CPU)
+The loop window can look superlinear because process starts are staggered (it
+starts at the last BEGIN); treat it as a diagnostic, not an exact throughput
+number. The wall is dominated by per-round process startup, not the MTTCG
+compute loop: with `--iterations 1` (startup-dominated) 1 hart took 194 ms and
+8 harts 830 ms, while the 200k timed loops were 124-180 ms. The guest
+serializes exec/mmap/fault for eight concurrent processes; a persistent-worker
+benchmark would separate the two. Host-only C threads scale normally (8 threads
+44 ms vs 1 thread 38 ms for the same loop), so the host is not the limit.
+
+PLIC and AtomicMonitor experiments (2026-11-30): a per-context atomic asserted
+cache for PLIC `is_asserted` (avoiding the read lock + source scan) measured
+~4% slower at 4 harts and ~3% slower at 8 in an interleaved A/B, and was
+reverted. Sharding AtomicMonitor by physical address (64 shards, per-hart LR
+address) measured ~7% faster at 8 harts but ~12% slower at 4, failing the
+no-4-hart-regression gate, and was reverted. The WakeHub `min_deadline` lock
+removal was neutral earlier. This is consistent with the compute loop being
+near-linear: the job wall is a startup/benchmark artifact, not a hot-path
+serialization limit. The host must be idle: three orphaned simulators (36% CPU)
 distorted one table by ~15%.
 
 Slice sweep (`--mttcg-slice`/`RHETSIM_MTTCG_SLICE`): boot medians of 3 at
@@ -221,8 +235,11 @@ better); the two-loop 50k compute medians of 5 at 1024/2048/4096 were
 - Fast mode is x86-64 only; aarch64 would need guest-fence/host-ordering work.
 - Free-running scheduling is nondeterministic; tests must compare markers,
   checksums and medians, never exact step counts or full UART logs.
-- 8-hart scaling is sublinear (~2.6-2.9x); the remaining hot paths are the
-  per-hart PLIC context polls, the global AtomicMonitor and host contention.
+- 8-hart job wall is ~2.6x because each benchmark round starts eight guest
+  processes (exec/mmap serialization); the timed compute loop is near-linear.
+  PLIC asserted caching and AtomicMonitor sharding were measured and reverted
+  (no gate win). A persistent-worker benchmark would give an exact compute
+  throughput number.
 - The 8-hart kernel is built on demand and may be reclaimed by `cache-gc`;
   `test smp`/`bench --intbench` rebuild it. It is not part of `./run.sh build`,
   the 2-hart instance, the SDK, or the boot matrix.

@@ -78,14 +78,14 @@ virtual clock** (`--mttcg-clock div`, now the default): each worker adds
 integer benchmark (`bench --intbench --harts N`) and the 4/8-hart tests.
 Measured on the 8-vCPU host: 2-hart boot 2920 ms ST -> 2122 ms MTTCG; two 50k
 awk loops 7536 ms ST -> 3519 ms MTTCG (1.29x a single loop, 2.14x sequential);
-intbench 1/2/4/8 harts = 319/441/583/989 ms, `scale_vs_1` =
-1.00/1.45/2.19/2.58 (a 5-run table measured 2.59 at 4 and 2.84 at 8). 4-hart
+intbench (200k/worker, 7 runs) job wall 361/464/638/1105 ms (`scale_vs_1`
+1.00/1.56/2.26/2.61) and timed-loop window 169/180/124/162 ms. The 8-hart wall
+is dominated by per-round process startup (`--iterations 1`: 194 ms at 1 hart
+vs 830 ms at 8); the compute loop is near-linear. PLIC asserted caching and
+AtomicMonitor sharding were measured and reverted (no gate win). 4-hart
 ST/fast 5/5 and safe 2/2; 8-hart ST/fast 3/3; the five-profile MTTCG matrix
-passes with `div`. The 8-hart result is report-only/sublinear; remaining
-candidates are PLIC context poll coalescing and AtomicMonitor sharding (the
-WakeHub lock removal was neutral). Dev-platform `main` `b5ac020` adds the
-bench/matrix flags; the pin moves to the `mttcg-8hart` merge commit when the
-batch is published. Details in [[mttcg]]. The opt-in `.github/workflows/mttcg.yml`
+passes with `div`. Dev-platform `main` (`96ffd12`, `1ef5d92`, `999e39d`,
+`59b3a98`) adds the bench/matrix flags and the pin is `03dd65c`.
 job (dispatch/nightly) runs the workspace tests, the five-profile MTTCG matrix,
 the 4-hart quick-boot gate and report-only benches; the slice sweep
 (512/1024/2048/4096/8192) showed no robust compute gain, so the default stays
@@ -119,11 +119,13 @@ Next work:
 - **P7 performance**: tiering, the fast TLB, WFI idle fast-forward, the merged
   TB cache, MTTCG, 4/8-hart support and the Dhrystone/CoreMark-style integer
   benchmark landed. Current medians: ~2.9 s ST boot, 2.12 s MTTCG boot,
-  two 50k awk loops 3.52 s MTTCG vs 7.54 s sequential, intbench 1/2/4/8 harts
-  319/441/583/989 ms (`scale_vs_1` 1.00/1.45/2.19/2.58; 4-hart also 2.59 in a
-  5-run table). Remaining scaling candidates are PLIC context poll coalescing
-  and AtomicMonitor sharding; the WakeHub lock removal was neutral. 8-hart is
-  report-only on the 8-vCPU host. Page-level TB invalidation remains on branch
+  two 50k awk loops 3.52 s MTTCG vs 7.54 s sequential, intbench job wall
+  361/464/638/1105 ms (`scale_vs_1` 1.00/1.56/2.26/2.61) and timed-loop window
+  169/180/124/162 ms. The 8-hart wall is dominated by per-round process
+  startup; the compute loop is near-linear. PLIC asserted caching and
+  AtomicMonitor sharding were measured and reverted; WakeHub lock removal was
+  neutral. A persistent-worker intbench is optional for an exact compute
+  number. Page-level TB invalidation remains on branch
   `jit-page-invalidation` (`d7edaa0`): ~1.2% boot win and -7.8% compiles, but
   code-VA remaps without a store are not covered and the correctness guard
   costs ~17% boot, so it was not merged. Unmerged experiment branches and
@@ -170,17 +172,28 @@ dev-platform `main` `999e39d`，pin `03dd65c`）。以下按优先级排列。
 - [ ] release 自动化（P4）：打包、校验和、可复现；保持 2-hart 实例为默认。
   8-hart SDK 打包暂不做。
 
-### 可选：8-hart 扩展性（数据驱动）
+### 8-hart 扩展性（已测，2026-11-30；结论：不需要热路径改动）
 
-- [ ] 先在空闲 8-vCPU 主机复测 intbench（7 runs），确认 8-hart 2.6-2.9x。
-- [ ] PLIC context 轮询合并：per-context “pending & enabled & above
-  threshold” 原子摘要，`is_asserted` 只读原子。
-- [ ] AtomicMonitor 分片：按物理地址 hash；不同地址的 spurious SC 失败是
-  架构允许的。
-- 门槛：8-hart median 提升 ≥5%，2/4-hart 和 ST boot 无 >2% 回退，
-  atomics 和五 profile 矩阵全绿；否则回退并记录负结果。
-- 参考：WakeHub `min_deadline` 去锁 A/B 中性（4-hart 655→653 ms，
-  8-hart 1279→1274 ms），已回退。
+- [x] 空闲主机 7-run 复测：intbench job wall 361/464/638/1105 ms
+  （`scale_vs_1` 1.00/1.56/2.26/2.61），timed-loop window
+  169/180/124/162 ms。
+- 关键发现：8-hart 的 ~1.1 s wall 中大部分是每轮 8 个 guest 进程的
+  exec/mmap/fault（`--iterations 1`：1 hart 194 ms vs 8 hart 830 ms）；
+  计算循环接近线性。主机纯 C 8 线程扩展正常（44 ms vs 38 ms），
+  不是 host 容量问题。
+
+| 实验 | 4-hart | 8-hart | 决定 |
+|---|---:|---:|---|
+| PLIC asserted 原子缓存 | -4% | -3% | 回退 |
+| AtomicMonitor 地址分片 | -12% | +7% | 回退（4-hart 门禁） |
+| WakeHub `min_deadline` 去锁 | 0% | 0% | 回退 |
+
+- [x] PLIC per-context asserted 原子缓存：已回退。
+- [x] AtomicMonitor 按物理地址分片：已回退。
+- [x] WakeHub `min_deadline` 去锁：已回退。
+- [ ] 可选：persistent-worker intbench（跨轮复用进程），用于测精确的
+  计算吞吐；当前 per-round 进程启动使 wall 不是好的 scaling 指标。
+  不影响 MTTCG 正确性。
 
 ### 可选：page-level TB invalidation
 
