@@ -129,10 +129,25 @@ or complement the awk loop in the same mode.
 - HOT=16/32/128 with the new cache measured 3.83 s / 3.11 s / 2.89 s versus
   2.87 s at the default 64 in that window; keep 64.
 
-Remaining ideas, roughly by value: register residency and further
-softmmu/AMO inlining; page-level TB invalidation; MTTCG for host parallelism;
-a Dhrystone/CoreMark port to complement the awk compute workload. Long TBs +
-chaining are blocked on the chain>=64 hang and had only ~4% upside at chain=16.
+Register residency attempts (2026-11-30, both reverted):
+
+- Deferred stores with a per-block SSA register cache and a flush at every
+  exit: boot 3086 ms vs ~3007-3077 ms baseline, compute median 1354 vs
+  1252 ms, compile time +80 ms. The flush code is duplicated on every exit
+  path and the short blocks leave little reuse.
+- Load-only forwarding (stores stay immediate, loads are cached in SSA):
+  same-window boot 2936 vs 2911 ms, compute median 1287 vs 852 ms. Keeping
+  values live across a short block raises compile pressure without enough
+  redundant loads to pay for it.
+- The compute benchmark is noisy (guest process migration between harts and
+  per-hart JIT caches; one run in a set can be 3-4x slower). Treat compute
+  deltas below ~20% cautiously and use more runs. The boot benchmark is
+  stable enough for A/B at the few-percent level.
+
+Remaining ideas, roughly by value: further softmmu/AMO inlining;
+page-level TB invalidation; MTTCG for host parallelism; a Dhrystone/CoreMark
+port to complement the awk compute workload. Long TBs + chaining are blocked
+on the chain>=64 hang and had only ~4% upside at chain=16.
 
 **Why:** the performance state and the negative result are not in git history yet, and the numbers/variables are easy to lose.
 **How to apply:** re-measure with the same benchmark after any JIT change; keep `RHETSIM_JIT_STATS` instrumentation for A/B runs. See [[dev-platform-architecture]] for how these builds feed the planned SDK.

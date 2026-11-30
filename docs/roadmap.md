@@ -166,7 +166,9 @@ device models from M1–M4.
   600-620 ms; compute unchanged. A register-file-pointer experiment was
   neutral and was not kept.
 - [ ] Register residency, AMO/softmmu inlining, page-level TB invalidation and
-  MTTCG, measured with both the boot and compute benchmarks.
+  MTTCG, measured with both the boot and compute benchmarks. Register
+  residency was tried in two forms (deferred stores with exit flushes, and
+  load-only forwarding) and both regressed; see `jit-perf-tuning.md`.
 - Measured and not merged: long TB/chaining (~4% at chain=16, hangs at
   chain>=64), global/dual-module `opt_level=speed` (FP-flag and compile-time
   regressions), hot-block tier-up (no code-quality win). See

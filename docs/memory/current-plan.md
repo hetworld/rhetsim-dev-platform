@@ -93,7 +93,9 @@ Next work:
   merged TB cache landed (24.2 s → ~3.0 s; slow loads -68%; idle host CPU
   ~100% → ~19%). A guest compute benchmark is available
   (`./run.sh bench --compute`): ~1.25 s JIT vs ~7.6 s interpreter median for
-  10k iterations. Next is register residency, AMO/softmmu inlining,
+  10k iterations (noisy; see below). Register residency was tried in two
+  forms (deferred stores with exit flushes, and load-only forwarding) and both
+  regressed; details in [[jit-perf-tuning]]. Next are AMO/softmmu inlining,
   page-level invalidation and MTTCG, measured with both benchmarks. Long
   TB/chaining is blocked on the chain>=64 hang and had only ~4% upside at
   chain=16. Measure with `./run.sh bench --runs N` / `bench --compute` and
