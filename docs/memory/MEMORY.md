@@ -9,6 +9,6 @@
 - [Dev-platform layout](dev-platform-layout.md) — final repo layout, instance model, patch layering and build conventions
 - [JIT performance tuning](jit-perf-tuning.md) — tiering 24.2s→3.1s, fast TLB, negative chaining/opt/tier-up/page-level experiments
 - [JIT experiment branches](jit-branches.md) — live page-level branch; lost chaining/opt/tier-up refs; merged task branches
-- [MTTCG](mttcg.md) — free-running hart threads, work-driven clock, safe/fast DRAM, 1.77x SMP compute
+- [MTTCG](mttcg.md) — free-running hart threads, div work clock, safe/fast DRAM, 4/8-hart scaling, integer benchmark
 - [Spike difftest](spike-difftest.md) — p-test trace comparison, ISA string and skip reasons
-- [Current plan](current-plan.md) — 2026-11-30 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT + fast TLB + MTTCG done, page-level attempted (not merged); next >2-hart/Dhrystone/SDK
+- [Current plan](current-plan.md) — 2026-11-30 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT + fast TLB + MTTCG + 4/8-hart/bench done; next SDK

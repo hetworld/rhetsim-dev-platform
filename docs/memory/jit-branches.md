@@ -10,8 +10,12 @@ metadata:
 
 # Rhetsim experiment branches
 
-Inventory taken 2026-11-30 after the MTTCG push. `dev` is `6c87b3d` and
-matches `origin/dev`; the dev-platform pin is `6c87b3d`.
+Inventory taken 2026-11-30 after the MTTCG push and updated after the 4/8-hart
+work. Local `dev` is `03dd65c` (three commits ahead of `origin/dev`: the
+DTB CPU-count guard + divided clock, 4-hart atomics and quick-mode docs;
+push pending). The dev-platform pin is `03dd65c` and its `main` is three
+commits ahead of `origin/main` (kernel variant/test, benchmark/intbench,
+CI/docs); push is pending user approval.
 
 ## Unmerged and still present
 
@@ -61,8 +65,8 @@ Also tried and reverted without a branch ref (details in [[jit-perf-tuning]]):
 Rhetsim branches whose commits are in `dev` and are intentionally kept:
 `ci-pr-dev`, `cpu-c908`, `cpu-c908-full`, `cpu-u74-fd`, `fp-compliance`,
 `isa-compliance`, `jit-difftest`, `jit-fp-bitmanip`, `jit-tb-cache`,
-`jit-wfi-idle`, `main` (stable line), `mttcg-fast`, `mttcg-m1`, `sim-parity`,
-`spike-difftest`.
+`jit-wfi-idle`, `main` (stable line), `mttcg-8hart`, `mttcg-fast`, `mttcg-m1`,
+`sim-parity`, `spike-difftest`.
 
 Dev-platform: `bootstrap-p0`, `external-initrd`, `instance-patches`,
 `lean-platform`, `pin-sim-parity`, `sim-bench`, `sim-dev-loop` are all merged

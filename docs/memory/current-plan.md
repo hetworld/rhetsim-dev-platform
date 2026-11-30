@@ -69,16 +69,25 @@ MTTCG is implemented on rhetsim `dev` (`3880516`, `e5eeb29`, `6c87b3d`,
 pushed): opt-in `--mttcg` runs free-running hart threads on a work-driven
 clock with a WakeHub and CLINT/PLIC/UART/stdin wake hooks. Fast mode (default
 on x86-64 with the JIT) keeps the direct-DRAM fast TLB and adds a raw Dram with
-host atomics; safe mode routes everything through the locked bus. Two
-concurrent 50k awk loops: 8.64 s sequential round-robin → 4.88 s MTTCG (1.77x)
-vs 4.41 s for one loop; the MTTCG boot is 3.72 s → 2.57 s. `./run.sh bench
---compute-smp` and `BOOT_MATRIX_MTTCG=1` exercise it; the five-profile MTTCG
-matrix, cross-hart atomics tests (JIT/interpreter, safe/raw) and all default
-gates pass. The interpreter FENCE.I JIT flush is gated to MTTCG so the ST JIT
-counters stay identical. Dev-platform `main` `b5ac020` adds the bench/matrix
-flags and the pin is `6c87b3d`. Details in [[mttcg]]. The opt-in
-`.github/workflows/mttcg.yml` job (dispatch/nightly) runs the workspace tests,
-the five-profile MTTCG matrix and a report-only bench; the slice sweep
+host atomics; safe mode routes everything through the locked bus. Task branch
+`mttcg-8hart` adds the DTB CPU-count guard, 4-hart atomics and the **divided
+virtual clock** (`--mttcg-clock div`, now the default): each worker adds
+`slice_steps / active_harts`, so the guest timer rate no longer grows with N;
+`aggregate` restores the old semantics. Dev-platform `main` adds the
+`CONFIG_NR_CPUS=8` kernel variant, `./run.sh test smp`, the freestanding
+integer benchmark (`bench --intbench --harts N`) and the 4/8-hart tests.
+Measured on the 8-vCPU host: 2-hart boot 2920 ms ST -> 2122 ms MTTCG; two 50k
+awk loops 7536 ms ST -> 3519 ms MTTCG (1.29x a single loop, 2.14x sequential);
+intbench 1/2/4/8 harts = 319/441/583/989 ms, `scale_vs_1` =
+1.00/1.45/2.19/2.58 (a 5-run table measured 2.59 at 4 and 2.84 at 8). 4-hart
+ST/fast 5/5 and safe 2/2; 8-hart ST/fast 3/3; the five-profile MTTCG matrix
+passes with `div`. The 8-hart result is report-only/sublinear; remaining
+candidates are PLIC context poll coalescing and AtomicMonitor sharding (the
+WakeHub lock removal was neutral). Dev-platform `main` `b5ac020` adds the
+bench/matrix flags; the pin moves to the `mttcg-8hart` merge commit when the
+batch is published. Details in [[mttcg]]. The opt-in `.github/workflows/mttcg.yml`
+job (dispatch/nightly) runs the workspace tests, the five-profile MTTCG matrix,
+the 4-hart quick-boot gate and report-only benches; the slice sweep
 (512/1024/2048/4096/8192) showed no robust compute gain, so the default stays
 1024.
 
@@ -90,41 +99,38 @@ P2 dev-platform platform integration is also complete: an instance selects
 follows the selected profile. Verified with instance-selected u74 and c908-full
 boots plus the full five-profile boot matrix.
 
-State when this note was written: rhetsim `dev` = `6c87b3d` (M5 topology
-layers, quick CLI/DTB generation, tiered JIT, fast TLB, WFI idle fast-forward,
-merged TB cache, MTTCG M0–M2); dev-platform `main` pins `6c87b3d`
-and keeps `./run.sh test difftest`, its CI step and the
-`device-tree-compiler` dependency. `repos/` was fetched and
-`./run.sh verify-lock` passes. `cargo fmt/clippy/test --workspace`, layered
-boots for `riscv-virt`/`advanced`/`k230`/`visionfive2`, quick-mode generated-DTB
-boots, an external DTB with `-append`, and the five-profile boot matrix pass.
-The tiered JIT with the fast TLB, WFI fast-forward and merged TB cache
-benchmarks at ~3.0-3.7 s median vs 6.7 s no-JIT; the compute benchmark is
-~1.25 s JIT vs ~7.6 s interpreter per 10k iterations. MTTCG boots in 2.57 s
-and runs two concurrent 50k loops in 4.88 s vs 8.64 s sequential. The
-boot-matrix shell check anchors its markers because the echoed command line
-used to match an unanchored grep. The 171-test ISA run and the Spike difftest
-(167/171, four documented skips) pass.
+State when this note was written: rhetsim `dev` = `6c87b3d` plus the merged
+`mttcg-8hart` work (DTB CPU-count guard, divided MTTCG clock, 4-hart atomics);
+dev-platform `main` carries the 8-hart kernel variant, `test smp`, the
+freestanding integer benchmark, `bench --intbench` and the 4/8-hart CI/
+documentation changes. `repos/` was fetched and `./run.sh verify-lock` passes.
+`cargo fmt/clippy/test --workspace`, ISA 171/171, Spike 167/171, layered boots,
+quick-mode generated-DTB boots, the five-profile ST boot matrix and the
+five-profile MTTCG matrix pass. The tiered JIT with the fast TLB, WFI
+fast-forward and merged TB cache benchmarks at ~2.9 s ST boot; MTTCG boot is
+2.12 s. Two concurrent 50k awk loops run in 3.52 s MTTCG vs 7.54 s sequential;
+the integer benchmark scales 1.45x/2.19x/2.58x at 2/4/8 harts in the 7-run
+table (4-hart also measured 2.59x in a 5-run table). 4-hart ST/fast 5/5 and
+safe 2/2; 8-hart ST/fast 3/3. The boot-matrix shell check anchors its markers
+because the echoed command line used to match an unanchored grep.
 
 Next work:
 
 - **P7 performance**: tiering, the fast TLB, WFI idle fast-forward, the merged
-  TB cache and MTTCG landed (24.2 s → ~3.0-3.7 s ST boot; MTTCG boot 2.57 s;
-  two concurrent 50k awk loops 4.88 s vs 8.64 s sequential). A guest compute
-  benchmark is available (`./run.sh bench --compute`): ~1.25 s JIT vs ~7.6 s
-  interpreter median for 10k iterations (noisy; see below), and
-  `./run.sh bench --compute-smp [--mttcg]` measures two concurrent loops.
-  Register residency (two forms) and native AMO lowering (two forms) were tried
-  and regressed; details in [[jit-perf-tuning]]. MTTCG design and limits are in
-  [[mttcg]]. Page-level TB invalidation was implemented and measured on branch
+  TB cache, MTTCG, 4/8-hart support and the Dhrystone/CoreMark-style integer
+  benchmark landed. Current medians: ~2.9 s ST boot, 2.12 s MTTCG boot,
+  two 50k awk loops 3.52 s MTTCG vs 7.54 s sequential, intbench 1/2/4/8 harts
+  319/441/583/989 ms (`scale_vs_1` 1.00/1.45/2.19/2.58; 4-hart also 2.59 in a
+  5-run table). Remaining scaling candidates are PLIC context poll coalescing
+  and AtomicMonitor sharding; the WakeHub lock removal was neutral. 8-hart is
+  report-only on the 8-vCPU host. Page-level TB invalidation remains on branch
   `jit-page-invalidation` (`d7edaa0`): ~1.2% boot win and -7.8% compiles, but
   code-VA remaps without a store are not covered and the correctness guard
-  costs ~17% boot, so it was not merged. Unmerged JIT/MTTCG experiment branches
-  and their status are catalogued in [[jit-branches]]. Next are >2-hart support
-  (kernel `NR_CPUS`/PLIC sizing), a Dhrystone/CoreMark port, and the SDK. Measure with
-  `./run.sh bench --runs N` / `bench --compute[-smp]` and `RHETSIM_JIT_HOT`.
-  Long TB/chaining remains blocked on the chain>=64 hang and had only ~4%
-  upside at chain=16.
+  costs ~17% boot, so it was not merged. Unmerged experiment branches and
+  their status are catalogued in [[jit-branches]]. Measure with
+  `./run.sh bench --runs N`, `bench --compute[-smp]` and
+  `bench --intbench --harts N`, and `RHETSIM_JIT_HOT`. Long TB/chaining
+  remains blocked on the chain>=64 hang and had only ~4% upside at chain=16.
 - **P3 SDK/release** is the next product milestone: first SDK bundle with
   sysroot and kernel config/headers, the `sdk/examples/hello` consumer, and
   release automation (P4).

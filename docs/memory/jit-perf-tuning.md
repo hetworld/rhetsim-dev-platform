@@ -198,10 +198,52 @@ unmerged.
   was written. The branch is local only; see [[jit-branches]] for inspection
   commands and the final status.
 
-Remaining ideas, roughly by value: a Dhrystone/CoreMark port to complement the
-awk compute workload; MTTCG >2-hart support (kernel `NR_CPUS`/PLIC sizing);
-MTTCG slice tuning is done (default 1024 retained). Long TBs + chaining are
-blocked on the chain>=64 hang and had only ~4% upside at chain=16.
+2026-11-30 >2-hart MTTCG and the integer benchmark (rhetsim branch
+`mttcg-8hart`; dev-platform):
+
+- A `CONFIG_NR_CPUS=8` Linux variant (`smp-8hart.config`,
+  `scripts/build-smp-kernel.sh`) makes 4/8-hart quick-mode guests possible
+  without touching the 2-hart instance kernel, reference DTBs or goldens.
+  `./run.sh test smp` checks `smp: Brought up N CPUs`, N
+  `/proc/interrupts` columns and non-decreasing timer/PLIC counts; a negative
+  test rejects an N-CPU manifest with the 2-CPU instance DTB. Manifest-mode
+  boot now rejects a DTB with fewer CPUs than the manifest.
+- `tools/bench/rhetsim-bench.c` is an original Dhrystone/CoreMark-style
+  freestanding RV64 benchmark (no libc/third-party source), built by
+  `scripts/build-bench.sh` with the CI cross compiler, staged as an appended
+  `/bench/bench` cpio, and driven by `bench --intbench --harts N`. Host wall
+  time is the scaling metric; guest `clock_gettime` uses the shared virtual
+  clock and is diagnostic only. Selftest checksum lives in
+  `tools/bench/selftest.expected`; the host compares every worker's checksum.
+- MTTCG clock: the original aggregate clock advances one tick per retired
+  instruction across all harts, so with N busy harts each hart receives timer
+  ticks at ~N times the ST rate. `--mttcg-clock div` (now the default) adds
+  `slice_steps / active_harts`, giving roughly the ST tick rate while staying
+  monotonic; `aggregate` remains selectable. A `max` per-hart experiment was
+  rejected because late/slow harts saw frozen guest time (`guest_ns=0`).
+- 2-hart median of 5 with `div`: boot 2920 ms ST -> 2122 ms MTTCG (was 2570 ms
+  under aggregate); two 50k awk loops 7536 ms ST -> 3519 ms MTTCG (was
+  4884 ms); single loop 4526 ms, so two-loop MTTCG is 1.29x a single loop.
+- Integer benchmark, 200k iterations/worker, 7 runs (host-wall medians):
+  1/2/4/8 harts = 319/441/583/989 ms, `scale_vs_1` = 1.00/1.45/2.19/2.58. A
+  5-run table in the same window measured 378/447/584/1063 ms
+  (1.00/1.69/2.59/2.84). 4-hart is 2.2-2.6x (target 3.5-4 not fully reached);
+  8-hart is 2.6-2.9x on the 8-vCPU host with 8 worker threads plus the idle
+  manager. The single-hart baseline varies by ~15% between boots; compare
+  medians/ranges, not one table.
+- WakeHub `min_deadline` lock removal A/B: N=4 655 -> 653 ms, N=8 1279 ->
+  1274 ms (neutral) and was reverted. Remaining candidates: PLIC per-context
+  poll coalescing and AtomicMonitor sharding. Beware orphaned simulator
+  processes: three 4-hour-old CLI processes (36% host CPU) distorted one table
+  by ~15%.
+- 4-hart ST/fast 5/5 and safe 2/2; 8-hart ST/fast 3/3; the five-profile MTTCG
+  matrix passes with `div`; 2/4-hart atomics pass.
+
+Remaining ideas, roughly by value: PLIC context poll coalescing and
+AtomicMonitor sharding for 8-hart scaling; long TBs + chaining are blocked on
+the chain>=64 hang and had only ~4% upside at chain=16. MTTCG slice tuning is
+done (default 1024 retained). The Dhrystone/CoreMark-style port is now
+`bench --intbench`.
 
 **Why:** the performance state and the negative result are not in git history yet, and the numbers/variables are easy to lose.
 **How to apply:** re-measure with the same benchmark after any JIT change; keep `RHETSIM_JIT_STATS` instrumentation for A/B runs. See [[dev-platform-architecture]] for how these builds feed the planned SDK.

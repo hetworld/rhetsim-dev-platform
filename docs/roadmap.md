@@ -1,8 +1,8 @@
 # Roadmap
 
-> Current focus: JIT/SMP performance — MTTCG landed (1.77x on two concurrent
-> guest loops); page-level TB invalidation was attempted (not merged); >2-hart
-> support and the SDK are next.
+> Current focus: JIT/SMP performance — MTTCG landed with 4/8-hart support and a
+> divided clock (2.1 s boot; 2.6-2.9x intbench scaling); page-level TB
+> invalidation was attempted (not merged); the SDK is next.
 
 | Phase | Status | Goal |
 |---|---|---|
@@ -13,7 +13,7 @@
 | P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 | P6 | Done | QEMU-style quick CLI + generated device trees |
-| P7 | In progress | JIT/SMP performance: tiering, fast TLB, WFI, TB cache merge and MTTCG done; page-level invalidation attempted (not merged) |
+| P7 | In progress | JIT/SMP performance: tiering, fast TLB, WFI, TB cache merge, MTTCG and 4/8-hart support done; page-level invalidation attempted (not merged) |
 
 ## P0 — skeleton (done)
 
@@ -157,9 +157,11 @@ device models from M1–M4.
   3.55 s → 3.09 s, JIT execs 8.71M → 6.91M, interactive idle host CPU
   ~100% → ~19% of a core. Also fixed the Sstc idle hang (immediate IRQ poll
   after interrupt-enable CSR writes, exec stops at the WFI boundary).
-- [x] Guest compute benchmark (`./run.sh bench --compute`): BusyBox awk
+- [x] Guest compute benchmarks (`./run.sh bench --compute`): BusyBox awk
   integer loop; JIT 1.25 s vs interpreter 7.6 s median (10k iterations,
-  3 runs). A Dhrystone/CoreMark port can plug into the same mode later.
+  3 runs). `bench --intbench --harts N` adds a freestanding
+  Dhrystone/CoreMark-style integer workload with checksum validation and
+  per-hart pinning.
 - [x] TB cache map merge (`61b29d0`): cold counters and compiled blocks share
   one FxHash map, so a fast-cache miss does one lookup instead of two.
   Same-window boot A/B 3.19 s → 3.01 s (-5.6%), compile 630-640 ms →
@@ -169,19 +171,24 @@ device models from M1–M4.
   hart threads on a work-driven clock, WakeHub WFI parking, CLINT/PLIC/UART/
   stdin wake hooks, and a shared AtomicMonitor for AMO/LR/SC. Fast mode keeps
   the direct-DRAM fast TLB and adds raw DRAM + host atomics; safe mode uses the
-  locked bus. Two concurrent 50k awk loops 4.88 s vs 8.64 s sequential
-  (1.77x); MTTCG boot 2.57 s vs 3.72 s ST. Exercised by
-  `./run.sh bench --compute-smp [--mttcg]` and `BOOT_MATRIX_MTTCG=1`; the
-  five-profile MTTCG matrix, cross-hart atomics tests (JIT/interpreter,
-  safe/raw) and all default gates pass. Details in `docs/memory/mttcg.md`.
-  The opt-in `mttcg.yml` CI job (dispatch/nightly) runs the workspace tests, the
-  five-profile MTTCG matrix and a report-only bench; the slice sweep kept the
-  1024 default.
+  locked bus. The `mttcg-8hart` branch adds the DTB CPU-count guard, 4-hart
+  atomics and the **divided virtual clock** (`--mttcg-clock div`, default),
+  which keeps the guest timer rate from scaling with N. Measured: 2-hart boot
+  2920 ms ST -> 2122 ms MTTCG; two 50k awk loops 7536 ms ST -> 3519 ms MTTCG
+  (1.29x a single loop); intbench 1/2/4/8 harts 319/441/583/989 ms
+  (`scale_vs_1` 1.00/1.45/2.19/2.58; 4-hart also 2.59 in a 5-run table).
+  4-hart ST/fast 5/5 and safe 2/2, 8-hart ST/fast 3/3; the five-profile MTTCG
+  matrix, cross-hart atomics tests (2/4 harts, JIT/interpreter, safe/raw) and
+  all default gates pass. Details in `docs/memory/mttcg.md`. The opt-in
+  `mttcg.yml` CI job (dispatch/nightly) runs the workspace tests, the
+  five-profile MTTCG matrix, a 4-hart quick-boot gate and report-only benches;
+  the slice sweep kept the 1024 default.
 - [ ] Page-level TB invalidation was attempted (`jit-page-invalidation`
   `d7edaa0`, not merged): ~1.2% boot win and -7.8% compiles, but code-VA
   remaps without a store are not covered and the correctness guard costs
   ~17% boot. Register residency and native AMO lowering also regressed.
-  Remaining: >2-hart support and a Dhrystone/CoreMark port.
+  4/8-hart support and the integer benchmark are done; the remaining scaling
+  candidates are PLIC context poll coalescing and AtomicMonitor sharding.
 - Measured and not merged: long TB/chaining (~4% at chain=16, hangs at
   chain>=64), global/dual-module `opt_level=speed` (FP-flag and compile-time
   regressions), hot-block tier-up (no code-quality win). See

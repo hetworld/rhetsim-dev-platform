@@ -111,9 +111,12 @@ Simulator validation:
 ./run.sh test boot-matrix riscv-virt-2hart     # custom, U74, C908 base/full
 ./run.sh test isa riscv-virt-2hart             # riscv-tests through JIT + interpreter
 ./run.sh test difftest riscv-virt-2hart        # instruction-level diff against Spike
+./run.sh test smp riscv-virt-2hart --harts 4   # quick-mode 4-hart boot (shared 8-hart kernel)
+./run.sh test smp riscv-virt-2hart --harts 8 --mttcg --mttcg-mode fast
 ./run.sh bench --runs 3                        # boot wall time + JIT counters
 ./run.sh bench --compute --runs 3              # guest compute workload (add --no-jit to compare)
 ./run.sh bench --compute-smp --runs 3 [--mttcg] # two concurrent guest loops
+./run.sh bench --intbench --harts 1,2,4,8 --runs 5 --iterations 200000 --mttcg
 BOOT_MATRIX_MTTCG=1 ./run.sh test boot-matrix --no-shell # five profiles on MTTCG
 ```
 
@@ -131,7 +134,8 @@ guest shell and runs a BusyBox awk integer loop (10,000 iterations by default,
 `--iterations N` to change it). It reports host wall time per run and the
 median, plus the JIT counters; add `--no-jit` to measure the interpreter.
 Two-hart scheduling and per-hart JIT caches add run-to-run variance, so compare
-medians. A Dhrystone/CoreMark port can use the same mode later.
+medians. For a compute-bound integer benchmark, use `bench --intbench` (see
+below) instead of the awk loop.
 
 `--mttcg` opts the boot into the free-running MTTCG runtime (one host thread per
 hart, a work-driven CLINT clock, WFI parking and CLINT/PLIC/UART/stdin wake
@@ -139,8 +143,11 @@ hooks). It is off by default; the sequential loop is unchanged. The default
 `fast` mode on x86-64 with the JIT keeps the direct-DRAM fast TLB and uses a raw
 shared DRAM with host atomics; `--mttcg-mode safe` keeps the locked-bus memory
 path (the non-x86 fallback and correctness reference). `--mttcg-slice N` sets
-the scheduling slice (default 1024 instructions). `--trace exec|cpu` and
-single-hart manifests fall back to the sequential loop.
+the scheduling slice (default 1024 instructions). `--mttcg-clock div` (default)
+divides each slice's clock contribution by the number of running harts so the
+guest timer rate does not grow with N; `--mttcg-clock aggregate` restores the
+original shared-IPC clock. `--trace exec|cpu` and single-hart manifests fall
+back to the sequential loop.
 
 `./run.sh bench --compute-smp` boots the instance, starts two concurrent BusyBox
 awk loops (one per guest hart), waits for both markers and checks both sums;
@@ -151,6 +158,24 @@ Design, limits and measured numbers are in `docs/memory/mttcg.md`. The opt-in
 `.github/workflows/mttcg.yml` job (workflow_dispatch or nightly) runs the
 workspace tests including the atomics, the five-profile MTTCG matrix and a
 report-only single/two-loop bench.
+
+`./run.sh test smp` builds the shared `CONFIG_NR_CPUS=8` kernel variant
+(`scripts/build-smp-kernel.sh`, cached by fragment content) and boots quick-mode
+guests with `-smp N` for each N in `--harts`. It checks the `smp: Brought up ...
+N CPUs` line, N `/proc/interrupts` columns, non-decreasing timer/PLIC counts and
+INIT_OK. `--check-dtb-guard` also boots an N-CPU manifest against the 2-CPU
+instance DTB and expects the CPU-count guard to reject it. The variant does not
+change the 2-hart instance kernel, reference DTBs or `./run.sh build`.
+
+`./run.sh bench --intbench --harts 1,2,4,8 --runs 5 --iterations 200000
+[--mttcg]` runs the freestanding integer benchmark (`tools/bench/`) one pinned
+worker per hart. It boots quick mode directly (not `run.sh start`, which always
+passes a manifest), stages `/bench/bench` in an appended cpio, checks the guest
+selftest against `tools/bench/selftest.expected`, runs one unrecorded warmup
+round, and reports host-wall medians, aggregate/per-hart throughput and
+`scale_vs_1`. Host wall time is the scaling metric; the guest `guest_ns` uses
+the shared virtual clock and is diagnostic only. `--no-pin` skips the BusyBox
+`taskset` pinning.
 
 `test isa` fetches the pinned `riscv-tests` repository into
 `workspace/shared/isa-tests/<ref>/`, builds the `rv64*-p-*` tests with the Linux
@@ -219,6 +244,12 @@ prebuilt rootfs:
   rebuild the kernel; the kernel and rootfs are independent artifacts.
 - `./run.sh export` dereferences the symlinks, so an exported instance is
   self-contained.
+- The 4/8-hart tests and the integer benchmark use a separate
+  `CONFIG_NR_CPUS=8` kernel variant built on demand by
+  `scripts/build-smp-kernel.sh` (fragment `smp-8hart.config`, merged after the
+  instance fragment). It is cached like any kernel build, is not part of
+  `./run.sh build`, and may be reclaimed by `cache-gc`; callers rebuild it.
+  The 2-hart instance kernel, reference DTBs and goldens are unchanged.
 
 ## Build pipeline
 
