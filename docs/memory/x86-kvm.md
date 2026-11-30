@@ -8,8 +8,9 @@ metadata:
 # x86 KVM backend
 
 Implemented on rhetsim `dev` (KVM base `a22f5e8`, virtio-console `510db69`,
-virtio-rng `ad9e046`, console input `f2c2377`); the `x86-kvm` task branch is
-merged into local `dev` and pinned by dev-platform `ca30e83`. Quick mode is
+virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
+`0cb4a19`); the `x86-kvm` task branch is
+merged into local `dev` and pinned by dev-platform `611e804`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -20,8 +21,9 @@ merged into local `dev` and pinned by dev-platform `ca30e83`. Quick mode is
 - 16550 COM1 at 0x3F8/IRQ4, in-kernel PIC/IOAPIC/LAPIC and PIT, ACPI
   RSDP/RSDT/XSDT/FADT/MADT/DSDT/FACS with S5 poweroff and the FADT reset
   register (0xCF9), 1-64 vCPUs; `KVM_RUN` retries on EINTR/EAGAIN.
-- Legacy CF8/CFC PCI host bridge with BAR sizing/assignment and MSI-X
-  virtio-pci (common/notify/ISR/device capabilities, split virtqueue).
+- Legacy CF8/CFC PCI host bridge with an MCFG/ECAM window, 64-bit BAR
+  sizing/assignment and MSI-X virtio-pci (common/notify/ISR/device
+  capabilities, split virtqueue).
 - virtio-blk through a `BlockDevice`: `MemoryDisk` (volatile), `RawFileDisk`
   (pread/pwrite, sync on flush, `VIRTIO_BLK_F_FLUSH`), and qcow2 v2/v3 images
   detected by magic and opened read-only behind a `CowDisk` overlay
@@ -43,6 +45,13 @@ merged into local `dev` and pinned by dev-platform `ca30e83`. Quick mode is
   `pit_hpet_ptimer_calibrate_cpu`.
 - Linux requests config plus per-queue MSI-X vectors; a 1-entry MSI-X table
   fails with -ENOSPC. The virtio-pci function exposes 4 vectors.
+- ACPI tables live in 0xe0000-0xfffff. The XSDT grew to 68 bytes when the
+  MCFG entry was added, overlapping the FADT at 0xe00c0 and panicking the
+  kernel at boot. Keep the layout spread out: FADT 0xe0100, MADT 0xe0240,
+  DSDT 0xe0c00, FACS 0xe0d00, MCFG 0xe0e00.
+- The 64-bit PCI window is a QWordMemory descriptor in the PCI0 `_CRS`;
+  without it Linux keeps 64-bit BARs below 4G. The ECAM range also needs an
+  E820 reserved entry ("reserved as E820 entry" in dmesg).
 - Linux uses the 12-byte `virtio_net_hdr_mrg_rxbuf` whenever
   `VIRTIO_F_VERSION_1` is negotiated, even without MRG_RXBUF; a 10-byte header
   breaks RX.
@@ -73,7 +82,9 @@ merged into local `dev` and pinned by dev-platform `ca30e83`. Quick mode is
   number of bytes filled. virtio-console TX reports used length 0, like
   virtio-net TX.
 - virtio-console output goes straight to process stdout, independent of the
-  COM1 `--uart-log`/mirror path; log interleaving is expected.
+  COM1 `--uart-log`/mirror path; log interleaving is expected. The smoke init
+  does the hvc0 handshake before emitting ttyS0 markers and then sleeps, so
+  the UART FIFO drains first.
 - Host input is delivered as soon as guest RX buffers exist, which is before
   userspace opens `/dev/hvc0`; the tty layer drops bytes received before the
   open. Tests that feed input must wait for a guest marker written to hvc0
@@ -100,6 +111,7 @@ manual dispatch can validate a newly registered runner.
 
 ## Next
 
-- Optional: virtio-9p host share and ECAM/64-bit BAR/INTx.
+- Deferred: virtio-9p host share. Other optional work: INTx routing, reboot
+  restart, user-mode networking (large), then the P3 SDK milestone.
 - qcow2 limits: no backing-file chains, compressed clusters, encryption or
   extended L2 entries; convert with `qemu-img convert -O qcow2` (no `-c`).
