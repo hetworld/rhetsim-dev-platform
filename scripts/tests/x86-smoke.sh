@@ -415,6 +415,14 @@ expect_marker() {
     fi
 }
 
+expect_pattern() {
+    local log="$1" pattern="$2"
+    if ! grep -qE "$pattern" "$log"; then
+        tail -n 80 "$log" >&2 || true
+        die "missing pattern '$pattern' in $log"
+    fi
+}
+
 expect_rng() {
     local log="$1"
     if [ "$HAVE_RNG" -eq 1 ]; then
@@ -442,6 +450,8 @@ expect_rng "$LAST_LOG"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_FRESH"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
 expect_marker "$LAST_LOG" "reboot: Power down"
+expect_pattern "$LAST_LOG" "PCIe Root Port"
+expect_pattern "$LAST_LOG" "PCIe Endpoint"
 
 if [ -n "$HTTP_PORT" ]; then
     log "booting user-mode network (host HTTP port $HTTP_PORT)"
