@@ -87,6 +87,38 @@ allowed. `--mttcg` with one hart falls back to the sequential loop.
   sequential path caused +47% compiles and ~10% boot regression. The flush is now
   gated on MTTCG; compiled FENCE.I exits still flush in both modes.
 
+## Configuration model: QEMU MTTCG vs `--mttcg`
+
+QEMU's MTTCG is a TCG threading mode, not a separate accelerator:
+`-accel tcg,thread=multi|single`; `-smp N` only sets the guest hart count.
+Modern QEMU defaults to `thread=multi` for supported targets/machines and falls
+back to single-threaded TCG where a machine/CPU model is not MTTCG-safe; its
+deterministic `-icount` mode requires single-threaded TCG.
+
+RhetSim keeps `--mttcg` explicit because:
+
+1. the sequential loop is the test oracle: ISA JIT/interpreter parity, the
+   Spike commit replay, exact runtime counts, golden boot signatures and the
+   interactive shell probes all assume lock-step ordering;
+2. fast mode is still a QEMU-style experimental contract (raw shared DRAM +
+   host atomics, only the boot device set and 2 harts validated);
+3. the Linux boot is single-hart, so default MTTCG adds host threads and
+   clock/atomic overhead without a latency win; the measured 1.77x is
+   parallel-guest throughput;
+4. MTTCG changes guest-visible time (shared CLINT `mtime` instead of per-hart
+   instruction counts) and WFI/interrupt/UART ordering;
+5. `--trace exec|cpu` and deterministic runs need the sequential engine.
+
+The switch is therefore analogous to QEMU's `thread=multi`, not to `-smp`: it
+selects the runtime, while `-smp`/manifest CPU units select the guest hart
+count.
+
+Future default policy: once devices have an MTTCG-safety classification (or
+unified MMIO serialization), the fast-mode memory contract is hardened, and
+MTTCG-aware tests exist, select MTTCG automatically for SMP manifests (single
+hart stays sequential) and keep `--no-mttcg`/`--mttcg-mode safe` as escape
+hatches, mirroring QEMU's default-multi-with-fallbacks model.
+
 ## Results (2026-11-30, 8-core Intel Core Ultra 5 225H, x86-64)
 
 | Metric | ST sequential | MTTCG fast |
