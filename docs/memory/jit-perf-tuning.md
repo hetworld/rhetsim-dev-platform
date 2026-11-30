@@ -155,7 +155,7 @@ Softmmu slow-path inlining only targets ~117k helper accesses per boot
 (77k loads + 40k stores), so it is unlikely to pay off either. Both were left
 unmerged.
 
-2026-11-30 MTTCG (rhetsim local `dev` `3880516`/`e5eeb29`/`6c87b3d`, not pushed):
+2026-11-30 MTTCG (rhetsim `dev` `3880516`/`e5eeb29`/`6c87b3d`, pushed):
 
 - Free-running hart threads with a work-driven clock (CLINT `mtime` advances by
   retired instructions plus all-parked idle jumps), a WakeHub for WFI parking,

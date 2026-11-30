@@ -10,11 +10,10 @@ metadata:
 
 # MTTCG: free-running multi-threaded guest harts
 
-Implemented on rhetsim local `dev` (`3880516` M0, `e5eeb29` M1, `6c87b3d` M2)
-on top of `61b29d0`; the task branch `mttcg-fast` is kept. **Not pushed**;
-dev-platform pin is still `61b29d0` and `env/versions.toml` must be re-pinned
-when the commits are published. The dev-platform bench/boot-matrix changes are
-`b5ac020` on local `main` (also unpushed).
+Implemented on rhetsim `dev` (`3880516` M0, `e5eeb29` M1, `6c87b3d` M2) on top
+of `61b29d0`, pushed to `origin/dev`; the task branch `mttcg-fast` is kept.
+Dev-platform `main` carries the bench/boot-matrix flags (`b5ac020`), these docs
+and the `6c87b3d` pin.
 
 ## Usage
 

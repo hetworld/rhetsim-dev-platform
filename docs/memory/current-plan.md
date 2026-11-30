@@ -65,8 +65,8 @@ two. Same-window boot A/B: 3.19 s → 3.01 s median (-5.6%), compile time
 register-file-pointer experiment (removing the 256-byte per-block state copy)
 was neutral and was reverted.
 
-MTTCG is implemented on rhetsim local `dev` (`3880516`, `e5eeb29`, `6c87b3d`,
-not pushed): opt-in `--mttcg` runs free-running hart threads on a work-driven
+MTTCG is implemented on rhetsim `dev` (`3880516`, `e5eeb29`, `6c87b3d`,
+pushed): opt-in `--mttcg` runs free-running hart threads on a work-driven
 clock with a WakeHub and CLINT/PLIC/UART/stdin wake hooks. Fast mode (default
 on x86-64 with the JIT) keeps the direct-DRAM fast TLB and adds a raw Dram with
 host atomics; safe mode routes everything through the locked bus. Two
@@ -76,8 +76,7 @@ vs 4.41 s for one loop; the MTTCG boot is 3.72 s → 2.57 s. `./run.sh bench
 matrix, cross-hart atomics tests (JIT/interpreter, safe/raw) and all default
 gates pass. The interpreter FENCE.I JIT flush is gated to MTTCG so the ST JIT
 counters stay identical. Dev-platform `main` `b5ac020` adds the bench/matrix
-flags; the pin stays `61b29d0` until the rhetsim commits are pushed.
-Details in [[mttcg]].
+flags and the pin is `6c87b3d`. Details in [[mttcg]].
 
 P2 dev-platform platform integration is also complete: an instance selects
 `[platform] profile = custom | advanced | u74 | c908 | c908-full` in
@@ -87,9 +86,9 @@ P2 dev-platform platform integration is also complete: an instance selects
 follows the selected profile. Verified with instance-selected u74 and c908-full
 boots plus the full five-profile boot matrix.
 
-State when this note was written: rhetsim local `dev` = `6c87b3d` (M5 topology
+State when this note was written: rhetsim `dev` = `6c87b3d` (M5 topology
 layers, quick CLI/DTB generation, tiered JIT, fast TLB, WFI idle fast-forward,
-merged TB cache, MTTCG M0–M2); dev-platform `main` = `b5ac020` pins `61b29d0`
+merged TB cache, MTTCG M0–M2); dev-platform `main` pins `6c87b3d`
 and keeps `./run.sh test difftest`, its CI step and the
 `device-tree-compiler` dependency. `repos/` was fetched and
 `./run.sh verify-lock` passes. `cargo fmt/clippy/test --workspace`, layered
