@@ -111,6 +111,24 @@ The marker is split in the awk source (`"AWK" "DONE"`) so the echoed command
 line does not match the output marker. A Dhrystone/CoreMark port can replace
 or complement the awk loop in the same mode.
 
+2026-11-30 TB cache map merge (rhetsim `61b29d0`):
+
+- The compiled-block map and the cold-visit counter map are now a single
+  FxHash-hashed map with `Cold(count)` / `Compiled(tb)` values. A fast-cache
+  miss performs one lookup instead of two, and the TB map no longer uses
+  SipHash (the key is a guest PC plus privilege and satp).
+- Same-window A/B (custom boot, 3 runs each): 3187 ms -> 3007 ms median
+  (~5.6% faster); compile time 630-640 ms -> 600-620 ms. The compute benchmark
+  is unchanged (median ~1.25 s). ISA 171/171, Spike 167/171, workspace tests
+  and the five-profile boot matrix pass.
+- Negative result: replacing `JitCpuState.regs` with a pointer to the CPU's
+  register file (removing the 256-byte copy in and out of every block) was
+  neutral on the boot (3074 vs 3087 ms) and slightly worse on the compute
+  median (1296 vs 1251 ms); reverted. Per-block dispatch and the native call
+  dominate, not the state copy.
+- HOT=16/32/128 with the new cache measured 3.83 s / 3.11 s / 2.89 s versus
+  2.87 s at the default 64 in that window; keep 64.
+
 Remaining ideas, roughly by value: register residency and further
 softmmu/AMO inlining; page-level TB invalidation; MTTCG for host parallelism;
 a Dhrystone/CoreMark port to complement the awk compute workload. Long TBs +

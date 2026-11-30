@@ -1,8 +1,8 @@
 # Roadmap
 
-> Current focus: JIT performance — WFI idle fast-forward and the guest compute
-> benchmark are done; codegen work is next. SDK/release (P3/P4) are the next
-> product workstream.
+> Current focus: JIT performance — WFI idle fast-forward, the guest compute
+> benchmark and the TB cache merge are done; register residency and softmmu
+> work are next. SDK/release (P3/P4) are the next product workstream.
 
 | Phase | Status | Goal |
 |---|---|---|
@@ -160,6 +160,11 @@ device models from M1–M4.
 - [x] Guest compute benchmark (`./run.sh bench --compute`): BusyBox awk
   integer loop; JIT 1.25 s vs interpreter 7.6 s median (10k iterations,
   3 runs). A Dhrystone/CoreMark port can plug into the same mode later.
+- [x] TB cache map merge (`61b29d0`): cold counters and compiled blocks share
+  one FxHash map, so a fast-cache miss does one lookup instead of two.
+  Same-window boot A/B 3.19 s → 3.01 s (-5.6%), compile 630-640 ms →
+  600-620 ms; compute unchanged. A register-file-pointer experiment was
+  neutral and was not kept.
 - [ ] Register residency, AMO/softmmu inlining, page-level TB invalidation and
   MTTCG, measured with both the boot and compute benchmarks.
 - Measured and not merged: long TB/chaining (~4% at chain=16, hangs at

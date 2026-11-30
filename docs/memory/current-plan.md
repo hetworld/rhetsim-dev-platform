@@ -58,6 +58,13 @@ BusyBox awk integer loop (10k iterations by default) reports host wall time per
 run and the median. On the custom profile the median of 3 is ~1.25 s with JIT
 vs ~7.6 s with `--no-jit`.
 
+The JIT TB cache now keeps cold counters and compiled blocks in one
+FxHash-hashed map (`61b29d0`), so a fast-cache miss does one lookup instead of
+two. Same-window boot A/B: 3.19 s → 3.01 s median (-5.6%), compile time
+630-640 ms → 600-620 ms; the compute benchmark is unchanged. A
+register-file-pointer experiment (removing the 256-byte per-block state copy)
+was neutral and was reverted.
+
 P2 dev-platform platform integration is also complete: an instance selects
 `[platform] profile = custom | advanced | u74 | c908 | c908-full` in
 `instance.toml`; `build` materializes the profile manifest/DTB into `bin/` and
@@ -66,29 +73,31 @@ P2 dev-platform platform integration is also complete: an instance selects
 follows the selected profile. Verified with instance-selected u74 and c908-full
 boots plus the full five-profile boot matrix.
 
-State when this note was written: rhetsim local `dev` = `b7c8b48` (M5 topology
+State when this note was written: rhetsim local `dev` = `61b29d0` (M5 topology
 layers, quick CLI/DTB generation, tiered JIT, fast TLB, WFI idle
-fast-forward); dev-platform `main` pins `b7c8b48` and keeps
+fast-forward, merged TB cache); dev-platform `main` pins `61b29d0` and keeps
 `./run.sh test difftest`, its CI step and the `device-tree-compiler`
 dependency. `repos/` was fetched and `./run.sh verify-lock` passes.
 `cargo fmt/clippy/test --workspace`, layered boots for
 `riscv-virt`/`advanced`/`k230`/`visionfive2`, quick-mode generated-DTB boots,
 an external DTB with `-append`, and the five-profile boot matrix pass. The
-tiered JIT with the fast TLB and WFI fast-forward benchmarks at ~3.1 s median
-vs 6.7 s no-JIT. The boot-matrix shell check anchors its markers because the
-echoed command line used to match an unanchored grep. The 171-test ISA run and
-the Spike difftest (167/171, four documented skips) pass.
+tiered JIT with the fast TLB, WFI fast-forward and merged TB cache benchmarks
+at ~3.0 s median vs 6.7 s no-JIT; the compute benchmark is ~1.25 s JIT vs
+~7.6 s interpreter. The boot-matrix shell check anchors its markers because
+the echoed command line used to match an unanchored grep. The 171-test ISA run
+and the Spike difftest (167/171, four documented skips) pass.
 
 Next work:
 
-- **P7 performance**: tiering, the fast TLB and WFI idle fast-forward landed
-  (24.2 s → ~3.1 s; slow loads -68%; idle host CPU ~100% → ~19%). A guest
-  compute benchmark also landed (`./run.sh bench --compute`, BusyBox awk):
-  ~1.25 s JIT vs ~7.6 s interpreter median for 10k iterations. Next is
-  register residency, AMO/softmmu inlining, page-level invalidation and
-  MTTCG, measured with both benchmarks. Long TB/chaining is blocked on the
-  chain>=64 hang and had only ~4% upside at chain=16. Measure with
-  `./run.sh bench --runs N` / `bench --compute` and `RHETSIM_JIT_HOT`.
+- **P7 performance**: tiering, the fast TLB, WFI idle fast-forward and the
+  merged TB cache landed (24.2 s → ~3.0 s; slow loads -68%; idle host CPU
+  ~100% → ~19%). A guest compute benchmark is available
+  (`./run.sh bench --compute`): ~1.25 s JIT vs ~7.6 s interpreter median for
+  10k iterations. Next is register residency, AMO/softmmu inlining,
+  page-level invalidation and MTTCG, measured with both benchmarks. Long
+  TB/chaining is blocked on the chain>=64 hang and had only ~4% upside at
+  chain=16. Measure with `./run.sh bench --runs N` / `bench --compute` and
+  `RHETSIM_JIT_HOT`.
 - **P3 SDK/release** is the next product milestone: first SDK bundle with
   sysroot and kernel config/headers, the `sdk/examples/hello` consumer, and
   release automation (P4).
