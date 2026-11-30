@@ -63,7 +63,8 @@ verified with workspace tests, ISA 171/171, and the five-profile boot matrix.
 
 Failed experiment: inlining conditional-branch fall-through into the same native block (to raise the 5.6-insn average block length) made Linux hang in very early boot (only OpenSBI output; PC in `ct_kernel_exit`). It was fully reverted and not root-caused.
 
-Negative JIT experiments (2026-11-30, local branches only, not merged):
+Negative JIT experiments (2026-11-30; the local-only branch refs were lost
+after the host switch — see [[jit-branches]] for the inventory):
 
 | Branch | Commit | Idea | Result |
 |---|---|---|---|
@@ -76,7 +77,8 @@ Takeaway: blocks average ~5 guest instructions and are dominated by dispatch
 and helper calls, so Cranelift optimization levels do not buy wall time on the
 boot workload; they only add compile time. Further codegen tuning needs a
 compute-bound benchmark (Dhrystone/CoreMark). The dual-module/tier-up
-infrastructure stays on the branches.
+experiment is documented here and in [[jit-branches]]; its local branch refs
+no longer exist.
 
 2026-11-30 WFI idle fast-forward (rhetsim `b7c8b48`, local `dev`):
 
@@ -193,7 +195,8 @@ unmerged.
   remap-without-store, so the branch was not merged.
 - The experiment also re-enabled interpreter-executed FENCE.I invalidation
   (gated since M1); the page-level dirty check made it free when no code page
-  was written.
+  was written. The branch is local only; see [[jit-branches]] for inspection
+  commands and the final status.
 
 Remaining ideas, roughly by value: a Dhrystone/CoreMark port to complement the
 awk compute workload; MTTCG >2-hart support (kernel `NR_CPUS`/PLIC sizing);

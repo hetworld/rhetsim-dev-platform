@@ -119,8 +119,9 @@ Next work:
   [[mttcg]]. Page-level TB invalidation was implemented and measured on branch
   `jit-page-invalidation` (`d7edaa0`): ~1.2% boot win and -7.8% compiles, but
   code-VA remaps without a store are not covered and the correctness guard
-  costs ~17% boot, so it was not merged. Next are >2-hart support (kernel
-  `NR_CPUS`/PLIC sizing), a Dhrystone/CoreMark port, and the SDK. Measure with
+  costs ~17% boot, so it was not merged. Unmerged JIT/MTTCG experiment branches
+  and their status are catalogued in [[jit-branches]]. Next are >2-hart support
+  (kernel `NR_CPUS`/PLIC sizing), a Dhrystone/CoreMark port, and the SDK. Measure with
   `./run.sh bench --runs N` / `bench --compute[-smp]` and `RHETSIM_JIT_HOT`.
   Long TB/chaining remains blocked on the chain>=64 hang and had only ~4%
   upside at chain=16.
