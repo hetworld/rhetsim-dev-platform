@@ -18,6 +18,15 @@ for f in \
     env/versions.toml env/sdk.toml env/host-deps.toml \
     env/instances/riscv-virt-2hart/instance.toml \
     env/instances/riscv-virt-2hart/platform.toml \
+    env/configs/linux/fragments/smp-8hart.config \
+    scripts/build-smp-kernel.sh \
+    scripts/tests/smp-boot.sh \
+    tools/bench/rhetsim-bench.c \
+    tools/bench/start.S \
+    tools/bench/selftest.expected \
+    tools/bench/README.md \
+    scripts/build-bench.sh \
+    scripts/build-bench-initramfs.sh \
     .claude/skills/bootstrap/SKILL.md \
     .claude/skills/build/SKILL.md \
     .claude/skills/run-debug/SKILL.md \
