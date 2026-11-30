@@ -58,9 +58,11 @@ done
 require_cmd mke2fs
 require_cmd file
 require_cmd timeout
+require_cmd truncate
 
 WORK="$SHARED_DIR/test/x86-smoke"
 IMG="$WORK/rootfs.img"
+SCRATCH="$WORK/scratch.img"
 QCOW="$WORK/rootfs.qcow2"
 QCOW_COMPRESSED="$WORK/rootfs-compressed.qcow2"
 CMDLINE="console=ttyS0 earlycon=uart8250,io,0x3f8,115200n8 nokaslr root=/dev/vda rw rootwait rootfstype=ext4 init=/init"
@@ -69,6 +71,7 @@ BOOT_INPUT_QUICK="smoke-quick"
 BOOT_INPUT_MANIFEST="smoke-manifest"
 BOOT_INPUT_INTX="smoke-intx"
 BOOT_INPUT_REBOOT="smoke-reboot"
+BOOT_INPUT_MULTIDISK="smoke-multidisk"
 BOOT_INPUT_QCOW2="smoke-qcow2"
 BOOT_INPUT_QCOW2_REOPEN="smoke-qcow2-reopen"
 BOOT_INPUT_QCOW2_COMPRESSED="smoke-qcow2-compressed"
@@ -217,10 +220,13 @@ cat > "$WORK/rootfs/init" <<'INIT'
 /bin/busybox mount -t sysfs sysfs /sys
 exec >/dev/ttyS0 2>&1 </dev/ttyS0
 # A dedicated smoke boot asks for one ACPI reset; the marker persists in the
-# rootfs so the next boot powers off instead of looping.
+# rootfs so the next boot powers off instead of looping. The first boot
+# reboots before the hvc0 handshake; the second reports DONE later, after the
+# UART has drained.
+rebooted=
 if /bin/busybox grep -q "rhetsim.reboot=1" /proc/cmdline; then
     if [ -f /root/rebooted ]; then
-        echo RHETSIM_X86_SMOKE_REBOOT_DONE
+        rebooted=1
     else
         echo 1 > /root/rebooted
         /bin/busybox sync
@@ -243,11 +249,17 @@ else
     echo RHETSIM_X86_SMOKE_HVC_MISSING
 fi
 /bin/busybox sleep 1
+if [ -n "$rebooted" ]; then
+    echo RHETSIM_X86_SMOKE_REBOOT_DONE
+fi
 echo RHETSIM_X86_SMOKE_INIT
 if [ -b /dev/vda ]; then
     echo RHETSIM_X86_SMOKE_VDA_OK
 else
     echo RHETSIM_X86_SMOKE_VDA_MISSING
+fi
+if [ -b /dev/vdb ]; then
+    echo RHETSIM_X86_SMOKE_VDB_OK
 fi
 if [ -f /virtio-rng.ko ]; then
     /bin/busybox insmod /virtio-rng.ko 2>/dev/null
@@ -274,6 +286,8 @@ chmod 755 "$WORK/rootfs/init"
 log "creating 64 MiB ext4 rootfs"
 : > "$IMG"
 mke2fs -q -t ext4 -d "$WORK/rootfs" -F "$IMG" 64M
+: > "$SCRATCH"
+truncate -s 1M "$SCRATCH"
 
 LAST_LOG=""
 
@@ -366,7 +380,7 @@ backend = "kvm"
 memory_size = 536870912
 payload = "$KERNEL"
 cmdline = "$CMDLINE"
-virtio_blk = "$IMG"
+virtio_blk = ["$IMG", "$SCRATCH"]
 virtio_console = true
 virtio_rng = true
 console = true
@@ -375,6 +389,7 @@ EOF
 log "booting manifest mode"
 boot_with_input manifest "$BOOT_INPUT_MANIFEST" "$SIM" "$MANIFEST" -nographic
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDB_OK"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_MANIFEST"
 expect_rng "$LAST_LOG"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_EXISTING"
@@ -402,6 +417,15 @@ expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
 expect_marker "$LAST_LOG" "reboot: Power down"
 [ "$(grep -c 'Linux version' "$LAST_LOG")" -ge 2 ] ||
     die "reboot boot did not reboot (single Linux boot)"
+
+log "booting multi-disk mode"
+run_quick_boot multidisk "$IMG" "$BOOT_INPUT_MULTIDISK" "$CMDLINE" \
+    --virtio-blk "$SCRATCH"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDB_OK"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_MULTIDISK"
+expect_rng "$LAST_LOG"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
+expect_marker "$LAST_LOG" "reboot: Power down"
 
 QCOW2_TESTED=0
 if command -v qemu-img >/dev/null 2>&1; then
@@ -457,9 +481,9 @@ else
 fi
 
 if [ "$QCOW2_TESTED" -eq 1 ]; then
-    log "x86 smoke test passed (raw quick + manifest + INTx + reboot, qcow2 COW + compressed)"
+    log "x86 smoke test passed (raw quick + manifest + INTx + reboot + multi-disk, qcow2 COW + compressed)"
 else
-    log "x86 smoke test passed (raw quick + manifest + INTx + reboot; qcow2 skipped)"
+    log "x86 smoke test passed (raw quick + manifest + INTx + reboot + multi-disk; qcow2 skipped)"
 fi
 if [ "$KEEP" -eq 1 ]; then
     log "logs kept under $WORK"
