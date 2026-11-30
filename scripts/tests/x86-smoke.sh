@@ -212,12 +212,9 @@ cat > "$WORK/rootfs/init" <<'INIT'
 /bin/busybox mount -t proc proc /proc
 /bin/busybox mount -t sysfs sysfs /sys
 exec >/dev/ttyS0 2>&1 </dev/ttyS0
-echo RHETSIM_X86_SMOKE_INIT
-if [ -b /dev/vda ]; then
-    echo RHETSIM_X86_SMOKE_VDA_OK
-else
-    echo RHETSIM_X86_SMOKE_VDA_MISSING
-fi
+# Do the hvc0 handshake before any ttyS0 marker: COM1 output is drained
+# asynchronously, so a marker written while the guest switches to hvc0 can be
+# interleaved with the virtio-console bytes.
 if [ -c /dev/hvc0 ]; then
     exec </dev/hvc0
     echo RHETSIM_X86_SMOKE_HVC_READY > /dev/hvc0
@@ -228,6 +225,13 @@ if [ -c /dev/hvc0 ]; then
     fi
 else
     echo RHETSIM_X86_SMOKE_HVC_MISSING
+fi
+/bin/busybox sleep 1
+echo RHETSIM_X86_SMOKE_INIT
+if [ -b /dev/vda ]; then
+    echo RHETSIM_X86_SMOKE_VDA_OK
+else
+    echo RHETSIM_X86_SMOKE_VDA_MISSING
 fi
 if [ -f /virtio-rng.ko ]; then
     /bin/busybox insmod /virtio-rng.ko 2>/dev/null
