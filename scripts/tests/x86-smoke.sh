@@ -66,6 +66,7 @@ CMDLINE="console=ttyS0 earlycon=uart8250,io,0x3f8,115200n8 nokaslr root=/dev/vda
 HVC_READY="RHETSIM_X86_SMOKE_HVC_READY"
 BOOT_INPUT_QUICK="smoke-quick"
 BOOT_INPUT_MANIFEST="smoke-manifest"
+BOOT_INPUT_INTX="smoke-intx"
 BOOT_INPUT_QCOW2="smoke-qcow2"
 BOOT_INPUT_QCOW2_REOPEN="smoke-qcow2-reopen"
 BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
@@ -364,6 +365,19 @@ expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_EXISTING"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
 expect_marker "$LAST_LOG" "reboot: Power down"
 
+log "booting INTx mode (pci=nomsi)"
+boot_with_input intx "$BOOT_INPUT_INTX" \
+    "$SIM" -machine x86-kvm -kernel "$KERNEL" -m 512M \
+    -append "$CMDLINE pci=nomsi" --virtio-blk "$IMG" --virtio-console --virtio-rng \
+    --boot-timeout "$BOOT_TIMEOUT" -nographic
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDA_OK"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_INTX"
+expect_rng "$LAST_LOG"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_EXISTING"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
+expect_marker "$LAST_LOG" "reboot: Power down"
+
 QCOW2_TESTED=0
 if command -v qemu-img >/dev/null 2>&1; then
     require_cmd sha256sum
@@ -399,9 +413,9 @@ else
 fi
 
 if [ "$QCOW2_TESTED" -eq 1 ]; then
-    log "x86 smoke test passed (raw quick + manifest, qcow2 COW)"
+    log "x86 smoke test passed (raw quick + manifest + INTx, qcow2 COW)"
 else
-    log "x86 smoke test passed (raw quick + manifest; qcow2 skipped)"
+    log "x86 smoke test passed (raw quick + manifest + INTx; qcow2 skipped)"
 fi
 if [ "$KEEP" -eq 1 ]; then
     log "logs kept under $WORK"
