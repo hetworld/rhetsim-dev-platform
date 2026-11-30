@@ -1,6 +1,6 @@
 ---
 name: x86-kvm
-description: "x86 KVM backend: bzImage/ACPI/SMP, PCI virtio-blk/net, raw ext4 rootfs, and the non-obvious fixes behind each"
+description: "x86 KVM backend: bzImage/ACPI/SMP, PCI virtio-blk/net, raw and qcow2 rootfs images, and the non-obvious fixes behind each"
 metadata:
   type: project
 ---
@@ -21,8 +21,11 @@ into local `dev` and pinned by dev-platform `e94113b`. Quick mode is
   register (0xCF9), 1-64 vCPUs; `KVM_RUN` retries on EINTR/EAGAIN.
 - Legacy CF8/CFC PCI host bridge with BAR sizing/assignment and MSI-X
   virtio-pci (common/notify/ISR/device capabilities, split virtqueue).
-- virtio-blk through a `BlockDevice`: `MemoryDisk` (volatile) or `RawFileDisk`
-  (pread/pwrite, sync on flush, `VIRTIO_BLK_F_FLUSH`); writes persist.
+- virtio-blk through a `BlockDevice`: `MemoryDisk` (volatile), `RawFileDisk`
+  (pread/pwrite, sync on flush, `VIRTIO_BLK_F_FLUSH`), and qcow2 v2/v3 images
+  detected by magic and opened read-only behind a `CowDisk` overlay
+  (`<image>.cow`: sector bitmap plus sparse raw data, persisted on flush and
+  drop). Raw writes persist in place.
 - virtio-net with a 12-byte header, TX gather and RX scatter; null/loopback/
   TCP-socket/TAP backends. Host RX threads kick the vCPU with SIGUSR1 and the
   run loop polls the RX queue on wake.
@@ -50,10 +53,17 @@ into local `dev` and pinned by dev-platform `e94113b`. Quick mode is
   Check persistence from the host with `debugfs -R "cat /path" img`.
 - TAP needs CAP_NET_ADMIN; an unprivileged host gets a clear error. TCP socket
   backends frame Ethernet packets with a 32-bit big-endian length.
+- qcow2 L2 entry bit 62 marks compressed clusters; the rest of the entry is not
+  a cluster offset, so reject compressed clusters instead of masking them. The
+  zero flag (bit 0) is only defined for v3; unallocated entries read as zeros
+  because there is no backing chain.
+- The COW bitmap is persisted on flush/drop, not on every write. A clean guest
+  sync (normal ext4 poweroff) survives an emulator restart; kill -9 may lose
+  recent sectors, like a power cut.
 
 ## Next
 
-- qcow2: read-only v2/v3 base image behind `BlockDevice`, plus a raw COW
-  overlay file and bitmap for guest writes; detect the format by magic.
 - Optional: virtio-console/rng, virtio-9p host share, ECAM/64-bit BAR/INTx,
   and a self-hosted KVM CI smoke boot.
+- qcow2 limits: no backing-file chains, compressed clusters, encryption or
+  extended L2 entries; convert with `qemu-img convert -O qcow2` (no `-c`).
