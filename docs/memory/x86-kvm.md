@@ -9,9 +9,9 @@ metadata:
 
 Implemented on rhetsim `dev` (KVM base `a22f5e8`, virtio-console `510db69`,
 virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
-`0cb4a19`, INTx fallback `c31911a`, guest reboot `abe8530`); the `x86-kvm`
-task branch is merged into local `dev` and pinned by dev-platform `5820c5a`.
-Quick mode is `-machine x86-kvm`; manifest units use
+`0cb4a19`, INTx fallback `c31911a`, guest reboot `abe8530`, compressed qcow2
+`4bbafdc`); the `x86-kvm` task branch is merged into local `dev` and pinned by
+dev-platform `6811a24`. Quick mode is `-machine x86-kvm`; manifest units use
 `kind = "rhetsim-cpu-x86"`, `backend = "kvm"`.
 
 ## Covered
@@ -29,7 +29,8 @@ Quick mode is `-machine x86-kvm`; manifest units use
   (pread/pwrite, sync on flush, `VIRTIO_BLK_F_FLUSH`), and qcow2 v2/v3 images
   detected by magic and opened read-only behind a `CowDisk` overlay
   (`<image>.cow`: sector bitmap plus sparse raw data, persisted on flush and
-  drop). Raw writes persist in place.
+  drop). Raw writes persist in place. Compressed qcow2 clusters are inflated
+  on read, so distribution cloud images boot without `qemu-img convert`.
 - virtio-net with a 12-byte header, TX gather and RX scatter; null/loopback/
   TCP-socket/TAP backends. Host RX threads kick the vCPU with SIGUSR1 and the
   run loop polls the RX queue on wake.
@@ -84,10 +85,15 @@ Quick mode is `-machine x86-kvm`; manifest units use
   Check persistence from the host with `debugfs -R "cat /path" img`.
 - TAP needs CAP_NET_ADMIN; an unprivileged host gets a clear error. TCP socket
   backends frame Ethernet packets with a 32-bit big-endian length.
-- qcow2 L2 entry bit 62 marks compressed clusters; the rest of the entry is not
-  a cluster offset, so reject compressed clusters instead of masking them. The
-  zero flag (bit 0) is only defined for v3; unallocated entries read as zeros
-  because there is no backing chain.
+- qcow2 L2 entry bit 62 marks compressed clusters. The entry packs the
+  compressed data offset and sector count using cluster_bits-dependent fields:
+  `shift = 62 - (cluster_bits - 8)`, `offset = entry & ((1 << shift) - 1)`,
+  `sectors = ((entry >> shift) & ((1 << (cluster_bits - 8)) - 1)) + 1`. The
+  stream is raw DEFLATE (inflate with `wbits = -15`), not zlib-wrapped; a
+  `ZlibDecoder` fails with "incorrect header check". The decompressed output
+  is exactly one cluster (64 KiB for typical images). The zero flag (bit 0) is
+  only defined for v3; unallocated entries read as zeros because there is no
+  backing chain.
 - The COW bitmap is persisted on flush/drop, not on every write. A clean guest
   sync (normal ext4 poweroff) survives an emulator restart; kill -9 may lose
   recent sectors, like a power cut.
@@ -120,7 +126,8 @@ poweroff. A further `pci=nomsi` boot checks the INTx fallback, and a
 boots twice. When
 `qemu-img` is available it also converts the rootfs to
 qcow2, boots it twice through the `<image>.cow` overlay, and verifies that the
-base image checksum is unchanged and the overlay was created. The kernel comes
+base image checksum is unchanged and the overlay was created; a third boot uses
+`qemu-img convert -c` to exercise compressed clusters. The kernel comes
 from `/boot` or is extracted from the
 installed `linux-image` package and cached under
 `workspace/shared/resources/x86/kernel/<release>`; logs are kept under
@@ -134,5 +141,6 @@ manual dispatch can validate a newly registered runner.
 
 - Deferred: virtio-9p host share. Other optional work: user-mode networking
   (large), then the P3 SDK milestone.
-- qcow2 limits: no backing-file chains, compressed clusters, encryption or
-  extended L2 entries; convert with `qemu-img convert -O qcow2` (no `-c`).
+- qcow2 limits: no backing-file chains, encryption or extended L2 entries;
+  compressed clusters are supported. `qemu-img check`/`convert` are still the
+  quick way to detect truncated downloads.
