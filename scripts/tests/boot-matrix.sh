@@ -14,11 +14,16 @@ STEPS="${BOOT_STEPS:-200000000}"
 PROFILES="custom u74 c908 c908-full advanced"
 SHELL_CHECK=1
 UPDATE_GOLDEN=0
+MTTCG="${BOOT_MATRIX_MTTCG:-0}"
+MTTCG_MODE="${BOOT_MATRIX_MTTCG_MODE:-}"
 
 usage() {
     cat <<EOF
 usage: $0 [instance] [--instance NAME] [--timeout SEC] [--steps N]
           [--profiles "custom u74 c908 c908-full advanced"] [--no-shell] [--update-golden]
+          [--mttcg] [--mttcg-mode safe|fast]
+  --mttcg: boot every profile with the opt-in MTTCG runtime
+          (or set BOOT_MATRIX_MTTCG=1 / BOOT_MATRIX_MTTCG_MODE=safe|fast)
 EOF
 }
 
@@ -34,6 +39,9 @@ while [ $# -gt 0 ]; do
         --profiles=*) PROFILES="${1#*=}"; shift ;;
         --no-shell) SHELL_CHECK=0; shift ;;
         --update-golden) UPDATE_GOLDEN=1; shift ;;
+        --mttcg) MTTCG=1; shift ;;
+        --mttcg-mode) MTTCG_MODE="$2"; shift 2 ;;
+        --mttcg-mode=*) MTTCG_MODE="${1#*=}"; shift ;;
         --help|-h) usage; exit 0 ;;
         -*) die "unknown argument: $1 (try --help)" ;;
         *) INSTANCE="$1"; shift ;;
@@ -167,9 +175,12 @@ run_profile() {
     log "  manifest: ${manifest#$ROOT/}"
 
     set +e
+    extra=()
+    [ "$MTTCG" -eq 1 ] && extra+=(--mttcg)
+    [ -n "$MTTCG_MODE" ] && extra+=(--mttcg-mode "$MTTCG_MODE")
     RHETSIM_MANIFEST="$manifest" RHETSIM_DTB="$dtb" \
         timeout "$TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
-        --batch --steps "$STEPS" --run-id "$run_id"
+        --batch --steps "$STEPS" --run-id "$run_id" "${extra[@]}"
     rc=$?
     set -e
 

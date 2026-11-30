@@ -13,6 +13,9 @@ STEPS="${BOOT_STEPS:-200000000}"
 TIMEOUT="${BENCH_TIMEOUT:-180}"
 NO_JIT=0
 COMPUTE=0
+MTTCG=0
+MTTCG_MODE=""
+SMP=0
 ITERATIONS="${BENCH_ITERATIONS:-10000}"
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -25,14 +28,21 @@ while [ $# -gt 0 ]; do
         --timeout) TIMEOUT="$2"; shift 2 ;;
         --timeout=*) TIMEOUT="${1#*=}"; shift ;;
         --no-jit) NO_JIT=1; shift ;;
+        --mttcg) MTTCG=1; shift ;;
+        --mttcg-mode) MTTCG_MODE="$2"; shift 2 ;;
+        --mttcg-mode=*) MTTCG_MODE="${1#*=}"; shift ;;
         --compute) COMPUTE=1; shift ;;
+        --compute-smp) COMPUTE=1; SMP=1; shift ;;
         --iterations) ITERATIONS="$2"; shift 2 ;;
         --iterations=*) ITERATIONS="${1#*=}"; shift ;;
         --help|-h)
             echo "usage: $0 [--instance NAME] [--runs N] [--steps N] [--timeout SEC] [--no-jit]"
-            echo "          [--compute] [--iterations N]"
+            echo "          [--mttcg] [--mttcg-mode safe|fast]"
+            echo "          [--compute|--compute-smp] [--iterations N]"
             echo "  default: runs the Linux boot with RHETSIM_JIT_STATS=1 and reports wall time/steps"
+            echo "  --mttcg: run the workload with MTTCG (free-running hart threads)"
             echo "  --compute: runs a guest compute workload (BusyBox awk loop) and reports wall time"
+            echo "  --compute-smp: two concurrent awk loops (one per guest hart) for MTTCG scaling"
             exit 0
             ;;
         *) die "unknown argument: $1" ;;
@@ -58,7 +68,7 @@ run_compute_bench() {
     require_cmd mkfifo
     require_cmd date
 
-    local tmp fifo uart simlog pid offset start_ns end_ns elapsed_ms found
+    local tmp fifo uart simlog pid offset start_ns end_ns elapsed_ms found seen
     local deadline run_id result median_ms
     local results=()
     local extra=()
@@ -69,6 +79,8 @@ run_compute_bench() {
     simlog="$tmp/sim.log"
     mkfifo "$fifo"
     [ "$NO_JIT" -eq 1 ] && extra+=(--no-jit)
+    [ "$MTTCG" -eq 1 ] && extra+=(--mttcg)
+    [ -n "$MTTCG_MODE" ] && extra+=(--mttcg-mode "$MTTCG_MODE")
     run_id="bench-compute-$(date -u +%Y%m%dT%H%M%SZ)"
 
     RHETSIM_JIT_STATS=1 setsid "$ROOT/run.sh" start "$INSTANCE" --no-lock \
@@ -102,17 +114,35 @@ run_compute_bench() {
         sleep 0.1
     done
 
-    log "compute benchmark: instance=$INSTANCE iterations=$ITERATIONS runs=$RUNS no_jit=$NO_JIT"
+    log "compute benchmark: instance=$INSTANCE iterations=$ITERATIONS runs=$RUNS no_jit=$NO_JIT mttcg=$MTTCG smp=$SMP mode=${MTTCG_MODE:-default}"
+    local expected=""
+    if [ "$SMP" -eq 1 ]; then
+        expected="$(awk -v n="$ITERATIONS" 'BEGIN{s=0; for(i=0;i<n;i++) s+=i%7; print s}')"
+    fi
     for i in $(seq 1 "$RUNS"); do
         offset=$(wc -c < "$uart")
         start_ns=$(date +%s%N)
-        printf "awk 'BEGIN{for(i=0;i<%s;i++)s+=i%%7; print \"AWK\" \"DONE\", s}'\n" \
-            "$ITERATIONS" >&7
+        if [ "$SMP" -eq 1 ]; then
+            printf "awk 'BEGIN{for(i=0;i<%s;i++)s+=i%%7; print \"AWK\" \"DONE0\", s}' & awk 'BEGIN{for(i=0;i<%s;i++)s+=i%%7; print \"AWK\" \"DONE1\", s}' & wait\n" \
+                "$ITERATIONS" "$ITERATIONS" >&7
+        else
+            printf "awk 'BEGIN{for(i=0;i<%s;i++)s+=i%%7; print \"AWK\" \"DONE\", s}'\n" \
+                "$ITERATIONS" >&7
+        fi
         found=0
         deadline=$((SECONDS + TIMEOUT))
         while [ "$SECONDS" -lt "$deadline" ]; do
-            if tail -c +$((offset + 1)) "$uart" | grep -aq 'AWKDONE'; then
-                found=1
+            if [ "$SMP" -eq 1 ]; then
+                seen=$(tail -c +$((offset + 1)) "$uart" | grep -ao 'AWKDONE[01]' | wc -l || true)
+                if [ "$seen" -ge 2 ]; then
+                    found=1
+                fi
+            else
+                if tail -c +$((offset + 1)) "$uart" | grep -aq 'AWKDONE'; then
+                    found=1
+                fi
+            fi
+            if [ "$found" -eq 1 ]; then
                 break
             fi
             if ! kill -0 "$pid" 2>/dev/null; then
@@ -126,16 +156,25 @@ run_compute_bench() {
             exec 7>&-
             kill -TERM -"$pid" 2>/dev/null || true
             rm -rf "$tmp"
-            die "compute bench: run $i did not finish (iterations=$ITERATIONS)"
+            die "compute bench: run $i did not finish (iterations=$ITERATIONS, smp=$SMP)"
         fi
         elapsed_ms=$(( (end_ns - start_ns) / 1000000 ))
         results+=("$elapsed_ms")
-        result="$(tail -c +$((offset + 1)) "$uart" | grep -a 'AWKDONE' | tail -1)"
-        printf 'run %d: %6d ms  [%s]\n' "$i" "$elapsed_ms" "$result"
+        result="$(tail -c +$((offset + 1)) "$uart" | grep -a 'AWKDONE' | tr -d '\r')"
+        if [ "$SMP" -eq 1 ]; then
+            for sum in $(printf '%s\n' "$result" | awk '/AWKDONE[01]/{print $2}'); do
+                if [ "$sum" != "$expected" ]; then
+                    die "compute-smp: sum mismatch (got $sum, expected $expected)"
+                fi
+            done
+            [ "$(printf '%s\n' "$result" | awk '/AWKDONE[01]/{n++} END{print n+0}')" -ge 2 ] \
+                || die "compute-smp: expected two AWKDONE markers"
+        fi
+        printf 'run %d: %6d ms\n%s\n' "$i" "$elapsed_ms" "$result"
     done
 
     median_ms="$(printf '%s\n' "${results[@]}" | sort -n | awk '{a[NR]=$1} END { if (NR==0) {print 0} else if (NR%2) {print a[(NR+1)/2]} else {print int((a[NR/2]+a[NR/2+1])/2)} }')"
-    log "compute median: ${median_ms} ms (iterations=$ITERATIONS, runs=$RUNS, no_jit=$NO_JIT)"
+    log "compute median: ${median_ms} ms (iterations=$ITERATIONS, runs=$RUNS, no_jit=$NO_JIT, mttcg=$MTTCG, smp=$SMP)"
 
     printf '\001x' >&7 2>/dev/null || true
     local wait_ticks=0
@@ -158,6 +197,8 @@ fi
 
 args=(--instance "$INSTANCE" --batch --steps "$STEPS")
 [ "$NO_JIT" -eq 1 ] && args+=(--no-jit)
+[ "$MTTCG" -eq 1 ] && args+=(--mttcg)
+[ -n "$MTTCG_MODE" ] && args+=(--mttcg-mode "$MTTCG_MODE")
 export RHETSIM_JIT_STATS=1
 
 # The simulator prints JIT counters to stderr from RiscvCpu::drop; keep stderr
@@ -165,7 +206,7 @@ export RHETSIM_JIT_STATS=1
 errlog="$(mktemp "${TMPDIR:-/tmp}/rhetsim-bench.XXXXXX")"
 trap 'rm -f "$errlog"' EXIT
 
-log "benchmark instance '$INSTANCE': runs=$RUNS steps=$STEPS timeout=${TIMEOUT}s no_jit=$NO_JIT"
+log "benchmark instance '$INSTANCE': runs=$RUNS steps=$STEPS timeout=${TIMEOUT}s no_jit=$NO_JIT mttcg=$MTTCG mode=${MTTCG_MODE:-default}"
 results=()
 for i in $(seq 1 "$RUNS"); do
     : > "$errlog"
