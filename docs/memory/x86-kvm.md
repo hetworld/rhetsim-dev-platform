@@ -9,8 +9,8 @@ metadata:
 
 Implemented on rhetsim `dev` (KVM base `a22f5e8`, virtio-console `510db69`,
 virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
-`0cb4a19`); the `x86-kvm` task branch is
-merged into local `dev` and pinned by dev-platform `611e804`. Quick mode is
+`0cb4a19`, INTx fallback `c31911a`); the `x86-kvm` task branch is
+merged into local `dev` and pinned by dev-platform `b9b4eef`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -23,7 +23,8 @@ merged into local `dev` and pinned by dev-platform `611e804`. Quick mode is
   register (0xCF9), 1-64 vCPUs; `KVM_RUN` retries on EINTR/EAGAIN.
 - Legacy CF8/CFC PCI host bridge with an MCFG/ECAM window, 64-bit BAR
   sizing/assignment and MSI-X virtio-pci (common/notify/ISR/device
-  capabilities, split virtqueue).
+  capabilities, split virtqueue). When MSI-X is disabled the functions fall
+  back to INTA# through `_PRT` (GSIs 17-20) and KVM_IRQ_LINE.
 - virtio-blk through a `BlockDevice`: `MemoryDisk` (volatile), `RawFileDisk`
   (pread/pwrite, sync on flush, `VIRTIO_BLK_F_FLUSH`), and qcow2 v2/v3 images
   detected by magic and opened read-only behind a `CowDisk` overlay
@@ -52,6 +53,11 @@ merged into local `dev` and pinned by dev-platform `611e804`. Quick mode is
 - The 64-bit PCI window is a QWordMemory descriptor in the PCI0 `_CRS`;
   without it Linux keeps 64-bit BARs below 4G. The ECAM range also needs an
   E820 reserved entry ("reserved as E820 entry" in dmesg).
+- Linux does not program the PCI Interrupt Line register (0x3C) by itself;
+  initialize it from the `_PRT` GSI (16 + device) when the function is
+  created. KVM_IRQ_LINE with level true/false matches the IOAPIC
+  level/active-low entry once the guest has programmed it; reading the virtio
+  ISR deasserts the line.
 - Linux uses the 12-byte `virtio_net_hdr_mrg_rxbuf` whenever
   `VIRTIO_F_VERSION_1` is negotiated, even without MRG_RXBUF; a 10-byte header
   breaks RX.
@@ -96,8 +102,9 @@ merged into local `dev` and pinned by dev-platform `611e804`. Quick mode is
 creates a 64 MiB ext4 rootfs with a static BusyBox, and boots the host kernel
 bzImage in quick and manifest modes. It asserts `/dev/vda`, hvc0 output and
 host stdin (a FIFO writer waits for the guest's READY marker), `/dev/hwrng`
-when the host virtio-rng module exists, persistence across the two boots, and
-ACPI poweroff. When `qemu-img` is available it also converts the rootfs to
+when the host virtio-rng module exists, persistence across boots, and ACPI
+poweroff. A further `pci=nomsi` boot checks the INTx fallback. When
+`qemu-img` is available it also converts the rootfs to
 qcow2, boots it twice through the `<image>.cow` overlay, and verifies that the
 base image checksum is unchanged and the overlay was created. The kernel comes
 from `/boot` or is extracted from the
@@ -111,7 +118,7 @@ manual dispatch can validate a newly registered runner.
 
 ## Next
 
-- Deferred: virtio-9p host share. Other optional work: INTx routing, reboot
-  restart, user-mode networking (large), then the P3 SDK milestone.
+- Deferred: virtio-9p host share. Other optional work: reboot restart,
+  user-mode networking (large), then the P3 SDK milestone.
 - qcow2 limits: no backing-file chains, compressed clusters, encryption or
   extended L2 entries; convert with `qemu-img convert -O qcow2` (no `-c`).

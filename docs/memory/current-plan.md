@@ -119,13 +119,15 @@ because the echoed command line used to match an unanchored grep.
 x86 KVM is now a second execution backend on rhetsim `dev` (raw disk support
 `a22f5e8`, dev-platform pin `e94113b`; qcow2 COW images `f892a49`, pin
 `2c75114`; virtio-console `510db69`, virtio-rng `ad9e046`, console input
-`f2c2377`, MCFG/ECAM + 64-bit BARs `0cb4a19`, pin `611e804`):
+`f2c2377`, MCFG/ECAM + 64-bit BARs `0cb4a19`, INTx fallback `c31911a`, pin
+`b9b4eef`):
 real16/protected32/long64 flat payloads, a Linux
 bzImage boot path (boot_params/E820/initrd), 16550 COM1 with IRQ4, in-kernel
 PIC/IOAPIC/PIT, ACPI S5 poweroff and FADT reset, and 1-64 vCPUs with
 ACPI/MADT. A CF8/CFC + MCFG/ECAM PCI host bridge assigns 64-bit MMIO BARs
 (above 4G through a QWordMemory `_CRS` window) and hosts modern MSI-X
-virtio-pci devices: virtio-blk, backed by a persistent raw image
+virtio-pci devices (INTx fallback through `_PRT` to GSIs 17-20 when MSI-X is
+disabled): virtio-blk, backed by a persistent raw image
 or a qcow2 v2/v3 image (read-only base plus a persisted `<image>.cow` COW
 overlay, `VIRTIO_BLK_F_FLUSH`); virtio-net with null/loopback/TCP-socket/TAP
 RX backends; single-port virtio-console (`/dev/hvc0`, TX mirrored to stdout,
@@ -138,11 +140,12 @@ KVM/ACPI/virtio/qcow2 fixes and the test recipe are in [[x86-kvm]]. The x86
 boot checks are scripted as `./run.sh test x86` (dev-platform `5ae20cb`,
 qcow2 COW case `eeb0473`): quick plus manifest boots of a generated ext4
 rootfs with virtio-blk, hvc0
-stdin/stdout, virtio-rng and ACPI poweroff, plus qcow2 conversion with base
+stdin/stdout, virtio-rng and ACPI poweroff, a `pci=nomsi` INTx boot, plus
+qcow2 conversion with base
 checksum checks and a COW-overlay reopen. The `x86-smoke` workflow
 (`02ed010`) schedules it on a self-hosted KVM runner (opt-in nightly via
 `X86_SMOKE_ENABLED=true`, plus manual dispatch). Next on
-this line: optional INTx, reboot restart and user-mode networking (virtio-9p
+this line: optional reboot restart and user-mode networking (virtio-9p
 deferred).
 
 Next work:
