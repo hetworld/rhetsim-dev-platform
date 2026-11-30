@@ -86,7 +86,10 @@ creates a 64 MiB ext4 rootfs with a static BusyBox, and boots the host kernel
 bzImage in quick and manifest modes. It asserts `/dev/vda`, hvc0 output and
 host stdin (a FIFO writer waits for the guest's READY marker), `/dev/hwrng`
 when the host virtio-rng module exists, persistence across the two boots, and
-ACPI poweroff. The kernel comes from `/boot` or is extracted from the
+ACPI poweroff. When `qemu-img` is available it also converts the rootfs to
+qcow2, boots it twice through the `<image>.cow` overlay, and verifies that the
+base image checksum is unchanged and the overlay was created. The kernel comes
+from `/boot` or is extracted from the
 installed `linux-image` package and cached under
 `workspace/shared/resources/x86/kernel/<release>`; logs are kept under
 `workspace/shared/test/x86-smoke` with `--keep`. The test skips without
