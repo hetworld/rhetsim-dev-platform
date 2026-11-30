@@ -10,12 +10,12 @@ metadata:
 
 # Rhetsim experiment branches
 
-Inventory taken 2026-11-30 after the MTTCG push and updated after the 4/8-hart
-work. Local `dev` is `03dd65c` (three commits ahead of `origin/dev`: the
-DTB CPU-count guard + divided clock, 4-hart atomics and quick-mode docs;
-push pending). The dev-platform pin is `03dd65c` and its `main` is three
-commits ahead of `origin/main` (kernel variant/test, benchmark/intbench,
-CI/docs); push is pending user approval.
+Inventory taken 2026-11-30 after the MTTCG push, updated after the 4/8-hart
+work and again after the socket cpu-map push. Local `dev` is `9a6aa08` and
+matches `origin/dev` (the socket cpu-map commit on top of the DTB CPU-count
+guard + divided clock, 4-hart atomics and quick-mode docs). The dev-platform
+pin is `9a6aa08` and its `main` is `7a2e4d2`, pushed (kernel NR_CPUS=64,
+`test smp --sockets`, pin bump).
 
 ## Unmerged and still present
 

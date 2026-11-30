@@ -10,5 +10,6 @@
 - [JIT performance tuning](jit-perf-tuning.md) — tiering 24.2s→3.1s, fast TLB, negative chaining/opt/tier-up/page-level experiments
 - [JIT experiment branches](jit-branches.md) — live page-level branch; lost chaining/opt/tier-up refs; merged task branches
 - [MTTCG](mttcg.md) — free-running hart threads, div work clock, safe/fast DRAM, 4/8-hart scaling, integer benchmark
+- [CPU topology sockets](cpu-topology.md) — optional cpu-map socket grouping, Linux package/cluster mapping, no die level
 - [Spike difftest](spike-difftest.md) — p-test trace comparison, ISA string and skip reasons
-- [Current plan](current-plan.md) — 2026-11-30 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT + fast TLB + MTTCG + 4/8-hart/bench done; next SDK
+- [Current plan](current-plan.md) — 2026-11-30 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT + fast TLB + MTTCG + 4/8-hart/bench + NR_CPUS=64 + socket cpu-map done; next SDK

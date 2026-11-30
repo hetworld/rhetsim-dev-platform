@@ -99,11 +99,12 @@ P2 dev-platform platform integration is also complete: an instance selects
 follows the selected profile. Verified with instance-selected u74 and c908-full
 boots plus the full five-profile boot matrix.
 
-State when this note was written: rhetsim `dev` = `6c87b3d` plus the merged
-`mttcg-8hart` work (DTB CPU-count guard, divided MTTCG clock, 4-hart atomics);
-dev-platform `main` carries the max-hart (`CONFIG_NR_CPUS=64`) kernel variant,
-`test smp`, the freestanding integer benchmark, `bench --intbench` and the
-4/8-hart CI/documentation changes. `repos/` was fetched and
+State when this note was written: rhetsim `dev` = `9a6aa08` (optional socket
+cpu-map on top of the merged `mttcg-8hart` work: DTB CPU-count guard, divided
+MTTCG clock, 4-hart atomics); dev-platform `main` carries the max-hart
+(`CONFIG_NR_CPUS=64`) kernel variants, `test smp` (including `--sockets`), the
+freestanding integer benchmark, `bench --intbench` and the 4/8-hart
+CI/documentation changes; the pin is `9a6aa08`. `repos/` was fetched and
 `./run.sh verify-lock` passes.
 `cargo fmt/clippy/test --workspace`, ISA 171/171, Spike 167/171, layered boots,
 quick-mode generated-DTB boots, the five-profile ST boot matrix and the
@@ -137,6 +138,16 @@ Next work:
 - **P3 SDK/release** is the next product milestone: first SDK bundle with
   sysroot and kernel config/headers, the `sdk/examples/hello` consumer, and
   release automation (P4).
+- **CPU topology**: optional socket grouping landed on rhetsim `dev`
+  (`9a6aa08`). A CPU unit may declare `socket = <id>`; `DtbBuilder` emits a
+  standard `cpu-map` (`socketN/cluster0/coreN`, or `cluster0/coreN` for a single
+  socket), quick mode exposes `-smp <n>,sockets=<n>`, and dev-platform
+  `test smp --sockets` covers the boot path (`89b47d9`, dev-platform pin bump
+  `7a2e4d2`). Verified
+  in-guest: `physical_package_id` 0,0,1,1 and `core_id` 0,1,0,1 for 4 harts /
+  2 sockets. Details in [[cpu-topology]]. Next: cluster grouping (the DT binding
+  has no die level), guest topology assertions in `test smp`, and socket-aware
+  benchmarks.
 - Optional: embedded DTB source (`FW_FDT_PATH`/kernel built-in DTB) with the
   planned embedded > external > generated precedence, plus `-device`-style
   quick-mode extensions.
@@ -146,11 +157,19 @@ Next work:
 
 ## 待办备忘（2026-11-30）
 
-状态：4/8-hart MTTCG + 整数基准已完成并推送（rhetsim `dev` `03dd65c`，
-dev-platform `main` `999e39d`，pin `03dd65c`）。以下按优先级排列。
+状态：4/8-hart MTTCG + 整数基准、内核 `CONFIG_NR_CPUS=64`、socket cpu-map
+已完成并推送（rhetsim `dev` `9a6aa08`，dev-platform `main` `7a2e4d2`，pin
+`9a6aa08`）。以下按优先级排列。
 
 ### 立即（低风险）
 
+- [x] 内核 `CONFIG_NR_CPUS` 统一为平台最大值 64（defconfig、smp-2hart、
+  smp-8hart、实例 kernel.fragment）；`test smp --harts` 上限同步到 64；
+  16-hart MTTCG fast 启动已验证。
+- [x] rhetsim socket cpu-map（`9a6aa08`：manifest `socket`、quick mode
+  `-smp N,sockets=S`）；dev-platform `test smp --sockets`（`89b47d9`）；
+  pin `7a2e4d2`；已 push。
+- [ ] 本次 lock pin 变更会让 CI 缓存失效、首次全量重建；留意构建时长与失败。
 - [ ] 在 GitHub Actions 手动 dispatch `mttcg`（或等 nightly 04:47），确认
   workspace tests（含 4-hart atomics）、4-hart quick-boot gate
   （ST/fast/safe + DTB guard）、五 profile MTTCG matrix 和 report-only
@@ -199,16 +218,23 @@ dev-platform `main` `999e39d`，pin `03dd65c`）。以下按优先级排列。
 ### 可选：page-level TB invalidation
 
 - [ ] rebase `jit-page-invalidation`（`d7edaa0`，基于 `6c87b3d`）到
-  `dev` `03dd65c`（落后 3 个提交）。
+  `dev` `9a6aa08`（落后 4 个提交）。
 - [ ] 解决 code-VA remap-without-store 缺口；评估 correctness guard 的
   ~17% 启动成本；重测 boot/compiles。
 - [ ] 只有覆盖面可接受且收益稳定才合并；否则保留分支并记录。
+
+### 可选：CPU 拓扑扩展
+
+- [ ] cluster 分组（manifest `cluster` key → `clusterN`）；DT binding 没有
+  die 层级，die 不建议建模（嵌套 cluster 内核会告警）。
+- [ ] `test smp --sockets` 断言 guest `physical_package_id`/`core_id`。
+- [ ] socket-aware intbench（单 socket / 跨 socket 对比）。
 
 ### 维护
 
 - [ ] CI 缓存键只用 `env/versions.toml` 哈希，命中后不会刷新；加 run-id
   后缀或改为仅在 miss 时保存。
-- [ ] 8-hart 内核变体可能被 `cache-gc` 回收；`test smp`/`bench --intbench`
-  会按需重建，文档已说明。
+- [ ] 8-hart 测试内核（`CONFIG_NR_CPUS=64`）可能被 `cache-gc` 回收；
+  `test smp`/`bench --intbench` 会按需重建，文档已说明。
 - [ ] 可选：embedded DTB source、riscv-arch-test/QEMU 交叉验证。
 
