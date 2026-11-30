@@ -12,8 +12,8 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `0cb4a19`, INTx fallback `c31911a`, guest reboot `abe8530`, compressed qcow2
 `4bbafdc`, shared disk-image crate `f510a21`, multiple virtio-blk disks
 `e5ac009`, libslirp user-mode networking `6ef0ef4`, PCIe root complex
-`6640ac5`, PNP0A08 + `_OSC` `3c85488`); the `x86-kvm` task branch is merged
-into local `dev`. Quick mode is
+`6640ac5`, PNP0A08 + `_OSC` `3c85488`, heterogeneous RISC-V SoC
+`f08fcef`); the `x86-kvm` task branch is merged into local `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -56,6 +56,8 @@ into local `dev`. Quick mode is
   with a vCPU kick. virtio-rng fills guest buffers from `/dev/urandom`.
 - ext4 rootfs from a raw image, no initrd:
   `root=/dev/vda rw rootwait rootfstype=ext4 init=/init`.
+- A PCIe endpoint can embed a four-hart bare-metal RISC-V SoC with a
+  shared-memory BAR, a host doorbell and MSI-X; see [[hetero-riscv-soc]].
 - ACPI tables: FACS at 0xe1000 and MCFG at 0xe1100 leave room for the larger
   DSDT at 0xe0c00 (399 bytes); the MCFG end bus is 15 and the DSDT `_CRS`
   bus range is 0-15.
@@ -201,7 +203,9 @@ installed `linux-image` package and cached under
 (`--virtio-net --net-backend user`) runs busybox `udhcpc`, pings 10.0.2.2 and
 fetches `http://10.0.2.2:<port>/hello.txt` from a Python HTTP server on the
 host loopback, asserting `NET_DHCP_OK`, `NET_PING_OK` and `NET_HTTP_OK`. The
-quick boot also asserts `PCIe Root Port` and `PCIe Endpoint` in dmesg. The
+quick boot also asserts `PCIe Root Port` and `PCIe Endpoint` in dmesg. A
+heterogeneous boot (`--riscv-soc`, quick and manifest) maps the RISC-V SoC
+BAR and asserts the four hart slots and the doorbell echo. The
 test skips without `/dev/kvm`. The `x86-smoke` workflow (dev-platform
 `02ed010`) runs it on a self-hosted runner labeled `self-hosted, linux,
 x86_64, kvm`; the nightly schedule is gated by the repository variable
