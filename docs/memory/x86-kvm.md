@@ -1,16 +1,16 @@
 ---
 name: x86-kvm
-description: "x86 KVM backend: bzImage/ACPI/SMP, PCI virtio-blk/net, raw and qcow2 rootfs images, and the non-obvious fixes behind each"
+description: "x86 KVM backend: bzImage/ACPI/SMP, PCI virtio-blk/net/console/rng, raw and qcow2 rootfs images, and the non-obvious fixes behind each"
 metadata:
   type: project
 ---
 
 # x86 KVM backend
 
-Implemented on rhetsim `dev` (`a22f5e8`); the `x86-kvm` task branch is merged
-into local `dev` and pinned by dev-platform `e94113b`. Quick mode is
-`-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
-`backend = "kvm"`.
+Implemented on rhetsim `dev` (KVM base `a22f5e8`, virtio-console `510db69`,
+virtio-rng `ad9e046`); the `x86-kvm` task branch is merged into local `dev`
+and pinned by dev-platform `d705f5d`. Quick mode is `-machine x86-kvm`;
+manifest units use `kind = "rhetsim-cpu-x86"`, `backend = "kvm"`.
 
 ## Covered
 
@@ -29,6 +29,9 @@ into local `dev` and pinned by dev-platform `e94113b`. Quick mode is
 - virtio-net with a 12-byte header, TX gather and RX scatter; null/loopback/
   TCP-socket/TAP backends. Host RX threads kick the vCPU with SIGUSR1 and the
   run loop polls the RX queue on wake.
+- virtio-console (single port, `/dev/hvc0`): TX buffers mirror to stdout; RX
+  is not wired yet, so its buffers stay queued. virtio-rng fills guest buffers
+  from `/dev/urandom`.
 - ext4 rootfs from a raw image, no initrd:
   `root=/dev/vda rw rootwait rootfstype=ext4 init=/init`.
 
@@ -60,10 +63,20 @@ into local `dev` and pinned by dev-platform `e94113b`. Quick mode is
 - The COW bitmap is persisted on flush/drop, not on every write. A clean guest
   sync (normal ext4 poweroff) survives an emulator restart; kill -9 may lose
   recent sectors, like a power cut.
+- Ubuntu's 6.8 generic kernel builds virtio-console in
+  (`CONFIG_VIRTIO_CONSOLE=y`) but virtio-rng as a module
+  (`CONFIG_HW_RANDOM_VIRTIO=m`). A minimal rootfs needs
+  `/lib/modules/<release>/virtio-rng.ko` (it has no dependencies) for
+  `/dev/hwrng`.
+- virtio-rng has no request header or status byte; the used-ring length is the
+  number of bytes filled. virtio-console TX reports used length 0, like
+  virtio-net TX.
+- virtio-console output goes straight to process stdout, independent of the
+  COM1 `--uart-log`/mirror path; log interleaving is expected.
 
 ## Next
 
-- Optional: virtio-console/rng, virtio-9p host share, ECAM/64-bit BAR/INTx,
-  and a self-hosted KVM CI smoke boot.
+- Optional: virtio-console host input (stdin), virtio-9p host share,
+  ECAM/64-bit BAR/INTx, and a self-hosted KVM CI smoke boot.
 - qcow2 limits: no backing-file chains, compressed clusters, encryption or
   extended L2 entries; convert with `qemu-img convert -O qcow2` (no `-c`).

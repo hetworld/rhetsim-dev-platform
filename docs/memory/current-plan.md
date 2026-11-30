@@ -118,18 +118,22 @@ because the echoed command line used to match an unanchored grep.
 
 x86 KVM is now a second execution backend on rhetsim `dev` (raw disk support
 `a22f5e8`, dev-platform pin `e94113b`; qcow2 COW images `f892a49`, pin
-`2c75114`): real16/protected32/long64 flat payloads, a Linux
+`2c75114`; virtio-console `510db69`, virtio-rng `ad9e046`, pin `d705f5d`):
+real16/protected32/long64 flat payloads, a Linux
 bzImage boot path (boot_params/E820/initrd), 16550 COM1 with IRQ4, in-kernel
 PIC/IOAPIC/PIT, ACPI S5 poweroff and FADT reset, and 1-64 vCPUs with
 ACPI/MADT. A legacy CF8/CFC PCI host bridge assigns 32-bit MMIO BARs and hosts
 modern MSI-X virtio-pci devices: virtio-blk, backed by a persistent raw image
 or a qcow2 v2/v3 image (read-only base plus a persisted `<image>.cow` COW
-overlay, `VIRTIO_BLK_F_FLUSH`), and virtio-net with null/loopback/TCP-socket/
-TAP RX backends. A 64 MiB ext4 rootfs built with `mke2fs -d` and a static
+overlay, `VIRTIO_BLK_F_FLUSH`); virtio-net with null/loopback/TCP-socket/TAP
+RX backends; single-port virtio-console (`/dev/hvc0`, TX mirrored to stdout);
+and virtio-rng (`/dev/urandom`). A 64 MiB ext4 rootfs built with `mke2fs -d`
+and a static
 BusyBox boots without an initrd via `root=/dev/vda rw rootwait
 rootfstype=ext4 init=/init`, and guest writes survive reboots. The non-obvious
 KVM/ACPI/virtio/qcow2 fixes and the test recipe are in [[x86-kvm]]. Next on
-this line: virtio-console/rng, optional virtio-9p, and ECAM/64-bit BAR/INTx.
+this line: virtio-console host input, optional virtio-9p, and ECAM/64-bit
+BAR/INTx.
 
 Next work:
 
