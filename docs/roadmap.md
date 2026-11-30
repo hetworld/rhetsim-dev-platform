@@ -1,7 +1,8 @@
 # Roadmap
 
-> Current focus: JIT performance wrap-up (WFI idle fast-forward). SDK/release
-> (P3/P4) are the next product workstream.
+> Current focus: JIT performance — WFI idle fast-forward is done; a
+> compute-bound benchmark is next. SDK/release (P3/P4) are the next product
+> workstream.
 
 | Phase | Status | Goal |
 |---|---|---|
@@ -150,8 +151,12 @@ device models from M1–M4.
 - [x] Fast TLB: 256 → 1024 entries with the mask derived from the size
   (`4fc489d`). slow loads -68%, slow stores -18%, boot wall unchanged
   (~3.1 s); verified with workspace tests, ISA 171/171 and the boot matrix.
-- [ ] WFI idle fast-forward (next): quick-mode and interactive runs currently
-  spin a host core while the guest is idle.
+- [x] WFI idle fast-forward (`b7c8b48`): parked harts skip the guest idle
+  loop. Batch runs advance virtual time to the next enabled CLINT/Sstc
+  deadline; interactive runs pace 10 ms slices with host sleeps. Bench
+  3.55 s → 3.09 s, JIT execs 8.71M → 6.91M, interactive idle host CPU
+  ~100% → ~19% of a core. Also fixed the Sstc idle hang (immediate IRQ poll
+  after interrupt-enable CSR writes, exec stops at the WFI boundary).
 - [ ] Compute-bound benchmark (Dhrystone/CoreMark) to make codegen changes
   measurable; then register residency, AMO/softmmu inlining, page-level TB
   invalidation and MTTCG.

@@ -78,12 +78,33 @@ boot workload; they only add compile time. Further codegen tuning needs a
 compute-bound benchmark (Dhrystone/CoreMark). The dual-module/tier-up
 infrastructure stays on the branches.
 
-Remaining ideas, roughly by value: WFI idle fast-forward (interactive and quick
-mode currently spin a host core while the guest idles); a compute-bound
-benchmark to make codegen work measurable; register residency and further
-softmmu/AMO inlining; page-level TB invalidation; MTTCG for host parallelism.
-Long TBs + chaining are blocked on the chain>=64 hang and had only ~4% upside
-at chain=16.
+2026-11-30 WFI idle fast-forward (rhetsim `b7c8b48`, local `dev`):
+
+- `RiscvCpu` tracks a WFI wait and idle virtual time. `exec` stops at the WFI
+  boundary, and traps/`wake_from_wfi` clear the wait. The `time` CSR and the
+  Sstc comparator use `insn_count + idle_time`; `minstret` still counts only
+  retired instructions.
+- The CLI skips execution for parked harts. When every non-halted hart is
+  parked it advances CLINT mtime and virtual time to the earliest enabled
+  CLINT/Sstc deadline (one-hour horizon): batch jumps up to 1 s per iteration,
+  interactive paces 10 ms slices with host sleeps and polls UART input. With
+  no wake source, WFI falls back to a NOP.
+- Interrupt-enable CSR writes (`mstatus`/`sstatus`/`mie`/`sie`/`mip`/`sip`)
+  now poll interrupts immediately. The idle loop is much shorter than the
+  1024-instruction IRQ poll: `csrsi sstatus,2` followed by another WFI could
+  re-disable interrupts before a pending Sstc timer was seen, which hung the
+  c908 profile in `/init`'s `sleep 1`.
+- Bench (custom): 3.55 s baseline run -> 3.09 s median of 3; JIT execs
+  8.71M -> 6.91M. The step counter now reports retired instructions instead
+  of `batch * harts`, so old and new step totals are not directly comparable.
+  Interactive shell idle CPU dropped from ~100% of a core to ~19%.
+- Five-profile boot matrix (with shells), ISA 171/171, Spike 167/171 and the
+  workspace tests pass.
+
+Remaining ideas, roughly by value: a compute-bound benchmark to make codegen
+work measurable; register residency and further softmmu/AMO inlining;
+page-level TB invalidation; MTTCG for host parallelism. Long TBs + chaining
+are blocked on the chain>=64 hang and had only ~4% upside at chain=16.
 
 **Why:** the performance state and the negative result are not in git history yet, and the numbers/variables are easy to lose.
 **How to apply:** re-measure with the same benchmark after any JIT change; keep `RHETSIM_JIT_STATS` instrumentation for A/B runs. See [[dev-platform-architecture]] for how these builds feed the planned SDK.

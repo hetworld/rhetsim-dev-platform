@@ -44,6 +44,15 @@ dual-module `opt_level=speed`, hot-block tier-up) were measured and left on
 unmerged branches: none beat the tiered baseline on the boot workload. Details
 and the branch/commit list are in [[jit-perf-tuning]].
 
+WFI idle fast-forward landed on rhetsim `dev` (`b7c8b48`, local): parked harts
+skip the guest idle loop. Batch runs advance virtual time to the next enabled
+CLINT/Sstc deadline; interactive runs pace 10 ms slices and sleep, polling UART
+input. The bench improved from 3.55 s (baseline run) to 3.09 s median (JIT
+execs 8.71M → 6.91M) and interactive shell idle host CPU dropped from ~100% to
+~19% of a core. The work also fixed the Sstc idle hang: `exec` now stops at the
+WFI boundary, and interrupt-enable CSR writes poll interrupts immediately so a
+pending timer is not missed by the short idle loop.
+
 P2 dev-platform platform integration is also complete: an instance selects
 `[platform] profile = custom | advanced | u74 | c908 | c908-full` in
 `instance.toml`; `build` materializes the profile manifest/DTB into `bin/` and
@@ -52,30 +61,29 @@ P2 dev-platform platform integration is also complete: an instance selects
 follows the selected profile. Verified with instance-selected u74 and c908-full
 boots plus the full five-profile boot matrix.
 
-State when this note was written: rhetsim local `dev` = `4fc489d` (M5 topology
-layers, quick CLI/DTB generation, tiered JIT, fast TLB), pushed to
-`origin/dev`; dev-platform `main` = `5d3fd67` pins `4fc489d` and keeps
+State when this note was written: rhetsim local `dev` = `b7c8b48` (M5 topology
+layers, quick CLI/DTB generation, tiered JIT, fast TLB, WFI idle
+fast-forward); dev-platform `main` pins `b7c8b48` and keeps
 `./run.sh test difftest`, its CI step and the `device-tree-compiler`
 dependency. `repos/` was fetched and `./run.sh verify-lock` passes.
 `cargo fmt/clippy/test --workspace`, layered boots for
 `riscv-virt`/`advanced`/`k230`/`visionfive2`, quick-mode generated-DTB boots,
 an external DTB with `-append`, and the five-profile boot matrix pass. The
-tiered JIT with the fast TLB benchmarks at ~3.1-3.2 s median vs 6.7 s no-JIT.
-The boot-matrix shell check anchors its markers because the echoed command line
-used to match an unanchored grep. The 171-test ISA run and the Spike difftest
-(167/171, four documented skips) pass.
+tiered JIT with the fast TLB and WFI fast-forward benchmarks at ~3.1 s median
+vs 6.7 s no-JIT. The boot-matrix shell check anchors its markers because the
+echoed command line used to match an unanchored grep. The 171-test ISA run and
+the Spike difftest (167/171, four documented skips) pass.
 
 Next work:
 
-- **P7 performance**: tiering and the fast TLB landed (24.2 s → ~3.1 s; slow
-  loads -68%). The remaining measured cost is per-block dispatch/state copies
-  and helper calls. Next is WFI idle fast-forward: interactive and quick-mode
-  runs currently spin a host core while the guest idles. After that, build a
-  compute-bound benchmark (Dhrystone/CoreMark) before any further codegen
-  tuning; register residency, AMO/softmmu inlining, page-level invalidation and
-  MTTCG are the larger open items. Long TB/chaining is blocked on the chain>=64 hang and had
-  only ~4% upside at chain=16. Measure with `./run.sh bench --runs N` and
-  `RHETSIM_JIT_HOT`.
+- **P7 performance**: tiering, the fast TLB and WFI idle fast-forward landed
+  (24.2 s → ~3.1 s; slow loads -68%; idle host CPU ~100% → ~19%). The
+  remaining measured cost is per-block dispatch/state copies and helper calls.
+  Next is a compute-bound benchmark (Dhrystone/CoreMark) before any further
+  codegen tuning; register residency, AMO/softmmu inlining, page-level
+  invalidation and MTTCG are the larger open items. Long TB/chaining is blocked
+  on the chain>=64 hang and had only ~4% upside at chain=16. Measure with
+  `./run.sh bench --runs N` and `RHETSIM_JIT_HOT`.
 - **P3 SDK/release** is the next product milestone: first SDK bundle with
   sysroot and kernel config/headers, the `sdk/examples/hello` consumer, and
   release automation (P4).
