@@ -144,10 +144,21 @@ Register residency attempts (2026-11-30, both reverted):
   deltas below ~20% cautiously and use more runs. The boot benchmark is
   stable enough for A/B at the few-percent level.
 
-Remaining ideas, roughly by value: further softmmu/AMO inlining;
-page-level TB invalidation; MTTCG for host parallelism; a Dhrystone/CoreMark
-port to complement the awk compute workload. Long TBs + chaining are blocked
-on the chain>=64 hang and had only ~4% upside at chain=16.
+AMO / softmmu lowering (2026-11-30, reverted): the boot executes ~162k AMOs
+on hart 0 (counted in the interpreter). Native AMO lowering (leaving AMOs
+inside blocks) was tried with host `atomic_rmw` and with a plain
+load/compute/store fast path plus a helper for LR/SC and TLB misses. They
+measured 2867 ms and 2923 ms versus a same-window 2854 ms baseline. The
+interpreter AMO exit is cheap in this single-threaded simulator, while the
+longer blocks and extra compile work (compile 620 -> 650-660 ms) cost more.
+Softmmu slow-path inlining only targets ~117k helper accesses per boot
+(77k loads + 40k stores), so it is unlikely to pay off either. Both were left
+unmerged.
+
+Remaining ideas, roughly by value: page-level TB invalidation; MTTCG for host
+parallelism; a Dhrystone/CoreMark port to complement the awk compute
+workload. Long TBs + chaining are blocked on the chain>=64 hang and had only
+~4% upside at chain=16.
 
 **Why:** the performance state and the negative result are not in git history yet, and the numbers/variables are easy to lose.
 **How to apply:** re-measure with the same benchmark after any JIT change; keep `RHETSIM_JIT_STATS` instrumentation for A/B runs. See [[dev-platform-architecture]] for how these builds feed the planned SDK.

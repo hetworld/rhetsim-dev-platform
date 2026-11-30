@@ -167,8 +167,8 @@ device models from M1–M4.
   neutral and was not kept.
 - [ ] Register residency, AMO/softmmu inlining, page-level TB invalidation and
   MTTCG, measured with both the boot and compute benchmarks. Register
-  residency was tried in two forms (deferred stores with exit flushes, and
-  load-only forwarding) and both regressed; see `jit-perf-tuning.md`.
+  residency (two forms) and native AMO lowering (two forms) both regressed;
+  see `jit-perf-tuning.md`.
 - Measured and not merged: long TB/chaining (~4% at chain=16, hangs at
   chain>=64), global/dual-module `opt_level=speed` (FP-flag and compile-time
   regressions), hot-block tier-up (no code-quality win). See
