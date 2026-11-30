@@ -120,7 +120,8 @@ x86 KVM is now a second execution backend on rhetsim `dev` (raw disk support
 `a22f5e8`, dev-platform pin `e94113b`; qcow2 COW images `f892a49`, pin
 `2c75114`; virtio-console `510db69`, virtio-rng `ad9e046`, console input
 `f2c2377`, MCFG/ECAM + 64-bit BARs `0cb4a19`, INTx fallback `c31911a`, guest
-reboot `abe8530`, compressed qcow2 `4bbafdc`, pin `6811a24`):
+reboot `abe8530`, compressed qcow2 `4bbafdc`, shared disk-image crate
+`f510a21`, pin `2b51dd5`):
 real16/protected32/long64 flat payloads, a Linux
 bzImage boot path (boot_params/E820/initrd), 16550 COM1 with IRQ4, in-kernel
 PIC/IOAPIC/PIT, ACPI S5 poweroff and FADT reset, and 1-64 vCPUs with
@@ -130,9 +131,11 @@ run on reset. A CF8/CFC + MCFG/ECAM PCI host bridge assigns 64-bit MMIO BARs
 (above 4G through a QWordMemory `_CRS` window) and hosts modern MSI-X
 virtio-pci devices (INTx fallback through `_PRT` to GSIs 17-20 when MSI-X is
 disabled): virtio-blk, backed by a persistent raw image
-or a qcow2 v2/v3 image (read-only base plus a persisted `<image>.cow` COW
-overlay, `VIRTIO_BLK_F_FLUSH`; compressed clusters are inflated on read, so
-distribution cloud images boot directly): virtio-net with null/loopback/TCP-socket/TAP
+or a qcow2 v2/v3 image (disk formats live in the transport-independent
+`storage/rhetsim-disk-image` crate shared with future virtio-scsi; read-only
+base plus a persisted `<image>.cow` COW overlay, `VIRTIO_BLK_F_FLUSH`;
+compressed clusters are inflated on read, so distribution cloud images boot
+directly): virtio-net with null/loopback/TCP-socket/TAP
 RX backends; single-port virtio-console (`/dev/hvc0`, TX mirrored to stdout,
 host stdin delivered to RX); and virtio-rng (`/dev/urandom`). A 64 MiB ext4
 rootfs built with `mke2fs -d`

@@ -10,9 +10,10 @@ metadata:
 Implemented on rhetsim `dev` (KVM base `a22f5e8`, virtio-console `510db69`,
 virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `0cb4a19`, INTx fallback `c31911a`, guest reboot `abe8530`, compressed qcow2
-`4bbafdc`); the `x86-kvm` task branch is merged into local `dev` and pinned by
-dev-platform `6811a24`. Quick mode is `-machine x86-kvm`; manifest units use
-`kind = "rhetsim-cpu-x86"`, `backend = "kvm"`.
+`4bbafdc`, shared disk-image crate `f510a21`); the `x86-kvm` task branch is
+merged into local `dev` and pinned by dev-platform `2b51dd5`. Quick mode is
+`-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
+`backend = "kvm"`.
 
 ## Covered
 
@@ -25,12 +26,14 @@ dev-platform `6811a24`. Quick mode is `-machine x86-kvm`; manifest units use
   sizing/assignment and MSI-X virtio-pci (common/notify/ISR/device
   capabilities, split virtqueue). When MSI-X is disabled the functions fall
   back to INTA# through `_PRT` (GSIs 17-20) and KVM_IRQ_LINE.
-- virtio-blk through a `BlockDevice`: `MemoryDisk` (volatile), `RawFileDisk`
-  (pread/pwrite, sync on flush, `VIRTIO_BLK_F_FLUSH`), and qcow2 v2/v3 images
-  detected by magic and opened read-only behind a `CowDisk` overlay
-  (`<image>.cow`: sector bitmap plus sparse raw data, persisted on flush and
-  drop). Raw writes persist in place. Compressed qcow2 clusters are inflated
-  on read, so distribution cloud images boot without `qemu-img convert`.
+- Disk images live in the transport-independent `storage/rhetsim-disk-image`
+  crate (`BlockDevice`, `MemoryDisk`, `RawFileDisk`, `Qcow2Disk`, `CowDisk`,
+  `open_disk()`), shared with future virtio-scsi/NVMe models. virtio-blk
+  exposes `MemoryDisk` (volatile), raw files (pread/pwrite, sync on flush,
+  `VIRTIO_BLK_F_FLUSH`) and qcow2 v2/v3 images opened read-only behind a
+  `<image>.cow` overlay (sector bitmap plus sparse data, persisted on flush
+  and drop). Raw writes persist in place; compressed qcow2 clusters are
+  inflated on read, so distribution cloud images boot without conversion.
 - virtio-net with a 12-byte header, TX gather and RX scatter; null/loopback/
   TCP-socket/TAP backends. Host RX threads kick the vCPU with SIGUSR1 and the
   run loop polls the RX queue on wake.
