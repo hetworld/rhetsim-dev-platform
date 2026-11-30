@@ -19,7 +19,9 @@ usage() {
 usage: x86-smoke.sh [options]
 
 Boot a minimal ext4 rootfs on the x86 KVM backend and check the virtio
-devices, console input and ACPI poweroff in quick and manifest modes.
+devices, console input and ACPI poweroff in quick and manifest modes. When
+qemu-img is available the image is also converted to qcow2, booted twice
+through a COW overlay, and the base image checksum is verified unchanged.
 
 options:
   --kernel <bzImage>     Kernel to boot (default: host bzImage, cached)
@@ -59,10 +61,14 @@ require_cmd timeout
 
 WORK="$SHARED_DIR/test/x86-smoke"
 IMG="$WORK/rootfs.img"
+QCOW="$WORK/rootfs.qcow2"
 CMDLINE="console=ttyS0 earlycon=uart8250,io,0x3f8,115200n8 nokaslr root=/dev/vda rw rootwait rootfstype=ext4 init=/init"
 HVC_READY="RHETSIM_X86_SMOKE_HVC_READY"
 BOOT_INPUT_QUICK="smoke-quick"
 BOOT_INPUT_MANIFEST="smoke-manifest"
+BOOT_INPUT_QCOW2="smoke-qcow2"
+BOOT_INPUT_QCOW2_REOPEN="smoke-qcow2-reopen"
+BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
 
 cleanup() {
     if [ "$KEEP" -eq 0 ]; then
@@ -308,11 +314,16 @@ expect_rng() {
     fi
 }
 
+run_quick_boot() {
+    local name="$1" image="$2" input="$3"
+    boot_with_input "$name" "$input" \
+        "$SIM" -machine x86-kvm -kernel "$KERNEL" -m 512M \
+        -append "$CMDLINE" --virtio-blk "$image" --virtio-console --virtio-rng \
+        --boot-timeout "$BOOT_TIMEOUT" -nographic
+}
+
 log "booting quick mode"
-boot_with_input quick "$BOOT_INPUT_QUICK" \
-    "$SIM" -machine x86-kvm -kernel "$KERNEL" -m 512M \
-    -append "$CMDLINE" --virtio-blk "$IMG" --virtio-console --virtio-rng \
-    --boot-timeout "$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))" -nographic
+run_quick_boot quick "$IMG" "$BOOT_INPUT_QUICK"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDA_OK"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_QUICK"
@@ -349,7 +360,45 @@ expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_EXISTING"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
 expect_marker "$LAST_LOG" "reboot: Power down"
 
-log "x86 smoke test passed (quick + manifest)"
+QCOW2_TESTED=0
+if command -v qemu-img >/dev/null 2>&1; then
+    require_cmd sha256sum
+    log "converting the rootfs to qcow2"
+    rm -f "$QCOW" "$QCOW.cow"
+    qemu-img convert -f raw -O qcow2 "$IMG" "$QCOW"
+    base_sha="$(sha256sum "$QCOW" | awk '{print $1}')"
+
+    log "booting qcow2 (read-only base, COW overlay)"
+    run_quick_boot qcow2 "$QCOW" "$BOOT_INPUT_QCOW2"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDA_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_QCOW2"
+    expect_rng "$LAST_LOG"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_EXISTING"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+    [ -s "$QCOW.cow" ] || die "qcow2 boot did not create a COW overlay"
+    [ "$(sha256sum "$QCOW" | awk '{print $1}')" = "$base_sha" ] ||
+        die "qcow2 base image changed during boot"
+
+    log "rebooting qcow2 to reopen the COW overlay"
+    run_quick_boot qcow2-reopen "$QCOW" "$BOOT_INPUT_QCOW2_REOPEN"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HVC_INPUT: $BOOT_INPUT_QCOW2_REOPEN"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+    [ "$(sha256sum "$QCOW" | awk '{print $1}')" = "$base_sha" ] ||
+        die "qcow2 base image changed after reopening the overlay"
+    QCOW2_TESTED=1
+    log "qcow2 base image unchanged; COW overlay persisted"
+else
+    warn "qemu-img not found; skipping the qcow2 case"
+fi
+
+if [ "$QCOW2_TESTED" -eq 1 ]; then
+    log "x86 smoke test passed (raw quick + manifest, qcow2 COW)"
+else
+    log "x86 smoke test passed (raw quick + manifest; qcow2 skipped)"
+fi
 if [ "$KEEP" -eq 1 ]; then
     log "logs kept under $WORK"
 fi

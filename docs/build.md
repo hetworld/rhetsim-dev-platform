@@ -129,11 +129,14 @@ integration test skips when its sibling firmware/kernel artifacts are absent; us
 `test x86` builds a 64 MiB ext4 rootfs with a static BusyBox and boots the host
 kernel bzImage in quick and manifest modes, checking virtio-blk,
 virtio-console (hvc0 output and host stdin), virtio-rng (`/dev/hwrng` when the
-host module is present) and ACPI poweroff. The kernel comes from `/boot` or is
-extracted from the installed `linux-image-<release>` package and cached under
-`workspace/shared/resources/x86/kernel/`; use `--kernel <bzImage>` to override
-it and `--keep` to retain logs under `workspace/shared/test/x86-smoke`. Without
-`/dev/kvm` the test skips with exit code 0.
+host module is present) and ACPI poweroff. When `qemu-img` is available the
+rootfs is converted to qcow2, booted twice through a COW overlay, and the base
+image checksum is verified to stay unchanged. The kernel comes from `/boot` or
+is extracted from the installed `linux-image-<release>` package and cached
+under `workspace/shared/resources/x86/kernel/`; use `--kernel <bzImage>` to
+override it and `--keep` to retain logs under
+`workspace/shared/test/x86-smoke`. Without `/dev/kvm` the test skips with exit
+code 0.
 
 JIT tiering is controlled by `RHETSIM_JIT_HOT` (default 64): a block start is
 interpreted until it has been seen that many times, then compiled. Set it to

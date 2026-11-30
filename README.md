@@ -94,9 +94,11 @@ workspace/instances/<name>/
   `src/rhetsim` worktree.
 - `./run.sh test x86` boots a minimal ext4 rootfs on the x86 KVM backend and
   asserts virtio-blk, virtio-console output/stdin, virtio-rng and ACPI
-  poweroff in quick and manifest modes. It needs `/dev/kvm` and a host bzImage
-  (taken from `/boot` or the installed `linux-image` package and cached under
-  `workspace/shared/resources/x86`).
+  poweroff in quick and manifest modes. With `qemu-img` available it also
+  converts the rootfs to qcow2, boots it twice through a COW overlay, and
+  checks that the base image checksum is unchanged. It needs `/dev/kvm` and a
+  host bzImage (taken from `/boot` or the installed `linux-image` package and
+  cached under `workspace/shared/resources/x86`).
 - `./run.sh bench --runs 3` measures the Linux boot wall time and prints JIT
   counters; pass `--no-jit` for an interpreter baseline.
 - Instance-specific component patches go under
