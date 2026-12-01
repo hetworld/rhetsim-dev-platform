@@ -91,6 +91,11 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   overrides the configured mode. The `[distro]` inputs are runtime resources,
   not build inputs; edit them and run `./run.sh update`, rebuilding if
   `fdt_addr` changed.
+- `[run] max_reboots` (string, optional) is passed to the simulator as
+  `--max-reboots`: the reference DTB describes the QEMU-virt SiFive test
+  finisher at `0x100000`, so a guest `poweroff`/`reboot` reaches OpenSBI's SBI
+  SRST path, and a reboot rebuilds the simulated machine up to that many times.
+  The simulator default is 0 (stop on the first reset request).
 - The simulator source also ships layered SoC / Board / Machine compositions
   under `platforms/reference/server/topology/` (`riscv-virt`, `advanced`,
   `k230`, `visionfive2`). Dev-platform builds still materialize the flat

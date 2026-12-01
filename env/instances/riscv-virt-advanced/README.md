@@ -69,3 +69,23 @@ How the pieces map onto the instance lifecycle:
 - `[distro]` paths are host-local and are not build inputs. After editing them
   run `./run.sh update riscv-virt-advanced`; rebuild when `fdt_addr` changes so
   `bin/fw_jump.distro.bin` matches.
+
+## Poweroff and reboot
+
+The reference DTB describes the QEMU-virt SiFive test finisher at `0x100000`
+with its `syscon-poweroff`/`syscon-reboot` consumers. OpenSBI registers it as
+its system reset device, so Linux uses SBI SRST for `poweroff` and `reboot`.
+`[run] max_reboots = "3"` allows up to three guest-requested reboots; each one
+rebuilds the machine (DRAM, CPUs, CLINT, PLIC, virtio devices and the
+firmware/kernel/DTB) while the UART console continues.
+
+With the platform BusyBox initramfs, PID 1 is a plain shell, so force the
+syscall:
+
+```bash
+~ # poweroff -f
+~ # reboot -f
+```
+
+The same applies to the Ubuntu image booted with `init=/bin/bash`; with systemd
+as PID 1 the plain `poweroff`/`reboot` commands work.

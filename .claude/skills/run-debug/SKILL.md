@@ -54,4 +54,6 @@ Common failures (see `docs/memory/`):
   at the wrong cpio.
 - SMP boot hangs → check `CONFIG_SMP`, `NR_CPUS` and per-hart CLINT/PLIC state.
 
-To stop an interactive guest, run `poweroff` inside the guest.
+To stop an interactive guest, run `poweroff -f` inside the guest (with a shell
+as PID 1, plain `poweroff` only signals PID 1). `reboot -f` restarts the
+machine up to `[run] max_reboots` (simulator default 0).
