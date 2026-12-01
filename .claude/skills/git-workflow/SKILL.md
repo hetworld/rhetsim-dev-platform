@@ -35,9 +35,13 @@ Rules:
 - Do not stack a new feature on an unmerged feature branch. If work depends on
   another task, merge that task into `dev` first, then branch again from `dev`.
 - Small fixes may go directly on `dev`; large or risky changes use a branch.
-- When a task branch is complete, merge it into the local `dev` branch
-  (fast-forward when possible, otherwise a regular merge commit). Do not push
-  the task branch or open a per-task PR unless the user asks for one.
+- Merge into local `dev` in the same turn as every commit batch, not only when
+  the whole task is complete: after committing on a task branch, fast-forward
+  local `dev` (`git branch -f dev <branch>` when `dev` is not checked out, or
+  `git merge --ff-only <branch>` where it is) and verify `git rev-parse dev`
+  equals the branch tip before reporting the commit. Do not wait for the user
+  to ask.
+- Do not push the task branch or open a per-task PR unless the user asks for one.
 - Local `dev`/`main` are pushed together later, when the user asks to publish.
 - CI runs pull-request checks for `dev` as well as `main` when PRs are used.
 - Keep the task branch after merging it into local `dev`; do not delete task
