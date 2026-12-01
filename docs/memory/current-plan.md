@@ -2,13 +2,12 @@
 
 ## Snapshot (2026-12-01)
 
-- rhetsim `dev` = `ea405f8` (pushed; M5-A commits `5de78da`, `ea405f8`
-  merged from `hetero-m5-inner`). M5-B is `7391aca` on local branch
-  `hetero-m5-os`, not yet merged/pushed. Dev-platform local `main` has the
-  matching build/smoke/docs/pin commits; `env/versions.toml` still pins
-  `ea405f8` until M5-B is published. The `x86-kvm` task branch is merged into
-  local `dev` and kept.
-- The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-A: the
+- rhetsim `dev` = `7391aca` (pushed; M5-A commits `5de78da`, `ea405f8`
+  merged from `hetero-m5-inner`; M5-B `7391aca` merged from `hetero-m5-os`).
+  Dev-platform `main` has the matching build/smoke/docs/pin commits and
+  `env/versions.toml` pins `7391aca`. The `x86-kvm` and `hetero-m5-os` task
+  branches are kept.
+- The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-B: the
   machine boots a 4-hart bare-metal SoC behind a PCIe root port, with the
   M1-M3 shared window/ring/MSI-X ABI unchanged plus a DMA engine, a
   64-slot IOMMU-lite whitelist, a versioned `/dev/hetero` guest driver
@@ -23,12 +22,13 @@
   the OpenSBI/Linux bundle is built by `scripts/build-inner-os.sh`.
 - Host prerequisites added this cycle: `libslirp-dev` + `libglib2.0-dev`
   for the simulator build, gcc-12 (or `HETERO_CC`), host kernel headers for
-  `hetero_pci.ko`, and the RV64 cross compiler for `firmware/build.sh`.
-  The smoke is fail-fast only with `--require-driver`; otherwise it builds
-  the example and skips module checks.
-- Remote state: rhetsim `main` remains the stable line and was not pushed
-  with `dev`; the M5-A task branch stays local after its fast-forward merge
-  into `dev`.
+  `hetero_pci.ko`, the RV64 cross compiler for `firmware/build.sh`, and
+  `dtc` for the inner-OS DTB. The smoke is fail-fast only with
+  `--require-driver`; otherwise it builds the example and skips module
+  checks.
+- Remote state: rhetsim `origin/dev` = `7391aca`; `main` remains the stable
+  line and was not pushed with `dev`. The `hetero-m5-inner` and
+  `hetero-m5-os` task branches stay local after their fast-forward merges.
 
 ## Follow-up plan (after hetero M5-B)
 
