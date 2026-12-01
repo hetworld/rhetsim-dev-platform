@@ -19,7 +19,7 @@ dataplane M5-A `5de78da`/`ea405f8`, inner OpenSBI/Linux M5-B `7391aca`,
 merged into `dev` and pushed, endpoint virtio-blk M5-C `46c14d6`, M5-D inner
 virtio service `b539f67`, virtio-iommu M5-E1 `2f4c654` and host vDPA M5-E2
 `5780c12`, all merged into `dev` and pushed; the dev-platform pin is
-`45b4e55`); the `x86-kvm` task branch is merged into `dev`. Quick mode is
+`b2a1092`); the `x86-kvm` task branch is merged into `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 

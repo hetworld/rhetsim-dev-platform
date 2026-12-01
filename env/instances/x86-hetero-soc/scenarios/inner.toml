@@ -16,4 +16,5 @@ riscv_soc = true
 console = true
 riscv_soc_inner_os = "../inner-os/m5d"
 riscv_soc_inner_uart_log = "../../logs/inner-uart.log"
+riscv_soc_inner_uart_input = "../../run/inner-uart.in"
 riscv_soc_virtio_inner = true

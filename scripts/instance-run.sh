@@ -73,6 +73,11 @@ if [ "$machine_type" = "x86-kvm" ] && [ "${RHETSIM_NO_TMUX:-0}" != "1" ] && [ -t
 fi
 profile=""
 if [ "$machine_type" = "x86-kvm" ]; then
+    mkdir -p "$ws/run"
+    if [ ! -p "$ws/run/inner-uart.in" ]; then
+        rm -f "$ws/run/inner-uart.in"
+        mkfifo "$ws/run/inner-uart.in" 2>/dev/null || true
+    fi
     scenario="${SCENARIO:-$(instance_run_scenario "$INSTANCE")}"
     BIN="${RHETSIM_BIN:-$ws/bin/rhetsim-cli}"
     if [ -n "${RHETSIM_MANIFEST:-}" ]; then

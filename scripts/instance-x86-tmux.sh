@@ -18,9 +18,28 @@ ws="$(instance_workspace "$INSTANCE")"
 [ -d "$ws" ] || die "instance '$INSTANCE' not found; run ./run.sh create $INSTANCE"
 
 tmux_bin="$(resolve_tmux)" || die "tmux not found; run scripts/install-tmux-local.sh or install tmux"
+scenario=""
+prev=""
+for arg in "$@"; do
+    if [ "$prev" = "--scenario" ]; then
+        scenario="$arg"
+    fi
+    case "$arg" in
+        --scenario=*) scenario="${arg#*=}" ;;
+    esac
+    prev="$arg"
+done
+scenario="${scenario:-$(instance_run_scenario "$INSTANCE")}"
+manifest="$ws/bin/scenarios/$scenario.toml"
+
 inner_log="$ws/logs/inner-uart.log"
-mkdir -p "$ws/logs"
+inner_in="$ws/run/inner-uart.in"
+mkdir -p "$ws/logs" "$ws/run"
 touch "$inner_log"
+if [ ! -p "$inner_in" ]; then
+    rm -f "$inner_in"
+    mkfifo "$inner_in" 2>/dev/null || true
+fi
 
 session="rhetsim-$INSTANCE"
 if "$tmux_bin" has-session -t "$session" 2>/dev/null; then
@@ -34,17 +53,21 @@ for arg in "$@"; do
     left+=" $(quote "$arg")"
 done
 left+="; $(quote "$tmux_bin") kill-session -t $(quote "$session") 2>/dev/null || true"
-right="stty -echo 2>/dev/null; printf 'inner RISC-V UART (output only; use the left pane)\\n'; tail -n +1 -F $(quote "$inner_log")"
+if [ -f "$manifest" ] && grep -q 'riscv_soc_inner_uart_input' "$manifest"; then
+    right="stty -echo -icanon -isig min 1 time 0 2>/dev/null; exec python3 $(quote "$ROOT/scripts/x86-inner-uart-relay.py") $(quote "$inner_in") $(quote "$inner_log")"
+else
+    right="stty -echo 2>/dev/null; printf 'scenario %s has no inner UART\\r\\n' $(quote "$scenario"); tail -n +1 -F $(quote "$inner_log")"
+fi
 
 "$tmux_bin" new-session -d -s "$session" -n hetero "$left"
 "$tmux_bin" split-window -h -t "$session:0" "$right"
 "$tmux_bin" select-pane -t "$session:0.0" -T "outer Linux"
-"$tmux_bin" select-pane -t "$session:0.1" -T "inner RISC-V (log)"
+"$tmux_bin" select-pane -t "$session:0.1" -T "inner RISC-V"
 "$tmux_bin" set-option -t "$session" pane-border-status top
 "$tmux_bin" set-option -t "$session" status on
 "$tmux_bin" set-option -t "$session" status-left " [x86-hetero-soc] "
 "$tmux_bin" set-option -t "$session" status-right \
-    " C-b Left/Right: switch | C-b q: numbers | C-b d: detach | right pane is log-only "
+    " C-b Left/Right: switch | C-b q: numbers | C-b d: detach | right pane: inner keyboard "
 "$tmux_bin" set-option -t "$session" status-right-length 110
 "$tmux_bin" set-option -t "$session" status-style "bg=colour24,fg=white"
 "$tmux_bin" select-pane -t "$session:0.0"

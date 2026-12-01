@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Relay the inner RISC-V UART log to stdout and keyboard input to its FIFO.
+
+Usage: x86-inner-uart-relay.py <fifo> <log>
+
+The pane's tty is put in non-canonical/no-echo mode by the caller, so stdin
+bytes are forwarded one by one to the FIFO opened by the simulator. The log
+file is read from the beginning in a helper thread so the inner boot output
+and the interactive session share one pane.
+"""
+import os
+import sys
+import threading
+import time
+
+
+def tail_log(path: str) -> None:
+    while not os.path.exists(path):
+        time.sleep(0.02)
+    fd = os.open(path, os.O_RDONLY)
+    while True:
+        data = os.read(fd, 4096)
+        if data:
+            os.write(1, data)
+        else:
+            time.sleep(0.02)
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        print("usage: x86-inner-uart-relay.py <fifo> <log>", file=sys.stderr)
+        return 2
+    fifo, log = sys.argv[1], sys.argv[2]
+    threading.Thread(target=tail_log, args=(log,), daemon=True).start()
+    os.write(1, b"inner RISC-V UART (keyboard enabled)\r\n")
+    # Blocks until the simulator opens the read side of the FIFO.
+    out = os.open(fifo, os.O_WRONLY)
+    try:
+        while True:
+            data = os.read(0, 256)
+            if not data:
+                break
+            os.write(out, data)
+    finally:
+        os.close(out)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

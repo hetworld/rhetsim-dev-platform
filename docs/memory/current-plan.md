@@ -2,12 +2,12 @@
 
 ## Snapshot (2026-12-01)
 
-- rhetsim `dev` = `origin/dev` = `45b4e55` (M5-A `5de78da`/`ea405f8`
+- rhetsim `dev` = `origin/dev` = `b2a1092` (M5-A `5de78da`/`ea405f8`
   merged from `hetero-m5-inner`; M5-B `7391aca` merged from `hetero-m5-os`;
   M5-C `46c14d6` merged from `hetero-m5-virtio`; M5-D `b539f67` merged
   from `hetero-m5d-inner-virtio`; M5-E1 `2f4c654` merged from
   `hetero-m5e-iommu`; M5-E2 `5780c12` merged from `hetero-m5e-vdpa`).
-  Dev-platform `main` is pushed and pins `45b4e55`. The `x86-kvm`,
+  Dev-platform `main` is pushed and pins `b2a1092`. The `x86-kvm`,
   `hetero-m5-os`, `hetero-m5-virtio`, `hetero-m5d-inner-virtio`,
   `hetero-m5e-iommu` and `hetero-m5e-vdpa` task branches are kept.
 - `env/instances/x86-hetero-soc/` is the full-system heterogeneous-SoC
@@ -53,8 +53,8 @@
   `dtc` for the inner-OS DTB. The smoke is fail-fast only with
   `--require-driver`; otherwise it builds the example and skips module
   checks.
-- Remote state: rhetsim `origin/dev` = `45b4e55` and local `dev` =
-  `45b4e55`; dev-platform `main` is pushed and pins `45b4e55`. rhetsim
+- Remote state: rhetsim `origin/dev` = `b2a1092` and local `dev` =
+  `b2a1092`; dev-platform `main` is pushed and pins `b2a1092`. rhetsim
   `main` remains the stable line and was not moved with `dev`. The M5 task
   branches stay local after their fast-forward merges.
 - CI fixes on 2026-12-01: the GitHub-hosted Clippy/Build steps now install
