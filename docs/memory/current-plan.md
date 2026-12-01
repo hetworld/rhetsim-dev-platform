@@ -123,8 +123,8 @@ x86 KVM is now a second execution backend on rhetsim `dev` (raw disk support
 reboot `abe8530`, compressed qcow2 `4bbafdc`, shared disk-image crate
 `f510a21`, multiple virtio-blk disks `e5ac009`, libslirp user-mode
 networking `6ef0ef4`, PCIe root complex `6640ac5`, PNP0A08 + `_OSC`
-`3c85488`, heterogeneous RISC-V SoC M1 `f08fcef` / M2 `aef102b`, compressed
-qcow2 tail fix `ea43032`):
+`3c85488`, heterogeneous RISC-V SoC M1 `f08fcef` / M2 `aef102b` / M3
+`2bef7d7`, compressed qcow2 tail fix `ea43032`):
 real16/protected32/long64 flat payloads, a Linux
 bzImage boot path (boot_params/E820/initrd), 16550 COM1 with IRQ4, in-kernel
 PIC/IOAPIC/PIT, ACPI S5 poweroff and FADT reset, and 1-64 vCPUs with
@@ -164,7 +164,9 @@ through the 10.0.2.2 host alias (`050a23b`). A PCIe endpoint with a 4-hart
 bare-metal RISC-V SoC attaches with `--riscv-soc` and is covered in quick and
 manifest boots: M1 (`f08fcef`) shares a memory window and doorbell/MSI-X, M2
 (`aef102b`) adds a request/completion ring and an optional guest module that
-enables MSI-X and verifies the completions; see [[hetero-riscv-soc]]. Hostfwd CLI flags and a resolver override are optional
+enables MSI-X, and M3 (`2bef7d7`) turns it into a `/dev/hetero` misc driver
+with a submit ioctl, an mmap of the shared window and ADD/SUM operations;
+see [[hetero-riscv-soc]]. Hostfwd CLI flags and a resolver override are optional
 follow-ups; the next product milestone is P3 SDK (virtio-9p deferred).
 
 Next work:
