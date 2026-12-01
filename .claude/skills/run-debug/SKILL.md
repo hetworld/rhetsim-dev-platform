@@ -9,6 +9,7 @@ Interactive:
 
 ```bash
 ./run.sh start <name>
+./run.sh start <name> --platform   # built kernel/initramfs if [distro] is default
 ./run.sh console <name>     # tmux session when available
 ```
 

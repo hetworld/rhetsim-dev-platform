@@ -8,11 +8,15 @@ platform: two harts with the complete standard CPU profile
 Use it when a guest needs floating point (for example an lp64d distribution
 rootfs). The default `riscv-virt-2hart` instance is `rv64imac` (no F/D).
 
+The instance boots the distribution image declared in `[distro]` by default;
+`--platform` selects the built BusyBox image instead:
+
 ```bash
 ./run.sh create riscv-virt-advanced
 ./run.sh build riscv-virt-advanced
-./run.sh start riscv-virt-advanced
-./run.sh test boot riscv-virt-advanced
+./run.sh start riscv-virt-advanced            # distribution image
+./run.sh start riscv-virt-advanced --platform # built platform Image + initramfs
+./run.sh test boot riscv-virt-advanced        # platform boot markers
 ```
 
 The platform manifest and DTB are copied from
@@ -21,41 +25,47 @@ The platform manifest and DTB are copied from
 
 ## Booting a distribution image
 
-The instance can boot a RISC-V cloud image as a virtio-mmio disk. The host
-build of OpenSBI relocates the FDT to `0x82200000` by default, which a large
-distribution kernel (for example Ubuntu's 39 MiB Image) can overlap, so build
-the firmware variant that places the FDT at `0x90000000`:
+The definition declares the host-local runtime inputs in `[distro]` and selects
+them with `[run] boot = "distro"`:
 
-```bash
-FW_JUMP_FDT_ADDR=0x90000000 ./scripts/build-firmware.sh
-# prints workspace/shared/build/firmware/<id>/fw_jump.bin
+```toml
+[run]
+boot = "distro"
+
+[distro]
+image = "/mnt/hgfs/share/ubuntu-22.04-server-cloudimg-riscv64.img"
+kernel = "/tmp/ubuntu2204-inspect/vmlinuz"
+memory = "2G"
+fdt_addr = "0x90000000"
+append = "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash"
 ```
 
-Extract the image's kernel from its root partition (Ubuntu cloud images ship
-`/boot/vmlinuz-*`; `VIRTIO_MMIO`, `VIRTIO_BLK` and `EXT4` are built in, so
-`/dev/vda1` can be mounted without an initrd):
+`./run.sh start riscv-virt-advanced` then boots that image. The platform kernel
+has no virtio-mmio/block or ext4 support, so the kernel must come from the
+image. Ubuntu cloud images ship `/boot/vmlinuz-*` on their boot partition
+(`VIRTIO_MMIO`, `VIRTIO_BLK` and `EXT4` are built in, so `/dev/vda1` can be
+mounted without an initrd):
 
 ```bash
-debugfs -R 'dump /boot/vmlinuz-6.8.0-146-generic /tmp/vmlinuz' root-partition.img
+debugfs -R 'dump /boot/vmlinuz-6.8.0-146-generic /tmp/vmlinuz' boot-partition.img
 ```
 
-Then boot with the manifest-mode overrides, which attach the disk, grow DRAM,
-patch the DTB and set the command line:
+How the pieces map onto the instance lifecycle:
 
-```bash
-RHETSIM_KERNEL=/tmp/vmlinuz \
-RHETSIM_INITRD= \
-RHETSIM_FIRMWARE=$PWD/workspace/shared/build/firmware/<id>/fw_jump.bin \
-./run.sh start riscv-virt-advanced --batch --steps 4000000000 --memory 2G \
-  --virtio-blk /path/to/ubuntu-cloudimg-riscv64.img \
-  --dtb-addr 0x90000000 \
-  --append "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash"
-```
-
-- Raw images are written in place; qcow2 images stay read-only and guest
-  writes go to a persistent `<image>.cow` overlay next to them.
-- `RHETSIM_INITRD=` (empty) boots without the platform initramfs. Point it at
-  the distribution initrd for a cloud-init/systemd boot; cloud images also
-  need a NoCloud seed disk to provide login credentials.
-- `init=/bin/bash` gives a minimal shell as PID 1; drop `--batch` to use the
-  console interactively.
+- `build` also builds the OpenSBI variant with `FW_JUMP_FDT_ADDR=fdt_addr` and
+  installs it as `bin/fw_jump.distro.bin`; the default OpenSBI FDT relocation
+  (`0x82200000`) overlaps a large distribution kernel.
+- `start` reads `[distro]` from the materialized instance config and adds
+  `--memory`, `--virtio-blk`, `--dtb-addr` and `--append` unless the
+  corresponding simulator flag or `RHETSIM_*` override is given.
+- `start --platform` (or `RHETSIM_BOOT=platform`) boots the built platform
+  Image/initramfs; `test boot`, `test boot-matrix` and `bench` use that mode.
+- `--batch --steps 4000000000` for a non-interactive boot. For a
+  cloud-init/systemd boot, remove `init=/bin/bash` from `append` and set
+  `initrd` for a distribution initrd (cloud images also need a NoCloud seed
+  disk for login credentials).
+- Raw images are written in place; qcow2 images stay read-only and guest writes
+  go to a persistent `<image>.cow` overlay next to them.
+- `[distro]` paths are host-local and are not build inputs. After editing them
+  run `./run.sh update riscv-virt-advanced`; rebuild when `fdt_addr` changes so
+  `bin/fw_jump.distro.bin` matches.

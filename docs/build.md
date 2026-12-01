@@ -81,6 +81,16 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   to `bin/<dtb>`; `start` uses those by default, and `RHETSIM_MANIFEST` /
   `RHETSIM_DTB` still override. Change the profile with `./run.sh update` after
   editing the definition, then rebuild.
+- The boot target comes from `[run] boot` in `instance.toml`: `platform`
+  (default) boots the built Image/initramfs, while `distro` boots the host-local
+  `[distro] image`/`kernel` as a virtio-mmio disk using `memory`, `fdt_addr` and
+  `append` (plus optional `initrd`). `build` also materializes
+  `bin/fw_jump.distro.bin` with `FW_JUMP_FDT_ADDR=$fdt_addr`; `start` applies
+  the `[distro]` flags unless an explicit simulator flag or `RHETSIM_*`
+  override is given. `start --platform` / `--distro` (or `RHETSIM_BOOT`)
+  overrides the configured mode. The `[distro]` inputs are runtime resources,
+  not build inputs; edit them and run `./run.sh update`, rebuilding if
+  `fdt_addr` changed.
 - The simulator source also ships layered SoC / Board / Machine compositions
   under `platforms/reference/server/topology/` (`riscv-virt`, `advanced`,
   `k230`, `visionfive2`). Dev-platform builds still materialize the flat
