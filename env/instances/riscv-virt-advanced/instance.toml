@@ -1,0 +1,22 @@
+name = "riscv-virt-advanced"
+description = "RV64IMAFDC (advanced profile), 2 harts, Linux + BusyBox initramfs"
+
+[source]
+worktrees = ["rhetsim"]
+
+[platform]
+# `advanced` selects the simulator's reference platform
+# platforms/reference/server/riscv-virt-advanced.{toml,dtb}: two harts with the
+# complete standard CPU profile (rv64imafdc_...), so an lp64d userland can run.
+# The build copies them to the standard bin names (platform.toml,
+# riscv-virt.dtb) that the run/test scripts expect.
+profile = "advanced"
+
+[kernel]
+# Base config; kernel.fragment turns CONFIG_FPU on (the defconfig sets it off).
+defconfig = "rv64imac_defconfig"
+fragments = ["smp-2hart.config", "initramfs.config"]
+
+[run]
+jit = true
+trace = ["int", "plic"]

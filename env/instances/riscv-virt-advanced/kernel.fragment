@@ -1,0 +1,9 @@
+# Instance-specific kernel options, appended after the global defconfig.
+# Keep in sync with env/configs/linux/fragments/smp-2hart.config.
+CONFIG_SMP=y
+CONFIG_NR_CPUS=64
+
+# The advanced CPU profile advertises F/D, but the base defconfig sets
+# CONFIG_FPU=n. Enable it so the kernel saves/restores FP state and lp64d
+# userlands (distribution rootfs images) can run.
+CONFIG_FPU=y
