@@ -16,8 +16,8 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `f08fcef`, SoC ring `aef102b`, compressed-qcow2 tail fix `ea43032`, SoC
 driver M3 `2bef7d7`, SoC DMA M4 `9e24483`/`7def98e`, SoC four-hart inner
 dataplane M5-A `5de78da`/`ea405f8`, inner OpenSBI/Linux M5-B `7391aca`,
-merged into `dev` and pushed, endpoint virtio-blk M5-C `46c14d6` on local
-branch `hetero-m5-virtio`); the `x86-kvm` task branch is merged into local
+merged into `dev` and pushed, endpoint virtio-blk M5-C `46c14d6` merged into
+local `dev`, not pushed); the `x86-kvm` task branch is merged into local
 `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.

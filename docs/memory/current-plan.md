@@ -2,11 +2,12 @@
 
 ## Snapshot (2026-12-01)
 
-- rhetsim `dev` = `7391aca` (pushed; M5-A commits `5de78da`, `ea405f8`
-  merged from `hetero-m5-inner`; M5-B `7391aca` merged from `hetero-m5-os`).
-  M5-C `46c14d6` is on local branch `hetero-m5-virtio`, not yet merged/pushed;
-  dev-platform `main` currently pins `7391aca`. The `x86-kvm`,
-  `hetero-m5-os` and `hetero-m5-virtio` task branches are kept.
+- rhetsim `dev` = `46c14d6` (M5-A `5de78da`/`ea405f8` merged from
+  `hetero-m5-inner`; M5-B `7391aca` merged from `hetero-m5-os`; M5-C
+  `46c14d6` merged from `hetero-m5-virtio`). `origin/dev` is still
+  `7391aca`; M5-C is not pushed. Dev-platform `main` pins `7391aca` until
+  M5-C is published. The `x86-kvm`, `hetero-m5-os` and `hetero-m5-virtio`
+  task branches are kept.
 - The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-C: the
   machine boots a 4-hart bare-metal SoC behind a PCIe root port, with the
   M1-M3 shared window/ring/MSI-X ABI unchanged plus a DMA engine, a
@@ -29,9 +30,9 @@
   `dtc` for the inner-OS DTB. The smoke is fail-fast only with
   `--require-driver`; otherwise it builds the example and skips module
   checks.
-- Remote state: rhetsim `origin/dev` = `7391aca`; `main` remains the stable
-  line and was not pushed with `dev`. M5-C is local. The `hetero-m5-inner`
-  and `hetero-m5-os` task branches stay local after their fast-forward
+- Remote state: rhetsim `origin/dev` = `7391aca`, local `dev` = `46c14d6`
+  (M5-C merge, unpushed); `main` remains the stable line and was not pushed
+  with `dev`. The M5 task branches stay local after their fast-forward
   merges.
 
 ## Follow-up plan (after hetero M5-B)
