@@ -18,7 +18,7 @@ esac
 required=(git make gcc bison flex bc python3 cargo rustc flock cpio file sha256sum tar curl
           pkg-config riscv64-linux-gnu-gcc riscv64-linux-gnu-ar riscv64-linux-gnu-objcopy
           riscv64-linux-gnu-nm)
-optional=(tmux jq zstd xz bzip2)
+optional=(tmux jq zstd xz bzip2 gcc-12)
 
 missing=0
 [ "$QUIET" -eq 1 ] || echo "Required:"

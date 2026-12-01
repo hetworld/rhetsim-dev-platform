@@ -1,0 +1,37 @@
+name: hetero-uapi
+
+# Compile the heterogeneous SoC guest UAPI header, its static example and the
+# compile-time ABI assertions. This runs on a stock runner and does not need
+# /dev/kvm or the host kernel headers.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uapi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the rhetsim UAPI package
+        run: |
+          git clone --depth 1 --branch dev \
+            https://github.com/hetworld/rhetsim.git "$RUNNER_TEMP/rhetsim"
+
+      - name: Build example and UAPI assertions
+        env:
+          RHETSIM_SRC: ${{ runner.temp }}/rhetsim
+        run: ./scripts/build-hetero-driver.sh --example-only
+
+      - name: Run UAPI assertions
+        run: |
+          driver_dir="$(RHETSIM_SRC="$RUNNER_TEMP/rhetsim" \
+            ./scripts/build-hetero-driver.sh --example-only)"
+          "$driver_dir/uapi_assert"

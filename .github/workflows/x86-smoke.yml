@@ -26,6 +26,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || vars.X86_SMOKE_ENABLED == 'true'
     runs-on: [self-hosted, linux, x86_64, kvm]
     timeout-minutes: 60
+    env:
+      X86_SMOKE_REQUIRE_DRIVER: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -34,6 +36,14 @@ jobs:
           test -e /dev/kvm
           test -r /dev/kvm
           test -w /dev/kvm
+
+      - name: Check guest driver toolchain
+        run: |
+          command -v gcc-12
+          test -d "/lib/modules/$(uname -r)/build" || {
+              echo "kernel headers for $(uname -r) are required for hetero_pci.ko" >&2
+              exit 1
+          }
 
       # The simulator links libslirp for user-mode networking. The runner
       # administrator must install libslirp-dev and libglib2.0-dev once.

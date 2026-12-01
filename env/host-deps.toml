@@ -30,3 +30,7 @@ jq = "JSON tooling"
 zstd = "faster archives"
 xz = "extract gcc source"
 bzip2 = "extract BusyBox source"
+gcc-12 = "build hetero_pci.ko against host kernel headers"
+# The x86 smoke test also needs /lib/modules/$(uname -r)/build to build the
+# heterogeneous SoC guest module; --example-only and X86_SMOKE_REQUIRE_DRIVER=0
+# build the user-space parts without it.

@@ -27,6 +27,8 @@ for f in \
     tools/bench/README.md \
     scripts/build-bench.sh \
     scripts/build-bench-initramfs.sh \
+    scripts/build-hetero-driver.sh \
+    scripts/tests/x86-smoke.sh \
     .claude/skills/bootstrap/SKILL.md \
     .claude/skills/build/SKILL.md \
     .claude/skills/run-debug/SKILL.md \
