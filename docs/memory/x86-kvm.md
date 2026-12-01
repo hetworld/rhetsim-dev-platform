@@ -14,8 +14,8 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `e5ac009`, libslirp user-mode networking `6ef0ef4`, PCIe root complex
 `6640ac5`, PNP0A08 + `_OSC` `3c85488`, heterogeneous RISC-V SoC M1
 `f08fcef`, SoC ring `aef102b`, compressed-qcow2 tail fix `ea43032`, SoC
-driver M3 `2bef7d7`, SoC DMA M4 `9e24483`/`7def98e` on local `dev`); the
-`x86-kvm` task branch is merged into local `dev`. Quick mode is
+driver M3 `2bef7d7`, SoC DMA M4 `9e24483`/`7def98e`); the `x86-kvm` task
+branch is merged into local `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 

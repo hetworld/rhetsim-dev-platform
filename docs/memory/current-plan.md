@@ -2,10 +2,10 @@
 
 ## Snapshot (2026-12-01)
 
-- rhetsim local `dev` = `7def98e` (not pushed; M4 commits `9e24483`,
-  `7def98e` merged from `hetero-m4-dma`). dev-platform local `main` has the
-  matching smoke/build/docs commits; the `env/versions.toml` pin still points
-  at `2bef7d7` until the rhetsim commits are pushed. The `x86-kvm` task
+- rhetsim `dev` = `7def98e` (pushed; M4 commits `9e24483`, `7def98e` merged
+  from `hetero-m4-dma`). Dev-platform local `main` has the matching
+  build/smoke/docs commits and the `env/versions.toml` pin now points at
+  `7def98e`; the dev-platform commits are not pushed yet. The `x86-kvm` task
   branch is merged into local `dev` and kept.
 - The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M4: the
   machine boots a 4-hart bare-metal SoC behind a PCIe root port, with the
