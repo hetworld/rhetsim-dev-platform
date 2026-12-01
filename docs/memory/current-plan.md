@@ -2,11 +2,11 @@
 
 ## Snapshot (2026-12-01)
 
-- rhetsim `dev` = `7def98e` (pushed; M4 commits `9e24483`, `7def98e`).
-  M5-A is merged into local `dev` from `hetero-m5-inner` (not pushed; the
-  pin still points at `7def98e`). Dev-platform local `main` has the matching
-  build/smoke/docs commits; the dev-platform commits are not pushed yet. The
-  `x86-kvm` task branch is merged into local `dev` and kept.
+- rhetsim `dev` = `ea405f8` (pushed; M5-A commits `5de78da`, `ea405f8`
+  merged from `hetero-m5-inner`). Dev-platform local `main` has the matching
+  build/smoke/docs/pin commits; `env/versions.toml` pins `ea405f8` and the
+  dev-platform commits are being published with this change. The `x86-kvm`
+  task branch is merged into local `dev` and kept.
 - The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-A: the
   machine boots a 4-hart bare-metal SoC behind a PCIe root port, with the
   M1-M3 shared window/ring/MSI-X ABI unchanged plus a DMA engine, a
@@ -23,8 +23,8 @@
   The smoke is fail-fast only with `--require-driver`; otherwise it builds
   the example and skips module checks.
 - Remote state: rhetsim `main` remains the stable line and was not pushed
-  with `dev`; the M5-A task branch stays local until the task is merged and
-  published.
+  with `dev`; the M5-A task branch stays local after its fast-forward merge
+  into `dev`.
 
 ## Follow-up plan (after hetero M5-A)
 

@@ -8,8 +8,9 @@ metadata:
 # Heterogeneous PCIe RISC-V SoC (M1-M5)
 
 Implemented on rhetsim `dev` (M1 `f08fcef`, M2 `aef102b`, M3 `2bef7d7`;
-M4 `9e24483` device and `7def98e` driver package, pushed; M5-A merged into
-local `dev` from `hetero-m5-inner`, not yet pushed). An x86 KVM machine can
+M4 `9e24483` device and `7def98e` driver package, pushed; M5-A `5de78da`
+device/firmware and `ea405f8` UAPI/driver, pushed; the dev-platform pin is
+`ea405f8`). An x86 KVM machine can
 attach a PCIe endpoint (`1b36:5256`, class 0x0b4000) that contains an
 independent four-hart RV64 bare-metal SoC. The device is attached with quick
 `--riscv-soc` or manifest `riscv_soc = true` and lands behind the next PCIe
