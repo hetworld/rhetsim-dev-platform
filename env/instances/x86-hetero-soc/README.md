@@ -18,7 +18,11 @@ artifacts, run logs and session state live.
 
 - left pane: the outer x86 Linux console (COM1 kernel log + virtio-console
   shell);
-- right pane: the inner RISC-V Linux UART (`logs/inner-uart.log`).
+- right pane: the inner RISC-V Linux UART (`logs/inner-uart.log`); it is
+  **output only** and does not accept keyboard input. Typing there is ignored
+  (the pane header says so). Use the left pane for commands and the vDPA
+  setup; the M5-D service is driven through the endpoint, not the inner
+  console.
 
 The default `shell` scenario uses the M5-E2 topology (`riscv_soc_vdpa` plus
 the M5-D inner OS): the endpoint is already visible as `/dev/vdb` through
