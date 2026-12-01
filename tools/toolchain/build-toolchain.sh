@@ -60,7 +60,7 @@ PATCHER="$ROOT/tools/toolchain/patch_elf_abi.py" \
 cp "$tmp/libgcc-soft/libgcc-soft.a" "$tmp/sysroot/lib/libgcc.a"
 
 log "installing musl-gcc specs and wrapper"
-cp "$ENV_DIR/configs/musl/musl-gcc.specs.in" "$tmp/sysroot/lib/musl-gcc.specs.in"
+cp "$ROOT/tools/toolchain/configs/musl/musl-gcc.specs.in" "$tmp/sysroot/lib/musl-gcc.specs.in"
 sed "s|@SYSROOT@|$tmp/sysroot|g" \
     "$ROOT/tools/toolchain/configs/musl/musl-gcc.specs.in" > "$tmp/sysroot/lib/musl-gcc.specs"
 # The wrapper generates a specs file from the template at run time so the
