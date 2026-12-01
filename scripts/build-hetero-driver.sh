@@ -59,8 +59,11 @@ kernel_release="$(uname -r)"
 inputs=()
 while IFS= read -r file; do
     inputs+=("${file#"$SRC"/}:$(sha256_of "$file")")
-done < <(find "$SRC" -type f -not -name '*.ko' -not -name 'hetero-test' \
-    -not -name 'uapi_assert' | sort)
+done < <(find "$SRC" -type f \
+    -not -name '*.ko' -not -name '*.o' -not -name '*.mod' -not -name '*.mod.c' \
+    -not -name '*.cmd' -not -name 'hetero-test' -not -name 'uapi_assert' \
+    -not -name 'Module.symvers' -not -name 'modules.order' \
+    -not -path '*/.tmp_versions/*' | sort)
 if [ "$build_module" -eq 1 ]; then
     kdir_id="$(readlink -f "$KDIR")"
 else
@@ -88,7 +91,10 @@ rm -rf "$out_dir"
 mkdir -p "$src_dir"
 cp -a "$SRC"/. "$src_dir"/
 # A previous manual build in the source tree must not leak into the cache.
-rm -f "$src_dir/hetero-test" "$src_dir/uapi_assert" "$src_dir/hetero_pci.ko"
+rm -f "$src_dir/hetero-test" "$src_dir/uapi_assert" "$src_dir/hetero_pci.ko" \
+    "$src_dir"/*.o "$src_dir"/*.mod "$src_dir"/*.mod.c "$src_dir"/*.cmd \
+    "$src_dir"/.*.cmd "$src_dir/Module.symvers" "$src_dir/modules.order"
+rm -rf "$src_dir/.tmp_versions"
 
 log "building guest driver example ($build_id)" >&2
 make -C "$src_dir" example uapi CC="$HETERO_CC" \
