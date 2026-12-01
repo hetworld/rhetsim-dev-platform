@@ -176,18 +176,25 @@ into `bin/scenarios/`. There is no RISC-V endpoint, inner OS bundle or tmux
 split view (`[machine] tmux = "false"`), so `start` attaches the simulator
 directly to the terminal.
 
+The instance defaults to `[run] boot = "distro"`: `start` reads `[distro]
+image/kernel/initrd/memory/append`, materializes a manifest under
+`run/sessions/<run-id>/manifest.toml`, attaches the image as virtio-blk and
+optionally adds a virtio-pci NIC from `[net] backend`. `--platform` selects
+the built BusyBox scenarios instead.
+
 ```bash
 ./run.sh create x86-kvm
 ./run.sh build  x86-kvm
-./run.sh start  x86-kvm                          # interactive shell
-./run.sh start  x86-kvm --scenario boot --batch  # boot markers + ACPI poweroff
+./run.sh start  x86-kvm                                  # [distro] qcow2
+./run.sh start  x86-kvm --platform                       # interactive BusyBox shell
+./run.sh start  x86-kvm --platform --scenario boot --batch
 ```
 
 The `shell` scenario runs an interactive BusyBox shell on the virtio console;
 `boot` checks `/dev/vda` and `/dev/hvc0`, prints
-`RHETSIM_INSTANCE_STATUS=0|1`, and powers off. Kernel resolution follows
-`scripts/lib/x86.sh`: `RHETSIM_X86_KERNEL`, then `/boot/vmlinuz-$(uname -r)`,
-then the cached linux-image package. See
+`RHETSIM_INSTANCE_STATUS=0|1`, and powers off. Kernel resolution for the
+platform build follows `scripts/lib/x86.sh`: `RHETSIM_X86_KERNEL`, then
+`/boot/vmlinuz-$(uname -r)`, then the cached linux-image package. See
 [env/instances/x86-kvm/README.md](../env/instances/x86-kvm/README.md).
 
 Simulator validation:

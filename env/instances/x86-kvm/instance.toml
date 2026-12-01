@@ -1,5 +1,5 @@
 name = "x86-kvm"
-description = "Plain x86 KVM Linux VM (host bzImage + BusyBox ext4 rootfs + virtio)"
+description = "Plain x86 KVM Linux VM (distribution qcow2 or built BusyBox platform)"
 
 # The x86 KVM backend does not use OpenSBI/Image/DTB. The build resolves a host
 # bzImage, builds a minimal BusyBox ext4 rootfs and copies the scenario
@@ -14,5 +14,25 @@ tmux = "false"
 worktrees = ["rhetsim"]
 
 [run]
+# `distro` boots the [distro] qcow2 below; `--platform` boots the built
+# BusyBox scenarios from bin/scenarios instead.
+boot = "distro"
 scenario = "shell"
 time_ns = "3600000000000"
+
+# Host-local runtime inputs, read at start (not build inputs). The kernel and
+# initramfs were extracted from the image's /boot partition; `append` keeps the
+# image's root UUID, moves the console to virtio-console for host input, and
+# boots a recovery shell as PID 1. Remove init=/bin/bash for a normal
+# systemd/cloud-init boot (the image then needs a cloud-init seed for login).
+[distro]
+image = "/home/leo/leo/file/img/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
+kernel = "/home/leo/leo/file/img/almalinux-boot/vmlinuz-5.14.0-741.22.1.el9_9.x86_64"
+initrd = "/home/leo/leo/file/img/almalinux-boot/initramfs-5.14.0-741.22.1.el9_9.x86_64.img"
+memory = "2G"
+append = "root=UUID=a5b96a44-a273-44af-9517-d2e57b4e87ad rw console=ttyS0,115200n8 console=hvc0 rd.driver.pre=virtio_console init=/bin/bash selinux=0 no_timer_check biosdevname=0 net.ifnames=0"
+
+# The x86 distro manifest always attaches a virtio-pci NIC; `transport` is a
+# RISC-V-only setting and is ignored here. Leave backend empty for no NIC.
+[net]
+backend = "user"

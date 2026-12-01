@@ -37,10 +37,12 @@ Everything else is passed to rhetsim-cli, e.g. --batch, --steps N, --trace ...,
 --no-jit, --log-level debug.
 
 The boot mode comes from config/instance.toml ([run] boot, default "platform");
---platform/--distro (or RHETSIM_BOOT) override it. In distro mode the run uses
-[distro] image/kernel/initrd/memory/fdt_addr/append unless the corresponding
-simulator flag or RHETSIM_* override is given, and build materializes the
-matching OpenSBI variant as bin/fw_jump.distro.bin.
+--platform/--distro (or RHETSIM_BOOT) override it. RISC-V distro boots use
+[distro] image/kernel/initrd/memory/fdt_addr/append unless a simulator flag or
+RHETSIM_* override replaces them, and build materializes the matching OpenSBI
+variant as bin/fw_jump.distro.bin. The x86 distro path materializes a run
+manifest from [distro] image/kernel/initrd/memory/append; RHETSIM_MANIFEST
+replaces that manifest entirely.
 
 The platform profile comes from config/instance.toml ([platform] profile) and
 build materializes its manifest and DTB in bin/. Artifacts come from
@@ -77,9 +79,6 @@ ws="$(instance_workspace "$INSTANCE")"
 load_instance_env "$INSTANCE"
 
 machine_type="$(instance_machine_type "$INSTANCE")"
-if [ "$machine_type" = "x86-kvm" ] && [ "$BOOT_MODE" = "distro" ]; then
-    die "--distro is only supported for RISC-V instances"
-fi
 if [ "$machine_type" = "x86-kvm" ] &&
     [ "$(instance_machine_tmux "$INSTANCE")" != "false" ] &&
     [ "${RHETSIM_NO_TMUX:-0}" != "1" ] && [ -t 1 ]; then
@@ -104,13 +103,38 @@ if [ "$machine_type" = "x86-kvm" ]; then
     fi
     scenario="${SCENARIO:-$(instance_run_scenario "$INSTANCE")}"
     BIN="${RHETSIM_BIN:-$ws/bin/rhetsim-cli}"
+    boot_mode="$BOOT_MODE"
+    if [ -z "$boot_mode" ]; then
+        boot_mode="$(instance_run_boot "$INSTANCE")"
+    fi
+    case "$boot_mode" in
+        platform|distro) ;;
+        *) die "invalid boot mode '$boot_mode' (expected platform or distro)" ;;
+    esac
     if [ -n "${RHETSIM_MANIFEST:-}" ]; then
         MANIFEST="$RHETSIM_MANIFEST"
+    elif [ "$boot_mode" = "distro" ]; then
+        [ -z "$SCENARIO" ] ||
+            die "--scenario selects a built x86 scenario; use --platform to boot it"
+        MANIFEST="" # materialized from [distro] after the run session exists
     else
         MANIFEST="$ws/bin/scenarios/$scenario.toml"
     fi
+    if [ "$boot_mode" = "distro" ] && [ -z "${RHETSIM_MANIFEST:-}" ]; then
+        distro_image="$(instance_distro_get "$INSTANCE" image)"
+        distro_kernel="$(instance_distro_get "$INSTANCE" kernel)"
+        distro_initrd="$(instance_distro_get "$INSTANCE" initrd)"
+        distro_memory="$(instance_distro_get "$INSTANCE" memory 2G)"
+        distro_append="$(instance_distro_get "$INSTANCE" append "console=ttyS0 console=hvc0 root=/dev/vda rw init=/bin/bash")"
+        distro_net="$(instance_net_backend "$INSTANCE")"
+        [ -n "$distro_image" ] || die "boot=distro requires [distro] image"
+        [ -n "$distro_kernel" ] || die "boot=distro requires [distro] kernel"
+        require_file "$distro_image"
+        require_file "$distro_kernel"
+        [ -z "$distro_initrd" ] || require_file "$distro_initrd"
+    fi
     require_file "$BIN"
-    require_file "$MANIFEST"
+    [ -z "$MANIFEST" ] || require_file "$MANIFEST"
     [ -x "$BIN" ] || die "simulator is not executable: $BIN"
 else
     [ -z "$SCENARIO" ] || die "--scenario is only supported by x86-kvm instances"
@@ -260,6 +284,50 @@ logdir="$ws/logs/$RUN_ID"
 mkdir -p "$session" "$logdir"
 ln -sfn "$RUN_ID" "$ws/logs/latest"
 
+if [ "$machine_type" = "x86-kvm" ] && [ -z "$MANIFEST" ]; then
+    MANIFEST="$session/manifest.toml"
+    python3 - "$MANIFEST" "$distro_kernel" "$distro_initrd" "$distro_image" \
+        "$distro_memory" "$distro_append" "$distro_net" <<'PY'
+import json
+import re
+import sys
+
+path, kernel, initrd, image, memory, append, net = sys.argv[1:]
+match = re.fullmatch(r"\s*(\d+)\s*([KMG]?)i?B?\s*", memory, re.IGNORECASE)
+if not match:
+    raise SystemExit(f"invalid [distro] memory size: {memory!r}")
+value = int(match.group(1))
+unit = match.group(2).upper()
+factors = {"": 1024 * 1024, "K": 1024, "M": 1024 * 1024, "G": 1024 * 1024 * 1024}
+memory_size = value * factors[unit]
+
+lines = [
+    'name = "x86-kvm-distro"',
+    "",
+    "[[units]]",
+    'id = "cpu0"',
+    'kind = "rhetsim-cpu-x86"',
+    'backend = "kvm"',
+    "",
+    "[units.config]",
+    f"cmdline = {json.dumps(append)}",
+    f"memory_size = {memory_size}",
+    f"payload = {json.dumps(kernel)}",
+]
+if initrd:
+    lines.append(f"initrd = {json.dumps(initrd)}")
+lines.append(f"virtio_blk = [{json.dumps(image)}]")
+lines.extend(["virtio_console = true", "virtio_rng = true"])
+if net:
+    lines.extend(["virtio_net = true", f"net_backend = {json.dumps(net)}"])
+lines.extend(["console = true", ""])
+with open(path, "w", encoding="utf-8") as handle:
+    handle.write("\n".join(lines))
+PY
+    require_file "$MANIFEST"
+    log "x86 distro manifest: $MANIFEST"
+fi
+
 cd "$ROOT"
 
 batch=0
@@ -326,7 +394,13 @@ with open(path, "w", encoding="utf-8") as f:
 PY
 
 if [ "$machine_type" = "x86-kvm" ]; then
-    log "instance=$INSTANCE machine=x86-kvm scenario=$scenario run_id=$RUN_ID"
+    if [ -n "${RHETSIM_MANIFEST:-}" ]; then
+        log "instance=$INSTANCE machine=x86-kvm manifest=$MANIFEST run_id=$RUN_ID"
+    elif [ "$boot_mode" = "distro" ]; then
+        log "instance=$INSTANCE machine=x86-kvm boot=distro run_id=$RUN_ID"
+    else
+        log "instance=$INSTANCE machine=x86-kvm boot=$boot_mode scenario=$scenario run_id=$RUN_ID"
+    fi
 else
     effective_profile="$profile"
     if [ -n "${RHETSIM_MANIFEST:-}" ] || [ -n "${RHETSIM_DTB:-}" ]; then
