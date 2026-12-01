@@ -292,6 +292,10 @@ if /bin/busybox grep -q "rhetsim.hetero=1" /proc/cmdline; then
     else
         echo RHETSIM_X86_SMOKE_HETERO_MISSING
     fi
+    if [ -f /hetero-msix.ko ]; then
+        /bin/busybox insmod /hetero-msix.ko
+        echo "RHETSIM_X86_SMOKE_HETERO_MSIX_STATUS=$?"
+    fi
 fi
 if /bin/busybox grep -q "rhetsim.usernet=1" /proc/cmdline; then
     http_port=$(
@@ -433,6 +437,30 @@ int main(void) {
         return 1;
     }
     printf("HETERO_DOORBELL_OK\n");
+
+    volatile uint64_t *req = (volatile uint64_t *)(bar + WINDOW_OFFSET + 0x40);
+    volatile uint64_t *cmp = (volatile uint64_t *)(bar + WINDOW_OFFSET + 0x140);
+    req[0] = 5;
+    req[1] = 6;
+    req[2] = 100;
+    req[3] = 200;
+    *(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x34) = 2;
+    __sync_synchronize();
+    regs[2] = 0xAA55;
+    for (i = 0; i < 5000; i++) {
+        if (*(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x3c) >= 2) break;
+        usleep(1000);
+    }
+    if (*(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x3c) < 2 || cmp[0] != 11 || cmp[2] != 300) {
+        printf("HETERO_RING_BAD req_tail=%u req_head=%u cmp_tail=%u cmp0=0x%llx cmp2=0x%llx echo=0x%llx\n",
+               *(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x34),
+               *(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x30),
+               *(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x3c),
+               (unsigned long long)cmp[0], (unsigned long long)cmp[2],
+               (unsigned long long)shared[1]);
+        return 1;
+    }
+    printf("HETERO_RING_OK\n");
     return 0;
 }
 HETERO_C
@@ -440,6 +468,178 @@ HETERO_C
         chmod 755 "$HETERO_TEST"
     else
         rm -f "$HETERO_TEST"
+    fi
+fi
+
+# Optional guest kernel module: enables MSI-X, submits the same ring requests
+# and waits for the interrupt. The kernel headers were built with gcc-12, so
+# the module is only built when a compatible compiler is available.
+HETERO_MOD="$WORK/rootfs/hetero-msix.ko"
+HETERO_CC="${HETERO_CC:-$(command -v gcc-12 2>/dev/null || true)}"
+HETERO_BUILD="/lib/modules/$(uname -r)/build"
+if [ -n "$HETERO_CC" ] && [ -d "$HETERO_BUILD" ]; then
+    mkdir -p "$WORK/hetero-mod"
+    cat > "$WORK/hetero-mod/hetero_msix.c" <<'HETERO_MOD_C'
+#include <linux/completion.h>
+#include <linux/delay.h>
+#include <linux/interrupt.h>
+#include <linux/io.h>
+#include <linux/module.h>
+#include <linux/pci.h>
+
+#define HETERO_VENDOR 0x1b36
+#define HETERO_DEVICE 0x5256
+#define BAR_SIZE 0x100000
+#define WINDOW_OFFSET 0x1000
+#define REG_DOORBELL 0x08
+#define REQ_TAIL (WINDOW_OFFSET + 0x34)
+#define CMP_TAIL (WINDOW_OFFSET + 0x3c)
+#define REQ_RING (WINDOW_OFFSET + 0x40)
+#define CMP_RING (WINDOW_OFFSET + 0x140)
+#define HETERO_MAGIC 0x52534f43u
+#define HETERO_DONE 0x52534f44ULL
+
+static int irq_hits;
+static struct completion irq_seen;
+
+static irqreturn_t hetero_irq(int irq, void *data)
+{
+	(void)irq;
+	(void)data;
+	irq_hits++;
+	complete(&irq_seen);
+	return IRQ_HANDLED;
+}
+
+static int hetero_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+{
+	const u64 arg0[3] = { 2, 10, 0x100 };
+	const u64 arg1[3] = { 3, 20, 0x200 };
+	const u64 want[3] = { 5, 30, 0x300 };
+	void __iomem *bar;
+	int ret, i, ok = 1, seen;
+	u64 done = 0;
+	u32 cmp = 0, req_base = 0, cmp_base = 0;
+
+	(void)id;
+	ret = pci_enable_device(pdev);
+	if (ret)
+		return ret;
+	pci_set_master(pdev);
+	bar = pci_iomap(pdev, 0, BAR_SIZE);
+	if (!bar) {
+		ret = -ENOMEM;
+		goto err_disable;
+	}
+	if (ioread32(bar) != HETERO_MAGIC) {
+		pr_err("hetero: bad BAR magic\n");
+		ret = -ENODEV;
+		goto err_unmap;
+	}
+	ret = pci_alloc_irq_vectors(pdev, 1, 1, PCI_IRQ_MSIX);
+	if (ret < 0) {
+		pr_err("hetero: pci_alloc_irq_vectors failed: %d\n", ret);
+		goto err_unmap;
+	}
+	init_completion(&irq_seen);
+	ret = request_irq(pci_irq_vector(pdev, 0), hetero_irq, 0,
+			  "hetero-riscv-soc", NULL);
+	if (ret) {
+		pr_err("hetero: request_irq failed: %d\n", ret);
+		goto err_vectors;
+	}
+	for (i = 0; i < 3000; i++) {
+		done = readq(bar + WINDOW_OFFSET);
+		if (done == HETERO_DONE)
+			break;
+		msleep(1);
+	}
+	if (done != HETERO_DONE) {
+		pr_err("hetero: firmware DONE missing\n");
+		ret = -ETIMEDOUT;
+		goto err_irq;
+	}
+	req_base = ioread32(bar + REQ_TAIL);
+	cmp_base = ioread32(bar + CMP_TAIL);
+	for (i = 0; i < 3; i++) {
+		u32 slot = (req_base + i) & 15;
+		writeq(arg0[i], bar + REQ_RING + slot * 16);
+		writeq(arg1[i], bar + REQ_RING + slot * 16 + 8);
+	}
+	wmb();
+	iowrite32(req_base + 3, bar + REQ_TAIL);
+	wmb();
+	iowrite32(0x55, bar + REG_DOORBELL);
+	for (i = 0; i < 3000; i++) {
+		cmp = ioread32(bar + CMP_TAIL);
+		if (cmp >= cmp_base + 3)
+			break;
+		msleep(1);
+	}
+	seen = wait_for_completion_timeout(&irq_seen, msecs_to_jiffies(1000));
+	for (i = 0; i < 3; i++) {
+		u32 slot = (cmp_base + i) & 15;
+		u64 result = readq(bar + CMP_RING + slot * 16);
+		u64 status = readq(bar + CMP_RING + slot * 16 + 8);
+		if (result != want[i] || status != 0)
+			ok = 0;
+	}
+	if (seen <= 0) {
+		pr_err("hetero: no MSI-X interrupt (irqs=%d)\n", irq_hits);
+		ok = 0;
+	}
+	pr_info("hetero: HETERO_MSIX_OK irqs=%d cmp=%u\n", irq_hits, cmp);
+	pr_info("hetero: %s\n", ok ? "HETERO_RING_OK" : "HETERO_RING_BAD");
+	if (!ok) {
+		ret = -EIO;
+		goto err_irq;
+	}
+	return 0;
+
+err_irq:
+	free_irq(pci_irq_vector(pdev, 0), NULL);
+err_vectors:
+	pci_free_irq_vectors(pdev);
+err_unmap:
+	pci_iounmap(pdev, bar);
+err_disable:
+	pci_disable_device(pdev);
+	return ret;
+}
+
+static void hetero_remove(struct pci_dev *pdev)
+{
+	free_irq(pci_irq_vector(pdev, 0), NULL);
+	pci_free_irq_vectors(pdev);
+	pci_iounmap(pdev, pci_iomap(pdev, 0, BAR_SIZE));
+	pci_disable_device(pdev);
+}
+
+static const struct pci_device_id hetero_ids[] = {
+	{ PCI_DEVICE(HETERO_VENDOR, HETERO_DEVICE) },
+	{ 0 }
+};
+MODULE_DEVICE_TABLE(pci, hetero_ids);
+
+static struct pci_driver hetero_driver = {
+	.name = "hetero-riscv-soc",
+	.id_table = hetero_ids,
+	.probe = hetero_probe,
+	.remove = hetero_remove,
+};
+module_pci_driver(hetero_driver);
+
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("RhetSim heterogeneous RISC-V SoC PCIe endpoint test");
+HETERO_MOD_C
+    cat > "$WORK/hetero-mod/Makefile" <<'HETERO_MOD_MK'
+obj-m := hetero_msix.o
+HETERO_MOD_MK
+    if make -C "$HETERO_BUILD" M="$WORK/hetero-mod" CC="$HETERO_CC" modules \
+        >"$WORK/hetero-mod.log" 2>&1; then
+        cp "$WORK/hetero-mod/hetero_msix.ko" "$HETERO_MOD"
+    else
+        log "SKIP: hetero MSI-X module build failed (see $WORK/hetero-mod.log)"
     fi
 fi
 
@@ -580,7 +780,12 @@ if [ -x "$HETERO_TEST" ]; then
     expect_marker "$LAST_LOG" "HETERO_DONE_OK"
     expect_marker "$LAST_LOG" "HETERO_HARTS=0xf"
     expect_marker "$LAST_LOG" "HETERO_DOORBELL_OK"
+    expect_marker "$LAST_LOG" "HETERO_RING_OK"
     expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HETERO_STATUS=0"
+    if [ -f "$HETERO_MOD" ]; then
+        expect_marker "$LAST_LOG" "HETERO_MSIX_OK"
+        expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HETERO_MSIX_STATUS=0"
+    fi
 else
     log "SKIP: heterogeneous boot (static gcc unavailable)"
 fi
@@ -628,6 +833,11 @@ expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_PERSIST_EXISTING"
 expect_marker "$LAST_LOG" "HETERO_DONE_OK"
 expect_marker "$LAST_LOG" "HETERO_HARTS=0xf"
 expect_marker "$LAST_LOG" "HETERO_DOORBELL_OK"
+expect_marker "$LAST_LOG" "HETERO_RING_OK"
+if [ -f "$HETERO_MOD" ]; then
+    expect_marker "$LAST_LOG" "HETERO_MSIX_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HETERO_MSIX_STATUS=0"
+fi
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
 expect_marker "$LAST_LOG" "reboot: Power down"
 
