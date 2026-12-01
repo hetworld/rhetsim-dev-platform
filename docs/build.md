@@ -101,6 +101,12 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   `tap[:NAME]`. `start` passes `--virtio-net --net-backend <backend>` unless
   the caller already provided those flags. User mode exposes `10.0.2.0/24`
   (guest `10.0.2.15`, gateway `10.0.2.2`) on top of libslirp.
+- `[pcie] net_backend` exposes the QEMU-virt PCIe host bridge (ECAM
+  `0x3000_0000`, 32-bit memory window `0x4000_0000`) and attaches one
+  virtio-pci NIC behind root port `00:04.0`. The DTB describes no MSI
+  controller, so the guest uses the root port's INTx line (PLIC source 32).
+  Backend values match `[net]`; `--pci-virtio-net` / `--pci-net-backend`
+  override it.
 - The simulator source also ships layered SoC / Board / Machine compositions
   under `platforms/reference/server/topology/` (`riscv-virt`, `advanced`,
   `k230`, `visionfive2`). Dev-platform builds still materialize the flat

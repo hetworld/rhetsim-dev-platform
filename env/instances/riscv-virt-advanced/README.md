@@ -99,6 +99,37 @@ but not a `ping` symlink):
 Ubuntu's 6.8 kernel also builds `virtio_net` in, so the distribution shell can
 use the NIC with the same commands (`ping` is available there).
 
+## PCIe
+
+The instance exposes a QEMU-virt PCIe host bridge when `[pcie]` is set:
+
+```toml
+[pcie]
+net_backend = "user"
+```
+
+- ECAM at `0x3000_0000` (16 buses) and a 1 GiB 32-bit memory window at
+  `0x4000_0000`; Linux binds it through `pci-host-ecam-generic`.
+- One virtio-pci function sits behind root port `00:04.0`. Its INTx line is
+  PLIC source 32; the DTB deliberately describes no MSI controller, so the
+  guest uses legacy INTx. A one-off `pcieport ... Spurious native interrupt!`
+  message is harmless (shared legacy PME line).
+- With the default `[net]` and `[pcie]` sections the guest has two NICs:
+  virtio-mmio (`52:54:00:12:34:56`, PLIC 1) and virtio-pci
+  (`52:54:00:12:34:57`, PLIC 32). They probe as `eth0`/`eth1`; the PCIe one
+  is the netdev under
+  `/sys/bus/pci/devices/0000:01:00.0/virtio*/net`.
+- Both the platform kernel and the Ubuntu image build PCI,
+  `PCI_HOST_GENERIC` and `VIRTIO_PCI` in. With `init=/bin/bash`, mount sysfs
+  first (`mount -t sysfs sysfs /sys`) before inspecting the PCI tree.
+- Configure it like the mmio NIC:
+
+```bash
+~ # ip link set eth1 up
+~ # ip addr add 10.0.2.15/24 dev eth1
+~ # ping 10.0.2.2
+```
+
 ## Poweroff and reboot
 
 The reference DTB describes the QEMU-virt SiFive test finisher at `0x100000`
