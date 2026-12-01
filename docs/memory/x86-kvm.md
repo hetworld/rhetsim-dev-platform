@@ -12,8 +12,9 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `0cb4a19`, INTx fallback `c31911a`, guest reboot `abe8530`, compressed qcow2
 `4bbafdc`, shared disk-image crate `f510a21`, multiple virtio-blk disks
 `e5ac009`, libslirp user-mode networking `6ef0ef4`, PCIe root complex
-`6640ac5`, PNP0A08 + `_OSC` `3c85488`, heterogeneous RISC-V SoC
-`f08fcef`); the `x86-kvm` task branch is merged into local `dev`. Quick mode is
+`6640ac5`, PNP0A08 + `_OSC` `3c85488`, heterogeneous RISC-V SoC M1
+`f08fcef`, SoC ring `aef102b`, compressed-qcow2 tail fix `ea43032`); the
+`x86-kvm` task branch is merged into local `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -57,7 +58,8 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 - ext4 rootfs from a raw image, no initrd:
   `root=/dev/vda rw rootwait rootfstype=ext4 init=/init`.
 - A PCIe endpoint can embed a four-hart bare-metal RISC-V SoC with a
-  shared-memory BAR, a host doorbell and MSI-X; see [[hetero-riscv-soc]].
+  shared-memory BAR, a host doorbell, MSI-X and a request/completion ring;
+  see [[hetero-riscv-soc]].
 - ACPI tables: FACS at 0xe1000 and MCFG at 0xe1100 leave room for the larger
   DSDT at 0xe0c00 (399 bytes); the MCFG end bus is 15 and the DSDT `_CRS`
   bus range is 0-15.
@@ -107,6 +109,10 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
   Check persistence from the host with `debugfs -R "cat /path" img`.
 - TAP needs CAP_NET_ADMIN; an unprivileged host gets a clear error. TCP socket
   backends frame Ethernet packets with a 32-bit big-endian length.
+- The final compressed qcow2 cluster's L2 entry reserves whole 512-byte
+  sectors, but qemu-img can leave the file end at the actual DEFLATE stream,
+  so the padded size extends past EOF. Read `min(csize, file_len - offset)`
+  rather than rejecting the cluster (seen with a larger rootfs and /init).
 - qcow2 L2 entry bit 62 marks compressed clusters. The entry packs the
   compressed data offset and sector count using cluster_bits-dependent fields:
   `shift = 62 - (cluster_bits - 8)`, `offset = entry & ((1 << shift) - 1)`,
