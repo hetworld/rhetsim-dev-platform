@@ -16,6 +16,8 @@ KEEP=0
 REQUIRE_DRIVER="${X86_SMOKE_REQUIRE_DRIVER:-0}"
 INNER_OS_DIR="${X86_SMOKE_INNER_OS_DIR:-}"
 BUILD_INNER_OS="${X86_SMOKE_BUILD_INNER_OS:-0}"
+M5D_DIR="${X86_SMOKE_M5D_DIR:-}"
+BUILD_M5D="${X86_SMOKE_BUILD_M5D:-0}"
 
 usage() {
     cat <<'EOF'
@@ -39,6 +41,10 @@ options:
                          (also X86_SMOKE_INNER_OS_DIR)
   --build-inner-os       Build the bundle with scripts/build-inner-os.sh
                          (also X86_SMOKE_BUILD_INNER_OS=1)
+  --m5d <dir>            Boot the M5-D inner virtio service bundle
+                         (also X86_SMOKE_M5D_DIR)
+  --build-m5d            Build the M5-D bundle (scripts/build-inner-os.sh --m5d)
+                         (also X86_SMOKE_BUILD_M5D=1)
   --keep                 Keep the work directory and logs
   -h, --help             Show this help
 
@@ -61,6 +67,9 @@ while [ $# -gt 0 ]; do
         --inner-os) INNER_OS_DIR="$2"; shift 2 ;;
         --inner-os=*) INNER_OS_DIR="${1#*=}"; shift ;;
         --build-inner-os) BUILD_INNER_OS=1; shift ;;
+        --m5d) M5D_DIR="$2"; shift 2 ;;
+        --m5d=*) M5D_DIR="${1#*=}"; shift ;;
+        --build-m5d) BUILD_M5D=1; shift ;;
         --keep) KEEP=1; shift ;;
         --help|-h) usage; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
@@ -95,6 +104,7 @@ BOOT_INPUT_HETERO="smoke-hetero"
 BOOT_INPUT_HETERO_REBOOT="smoke-hetero-reboot"
 BOOT_INPUT_INNER_OS="smoke-inner-os"
 BOOT_INPUT_RISCV_VIRTIO="smoke-riscv-virtio"
+BOOT_INPUT_M5D="smoke-m5d"
 BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
 HTTP_PID=""
 HTTP_PORT=""
@@ -310,6 +320,11 @@ if [ -n "$rebooted" ]; then
     echo RHETSIM_X86_SMOKE_REBOOT_DONE
 fi
 echo RHETSIM_X86_SMOKE_INIT
+if /bin/busybox grep -q "rhetsim.riscv_virtio_inner=1" /proc/cmdline; then
+    echo RHETSIM_X86_SMOKE_M5D_WAIT
+    /bin/busybox sleep 90
+    echo RHETSIM_X86_SMOKE_M5D_DONE
+fi
 if /bin/busybox grep -q "rhetsim.riscv_virtio=1" /proc/cmdline; then
     virtio_status=1
     if [ -b /dev/vda ] && [ -b /dev/vdb ]; then
@@ -742,6 +757,77 @@ expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_MATCH"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_STATUS=0"
 expect_marker "$LAST_LOG" "reboot: Power down"
 expect_pattern "$LAST_LOG" "virtio_blk.*vdb.*32768"
+
+HAVE_M5D=0
+if [ -n "$M5D_DIR" ]; then
+    M5D_DIR="$(readlink -f "$M5D_DIR")"
+    for f in fw_jump.bin Image inner.dtb initramfs.cpio; do
+        require_file "$M5D_DIR/$f"
+    done
+    HAVE_M5D=1
+elif [ "$BUILD_M5D" -eq 1 ]; then
+    log "building the M5-D inner virtio bundle"
+    M5D_DIR="$("$ROOT/scripts/build-inner-os.sh" --m5d | tail -n1)"
+    require_dir "$M5D_DIR"
+    HAVE_M5D=1
+else
+    log "SKIP: M5-D inner virtio service (use --m5d <dir> or --build-m5d)"
+fi
+
+if [ "$HAVE_M5D" -eq 1 ]; then
+    log "booting M5-D inner virtio service ($M5D_DIR)"
+    M5D_LOG="$WORK/m5d-uart.log"
+    rm -f "$M5D_LOG"
+    run_quick_boot m5d "$IMG" "$BOOT_INPUT_M5D" \
+        "$CMDLINE rhetsim.riscv_virtio=1 rhetsim.riscv_virtio_inner=1" \
+        --riscv-soc --inner-os "$M5D_DIR" --riscv-soc-virtio-inner \
+        --inner-uart-log "$M5D_LOG"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_M5D_WAIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_M5D_DONE"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_VDB_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_MATCH"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_STATUS=0"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+    expect_inner_marker "$M5D_LOG" "RHETSIM_INIT_OK"
+    expect_inner_marker "$M5D_LOG" "M5D_SERVICE_READY"
+    expect_inner_marker "$M5D_LOG" "M5D_SERVICE_CMD"
+
+    log "booting M5-D inner virtio service from a manifest"
+    MANIFEST_M5D="$WORK/m5d-manifest.toml"
+    M5D_MANIFEST_LOG="$WORK/m5d-manifest-uart.log"
+    cat > "$MANIFEST_M5D" <<EOF
+name = "x86-smoke-m5d"
+
+[[units]]
+id = "cpu0"
+kind = "rhetsim-cpu-x86"
+backend = "kvm"
+
+[units.config]
+memory_size = 536870912
+payload = "$KERNEL"
+cmdline = "$CMDLINE rhetsim.riscv_virtio=1 rhetsim.riscv_virtio_inner=1"
+virtio_blk = ["$IMG"]
+virtio_console = true
+virtio_rng = true
+riscv_soc = true
+riscv_soc_inner_os = "$M5D_DIR"
+riscv_soc_inner_uart_log = "$M5D_MANIFEST_LOG"
+riscv_soc_virtio_inner = true
+console = true
+EOF
+    rm -f "$M5D_MANIFEST_LOG"
+    boot_with_input m5d-manifest "$BOOT_INPUT_M5D" \
+        "$SIM" "$MANIFEST_M5D" -nographic --time 200000000000
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_M5D_WAIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_M5D_DONE"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_VDB_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_MATCH"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_STATUS=0"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+    expect_inner_marker "$M5D_MANIFEST_LOG" "M5D_SERVICE_READY"
+    expect_inner_marker "$M5D_MANIFEST_LOG" "M5D_SERVICE_CMD"
+fi
 
 if [ "$HAVE_INNER_OS" -eq 1 ]; then
     log "booting inner OpenSBI/Linux ($INNER_OS_DIR)"

@@ -17,8 +17,9 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 driver M3 `2bef7d7`, SoC DMA M4 `9e24483`/`7def98e`, SoC four-hart inner
 dataplane M5-A `5de78da`/`ea405f8`, inner OpenSBI/Linux M5-B `7391aca`,
 merged into `dev` and pushed, endpoint virtio-blk M5-C `46c14d6` merged into
-local `dev`, not pushed); the `x86-kvm` task branch is merged into local
-`dev`. Quick mode is
+local `dev`, M5-D inner virtio service `b539f67` on local branch
+`hetero-m5d-inner-virtio`, both not pushed); the `x86-kvm` task branch is
+merged into local `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -70,7 +71,11 @@ local `dev`, not pushed); the `x86-kvm` task branch is merged into local
   mode that boots OpenSBI + Linux with its own CLINT/UART/PLIC and a
   64 MiB inner DRAM; M5-A bare metal remains the default. M5-C adds an
   opt-in second PCIe function on the same root port exposing virtio-blk
-  backed by 16 MiB of endpoint SRAM (`--riscv-soc-virtio-blk`).
+  backed by 16 MiB of endpoint SRAM (`--riscv-soc-virtio-blk`). M5-D adds
+  `--riscv-soc-virtio-inner`: after an inner Linux service becomes ready,
+  virtio-blk requests are processed by the inner SoC over a host-memory
+  aperture and shared-window command channel; the host backend is a boot
+  fallback.
 - ACPI tables: FACS at 0xe1000 and MCFG at 0xe1100 leave room for the larger
   DSDT at 0xe0c00 (399 bytes); the MCFG end bus is 15 and the DSDT `_CRS`
   bus range is 0-15.
@@ -207,7 +212,9 @@ bzImage in quick and manifest modes. The M5-B run adds two inner-OS boots
 the outer init waits 90 s and the inner UART is checked for OpenSBI, Linux,
 4 CPUs and `RHETSIM_INIT_OK`. The M5-C boots additionally check
 `/dev/vdb` (32768 sectors), a 64 KiB vda→vdb→readback comparison and the
-`virtio_blk ... vdb ... 32768` dmesg line. It asserts `/dev/vda`, hvc0 output and
+`virtio_blk ... vdb ... 32768` dmesg line. The M5-D quick/manifest boots
+wait 90 s and require `M5D_SERVICE_READY` plus at least one
+`M5D_SERVICE_CMD` in the inner UART log. It asserts `/dev/vda`, hvc0 output and
 host stdin (a FIFO writer waits for the guest's READY marker), `/dev/hwrng`
 when the host virtio-rng module exists, persistence across boots, and ACPI
 poweroff. A further `pci=nomsi` boot checks the INTx fallback, and a
@@ -246,8 +253,8 @@ workflow step).
 
 ## Next
 
-- M5-D: vDPA control plane and inner-owned virtqueues (M5-C is a
-  host-side virtio-blk over endpoint SRAM).
+- M5-E: full vDPA control plane/IOMMU and broader inner-owned virtqueues
+  (M5-D is a vDPA-style virtio-blk dataplane with a host front-end).
 - Deferred: virtio-9p host share. Optional follow-ups: hostfwd CLI flags
   (libslirp already supports them) and a `RHETSIM_SLIRP_DNS`-style resolver
   override for offline DNS tests. The next product milestone is the P3 SDK.

@@ -5,14 +5,15 @@ metadata:
   type: project
 ---
 
-# Heterogeneous PCIe RISC-V SoC (M1-M5C)
+# Heterogeneous PCIe RISC-V SoC (M1-M5D)
 
 Implemented on rhetsim `dev` (M1 `f08fcef`, M2 `aef102b`, M3 `2bef7d7`;
 M4 `9e24483` device and `7def98e` driver package, pushed; M5-A `5de78da`
 device/firmware and `ea405f8` UAPI/driver, pushed; M5-B `7391aca` inner
 OpenSBI/Linux mode, merged into `dev` and pushed; M5-C `46c14d6` virtio-pci
-front-end, merged into local `dev` (not pushed yet); the dev-platform pin is
-`7391aca` until M5-C is published). An x86 KVM machine can
+front-end, merged into local `dev`; M5-D `b539f67` inner Linux virtio service
+on local branch `hetero-m5d-inner-virtio`; the dev-platform pin is `7391aca`
+until M5-C/M5-D are published). An x86 KVM machine can
 attach a PCIe endpoint (`1b36:5256`, class 0x0b4000) that contains an
 independent four-hart RV64 SoC. The device is attached with quick
 `--riscv-soc` or manifest `riscv_soc = true` and lands behind the next PCIe
@@ -26,7 +27,8 @@ COPY64 jobs; DMA completions and job completions share MSI-X vector 1.
 M5-B adds an opt-in inner OpenSBI/Linux boot with a 64 MiB DRAM image, CLINT,
 UART and a 64-source PLIC; the bare-metal dataplane stays the default.
 M5-C adds an opt-in second PCIe function exposing virtio-blk backed by
-endpoint SRAM.
+endpoint SRAM. M5-D moves the post-ready virtio-blk dataplane into an M5-B
+inner Linux service over a host-memory aperture.
 
 ## Device layout
 
@@ -336,6 +338,45 @@ With the smoke's root disk, virtio-console and virtio-rng attached first,
 the endpoint lands at `04:00.0` with virtio-blk at `04:00.1`; the bus
 number is topology-dependent, not fixed.
 
+## M5-D inner virtio service
+
+Opt-in via `--riscv-soc-virtio-inner` (quick) or `riscv_soc_virtio_inner =
+true` (manifest). It requires `--inner-os` / `riscv_soc_inner_os`, implies
+the M5-C virtio-blk function, and is a **vDPA-style dataplane**: the host
+keeps virtio-pci config/queue/used-ring/MSI-X, while the inner Linux service
+owns request parsing and block data movement. It is not a full vDPA bus or
+IOMMU implementation.
+
+- Outer guest RAM is mapped into the inner SoC at `0x9800_0000` +
+  guest GPA (`HostMemWindow`, U8..U128 accesses). Only M5-D installs this
+  aperture.
+- A host `VirtioService` writes a fixed command (up to 16 descriptors) to
+  shared-window `+0xC0000`, completion at `+0xC1000` and ready at `+0xC2000`.
+  It polls for a matching completion with a timeout; no PLIC doorbell is used.
+- Before the inner service writes the ready magic, `InnerVirtioBlk` uses the
+  M5-C host `VirtioBlk`/SramDisk fallback so outer boot and partition
+  scanning do not block on inner Linux boot. After ready, chains go to the
+  inner service; errors are returned rather than silently falling back.
+- The inner service is `/m5d-service`, a static rv64ima/lp64 musl user-space
+  program in the initramfs. It maps `/dev/mem` for the shared window,
+  aperture and endpoint SRAM, parses virtio-blk IN/OUT/FLUSH requests, reads
+  request headers and data buffers through the aperture, and writes the
+  status byte and used length.
+- `m5d-init.sh` creates `/dev/mem` with `mknod`, starts the service, prints
+  the normal `RHETSIM_INIT_*` markers, and then runs the shell. The kernel
+  must have `CONFIG_DEVMEM=y` and `CONFIG_STRICT_DEVMEM` disabled (the
+  pinned inner kernel already does).
+- `scripts/build-inner-os.sh --m5d` builds a separate content-addressed
+  bundle: the same M5-B kernel/fw, a musl-built service, a `gen_init_cpio`
+  overlay appended to the base initramfs, and a DTB with
+  `rdinit=/m5d-init` set via `fdtput`. The base M5-B bundle is unchanged.
+- The service prints `M5D_SERVICE_READY` and one `M5D_SERVICE_CMD seq=...`
+  per handled command to the inner UART. The smoke requires both; a data
+  match alone is not proof that the inner path ran.
+- M5-D smoke uses quick and manifest boots; the outer init waits 90 s for
+  inner Linux, then runs the same 64 KiB vda→vdb→readback check. The inner
+  log should also show 26+ command lines for the smoke workload.
+
 ## Smoke and CI
 
 `scripts/tests/x86-smoke.sh` stages the package instead of embedding C
@@ -360,6 +401,13 @@ vda→vdb→readback comparison matches, and the log has
 `RHETSIM_X86_SMOKE_RISCV_VIRTIO_{VDB_OK,MATCH,STATUS=0}`. These boots do
 not need the hetero driver module.
 
+M5-D adds two more boots (`--m5d <bundle>` / `--build-m5d`): the outer init
+waits 90 s (`RHETSIM_X86_SMOKE_M5D_WAIT/DONE`), then the same vdb check runs;
+the inner UART log must contain `M5D_SERVICE_READY` and `M5D_SERVICE_CMD`.
+The bundle is built by `scripts/build-inner-os.sh --m5d`; CI gates it with
+`X86_SMOKE_M5D_ENABLED=true` and additionally needs `fdtget`/`fdtput`,
+`gen_init_cpio` and the soft-float musl toolchain.
+
 M5-B adds two smoke boots (`--inner-os <dir>` or `--build-inner-os`):
 quick `--riscv-soc --inner-os` and a manifest with `riscv_soc_inner_os`.
 Both add `rhetsim.inner_os=1`; the outer init sleeps 90 s and the inner UART
@@ -380,10 +428,9 @@ buffer, so the driver validates the id and resets `vm_pgoff` to 0.
 
 ## Next
 
-M5-D: vDPA control plane and inner-owned virtqueues. The M5-C virtio-blk
-data path is host-side over endpoint SRAM; vDPA needs a host-memory
-aperture or proxy, `VIRTIO_F_ACCESS_PLATFORM` and IOMMU semantics. The
-M5-B OS mode is boot/console only. Follow-ups on M5-A: more transform
+M5-E: full vDPA control plane/IOMMU (`VIRTIO_F_ACCESS_PLATFORM`) and
+inner-owned virtqueues beyond the virtio-blk service; M5-D is vDPA-style
+dataplane only. The M5-B OS mode remains the inner service host. Follow-ups on M5-A: more transform
 opcodes, multiple in-flight DMA jobs, per-queue completion vectors, and a
 poll/read completion API. M4's generic job engine and buffer UAPI remain the
 stable base. See [[x86-kvm]] and the follow-up plan in [[current-plan]].

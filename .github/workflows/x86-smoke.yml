@@ -31,6 +31,7 @@ jobs:
       # Opt-in OpenSBI/Linux inner-OS boot (needs the RISC-V cross toolchain
       # and dtc on the runner). Set the repository variable to enable it.
       X86_SMOKE_BUILD_INNER_OS: ${{ vars.X86_SMOKE_INNER_OS_ENABLED == 'true' && '1' || '0' }}
+      X86_SMOKE_BUILD_M5D: ${{ vars.X86_SMOKE_M5D_ENABLED == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -53,6 +54,18 @@ jobs:
         run: |
           command -v riscv64-linux-gnu-gcc
           command -v dtc
+
+      - name: Check M5-D toolchain
+        if: vars.X86_SMOKE_M5D_ENABLED == 'true'
+        run: |
+          command -v fdtget
+          command -v fdtput
+          command -v dtc
+          test -x "$(find workspace/shared/toolchain -path '*/sysroot/bin/musl-gcc' -type f | head -n1)" || {
+              echo "M5-D needs workspace/shared/toolchain with the rv64ima-lp64-musl sysroot" >&2
+              exit 1
+          }
+          test -x repos/software/rhetsim-initramfs/gen_init_cpio
 
       # The simulator links libslirp for user-mode networking. The runner
       # administrator must install libslirp-dev and libglib2.0-dev once.

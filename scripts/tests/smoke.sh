@@ -30,6 +30,8 @@ for f in \
     scripts/build-hetero-driver.sh \
     scripts/build-inner-os.sh \
     tools/inner-os/inner.dts \
+    tools/inner-os/m5d-service.c \
+    tools/inner-os/m5d-init.sh \
     scripts/tests/x86-smoke.sh \
     .claude/skills/bootstrap/SKILL.md \
     .claude/skills/build/SKILL.md \
