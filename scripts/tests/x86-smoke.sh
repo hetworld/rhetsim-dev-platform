@@ -19,6 +19,7 @@ BUILD_INNER_OS="${X86_SMOKE_BUILD_INNER_OS:-0}"
 M5D_DIR="${X86_SMOKE_M5D_DIR:-}"
 BUILD_M5D="${X86_SMOKE_BUILD_M5D:-0}"
 IOMMU="${X86_SMOKE_IOMMU:-0}"
+VDPA="${X86_SMOKE_VDPA:-0}"
 
 usage() {
     cat <<'EOF'
@@ -48,6 +49,9 @@ options:
                          (also X86_SMOKE_BUILD_M5D=1)
   --iommu                Also boot endpoint virtio-blk behind virtio-iommu
                          (requires CONFIG_VIRTIO_IOMMU; also X86_SMOKE_IOMMU=1)
+  --vdpa                 Also hand the endpoint to host Linux vDPA
+                         (needs the M5-D bundle, vdpa/vp_vdpa/virtio_vdpa.ko,
+                          /usr/sbin/vdpa and its libs; also X86_SMOKE_VDPA=1)
   --keep                 Keep the work directory and logs
   -h, --help             Show this help
 
@@ -74,6 +78,7 @@ while [ $# -gt 0 ]; do
         --m5d=*) M5D_DIR="${1#*=}"; shift ;;
         --build-m5d) BUILD_M5D=1; shift ;;
         --iommu) IOMMU=1; shift ;;
+        --vdpa) VDPA=1; shift ;;
         --keep) KEEP=1; shift ;;
         --help|-h) usage; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
@@ -110,6 +115,7 @@ BOOT_INPUT_INNER_OS="smoke-inner-os"
 BOOT_INPUT_RISCV_VIRTIO="smoke-riscv-virtio"
 BOOT_INPUT_M5D="smoke-m5d"
 BOOT_INPUT_IOMMU="smoke-iommu"
+BOOT_INPUT_VDPA="smoke-vdpa"
 BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
 HTTP_PID=""
 HTTP_PORT=""
@@ -330,6 +336,88 @@ if /bin/busybox grep -q "rhetsim.riscv_virtio_inner=1" /proc/cmdline; then
     /bin/busybox sleep 90
     echo RHETSIM_X86_SMOKE_M5D_DONE
 fi
+if /bin/busybox grep -q "rhetsim.riscv_vdpa=1" /proc/cmdline; then
+    vdpa_status=1
+    echo RHETSIM_X86_SMOKE_VDPA_WAIT
+    /bin/busybox sleep 90
+    echo RHETSIM_X86_SMOKE_VDPA_DONE
+    ep=
+    for d in /sys/bus/pci/devices/*; do
+        [ -f "$d/device" ] || continue
+        [ "$(/bin/busybox cat "$d/device")" = "0x1042" ] || continue
+        bdf=${d##*/}
+        sibling=${bdf%.*}.0
+        [ -f "/sys/bus/pci/devices/$sibling/device" ] || continue
+        [ "$(/bin/busybox cat "/sys/bus/pci/devices/$sibling/device")" = "0x5256" ] || continue
+        ep=$bdf
+    done
+    if [ -n "$ep" ]; then
+        echo "RHETSIM_X86_SMOKE_VDPA_BDF=$ep"
+        echo RHETSIM_X86_SMOKE_VDPA_BDF_OK
+    else
+        echo RHETSIM_X86_SMOKE_VDPA_BDF_MISSING
+    fi
+    if [ -n "$ep" ] && [ -e "/sys/bus/pci/devices/$ep/driver" ]; then
+        echo "$ep" > /sys/bus/pci/drivers/virtio-pci/unbind &&
+            echo RHETSIM_X86_SMOKE_VDPA_UNBIND_OK
+    fi
+    /bin/busybox insmod /vdpa/vdpa.ko 2>/dev/null
+    /bin/busybox insmod /vdpa/vp_vdpa.ko 2>/dev/null
+    /bin/busybox insmod /vdpa/virtio_vdpa.ko 2>/dev/null
+    if [ -e /sys/bus/pci/drivers/vp-vdpa ] &&
+        [ -e /sys/bus/vdpa/drivers/virtio_vdpa ]; then
+        echo RHETSIM_X86_SMOKE_VDPA_MODULES_OK
+    fi
+    if [ -n "$ep" ] &&
+        /bin/busybox ls /sys/kernel/iommu_groups/*/devices/ 2>/dev/null |
+        /bin/busybox grep -q "$ep"; then
+        echo RHETSIM_X86_SMOKE_VDPA_IOMMU_OK
+    fi
+    echo -n vp-vdpa > "/sys/bus/pci/devices/$ep/driver_override"
+    if echo "$ep" > /sys/bus/pci/drivers/vp-vdpa/bind; then
+        echo RHETSIM_X86_SMOKE_VDPA_BIND_OK
+    fi
+    /bin/busybox sleep 1
+    if /usr/sbin/vdpa mgmtdev show >/tmp/vdpa-mgmt.txt 2>&1 &&
+        /bin/busybox grep -q "pci/$ep" /tmp/vdpa-mgmt.txt; then
+        echo RHETSIM_X86_SMOKE_VDPA_MGMTDEV_OK
+        /bin/busybox cat /tmp/vdpa-mgmt.txt >/dev/ttyS0
+    fi
+    if /usr/sbin/vdpa dev add name blk0 mgmtdev "pci/$ep" >/tmp/vdpa-add.txt 2>&1; then
+        echo RHETSIM_X86_SMOKE_VDPA_ADD_OK
+    else
+        /bin/busybox cat /tmp/vdpa-add.txt >/dev/ttyS0
+    fi
+    tries=0
+    while [ "$tries" -lt 20 ] && [ ! -b /dev/vdb ]; do
+        /bin/busybox sleep 1
+        tries=$((tries + 1))
+    done
+    if /usr/sbin/vdpa dev show >/tmp/vdpa-dev.txt 2>&1 &&
+        /bin/busybox grep -q "^blk0:" /tmp/vdpa-dev.txt; then
+        echo RHETSIM_X86_SMOKE_VDPA_DEV_OK
+        /bin/busybox cat /tmp/vdpa-dev.txt >/dev/ttyS0
+    fi
+    if [ -b /dev/vda ] && [ -b /dev/vdb ]; then
+        echo RHETSIM_X86_SMOKE_VDPA_VDB_OK
+        /bin/busybox dd if=/dev/vda of=/tmp/vda-block bs=4096 count=16 2>/dev/null
+        /bin/busybox dd if=/tmp/vda-block of=/dev/vdb bs=4096 count=16 conv=notrunc 2>/dev/null
+        /bin/busybox dd if=/dev/vdb of=/tmp/vdb-block bs=4096 count=16 2>/dev/null
+        if /bin/busybox cmp -s /tmp/vda-block /tmp/vdb-block; then
+            echo RHETSIM_X86_SMOKE_VDPA_MATCH
+            vdpa_status=0
+        else
+            echo RHETSIM_X86_SMOKE_VDPA_MISMATCH
+            vdpa_status=2
+        fi
+    else
+        echo RHETSIM_X86_SMOKE_VDPA_VDB_MISSING
+    fi
+    echo "RHETSIM_X86_SMOKE_VDPA_STATUS=$vdpa_status"
+    /bin/busybox sync
+    /bin/busybox poweroff -f
+    exit 0
+fi
 if /bin/busybox grep -q "rhetsim.riscv_iommu=1" /proc/cmdline; then
     iommu_status=1
     if [ -d /sys/bus/virtio/drivers/virtio-iommu ] ||
@@ -512,6 +600,48 @@ if [ "$REQUIRE_DRIVER" -eq 1 ] && [ "$HAVE_HETERO_MOD" -ne 1 ]; then
 fi
 if [ "$HAVE_HETERO" -eq 1 ]; then
     log "hetero guest driver: ${HETERO_DIR:-unknown} (module=$HAVE_HETERO_MOD)"
+fi
+
+HAVE_VDPA=0
+VDPA_RELEASE="$(basename "$KERNEL")"
+VDPA_RELEASE="${VDPA_RELEASE#vmlinuz-}"
+if [ "$VDPA" -eq 1 ]; then
+    vdpa_mods="/lib/modules/$VDPA_RELEASE/kernel/drivers"
+    vdpa_missing=""
+    for f in \
+        "$vdpa_mods/vdpa/vdpa.ko" \
+        "$vdpa_mods/vdpa/virtio_pci/vp_vdpa.ko" \
+        "$vdpa_mods/virtio/virtio_vdpa.ko" \
+        /usr/sbin/vdpa \
+        /lib/x86_64-linux-gnu/libmnl.so.0 \
+        /lib/x86_64-linux-gnu/libcap.so.2 \
+        /lib/x86_64-linux-gnu/libc.so.6 \
+        /lib64/ld-linux-x86-64.so.2; do
+        [ -e "$f" ] || vdpa_missing="$vdpa_missing $f"
+    done
+    if [ -n "$vdpa_missing" ]; then
+        log "SKIP: vDPA boot (missing:$vdpa_missing)"
+        VDPA=0
+    else
+        mkdir -p "$WORK/rootfs/vdpa" "$WORK/rootfs/usr/sbin" \
+            "$WORK/rootfs/lib/x86_64-linux-gnu" "$WORK/rootfs/lib64"
+        cp "$vdpa_mods/vdpa/vdpa.ko" "$WORK/rootfs/vdpa/vdpa.ko"
+        cp "$vdpa_mods/vdpa/virtio_pci/vp_vdpa.ko" "$WORK/rootfs/vdpa/vp_vdpa.ko"
+        cp "$vdpa_mods/virtio/virtio_vdpa.ko" "$WORK/rootfs/vdpa/virtio_vdpa.ko"
+        cp /usr/sbin/vdpa "$WORK/rootfs/usr/sbin/vdpa"
+        chmod 755 "$WORK/rootfs/usr/sbin/vdpa"
+        cp -L /lib/x86_64-linux-gnu/libmnl.so.0 \
+            "$WORK/rootfs/lib/x86_64-linux-gnu/libmnl.so.0"
+        cp -L /lib/x86_64-linux-gnu/libcap.so.2 \
+            "$WORK/rootfs/lib/x86_64-linux-gnu/libcap.so.2"
+        cp -L /lib/x86_64-linux-gnu/libc.so.6 \
+            "$WORK/rootfs/lib/x86_64-linux-gnu/libc.so.6"
+        cp -L /lib64/ld-linux-x86-64.so.2 \
+            "$WORK/rootfs/lib64/ld-linux-x86-64.so.2"
+        HAVE_VDPA=1
+    fi
+elif [ "$VDPA" -ne 0 ]; then
+    log "SKIP: vDPA boot (disabled)"
 fi
 
 log "creating 64 MiB ext4 rootfs"
@@ -917,6 +1047,74 @@ EOF
     expect_marker "$LAST_LOG" "reboot: Power down"
     expect_inner_marker "$M5D_MANIFEST_LOG" "M5D_SERVICE_READY"
     expect_inner_marker "$M5D_MANIFEST_LOG" "M5D_SERVICE_CMD"
+fi
+
+if [ "$VDPA" -eq 1 ] && [ "$HAVE_VDPA" -eq 1 ] && [ "$HAVE_M5D" -eq 1 ]; then
+    log "booting endpoint through host Linux vDPA"
+    VDPA_LOG="$WORK/vdpa-uart.log"
+    rm -f "$VDPA_LOG"
+    run_quick_boot vdpa "$IMG" "$BOOT_INPUT_VDPA" \
+        "$CMDLINE rhetsim.riscv_vdpa=1" \
+        --riscv-soc --riscv-soc-vdpa --inner-os "$M5D_DIR" \
+        --inner-uart-log "$VDPA_LOG"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_WAIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_DONE"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_BDF_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_UNBIND_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_MODULES_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_IOMMU_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_BIND_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_MGMTDEV_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_ADD_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_DEV_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_VDB_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_MATCH"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_STATUS=0"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+    expect_pattern "$LAST_LOG" "virtio_blk.*vdb.*32768"
+    expect_inner_marker "$VDPA_LOG" "M5D_SERVICE_READY"
+    expect_inner_marker "$VDPA_LOG" "M5D_SERVICE_CMD"
+
+    log "booting endpoint through host Linux vDPA from a manifest"
+    MANIFEST_VDPA="$WORK/vdpa-manifest.toml"
+    VDPA_MANIFEST_LOG="$WORK/vdpa-manifest-uart.log"
+    cat > "$MANIFEST_VDPA" <<EOF
+name = "x86-smoke-vdpa"
+
+[[units]]
+id = "cpu0"
+kind = "rhetsim-cpu-x86"
+backend = "kvm"
+
+[units.config]
+memory_size = 536870912
+payload = "$KERNEL"
+cmdline = "$CMDLINE rhetsim.riscv_vdpa=1"
+virtio_blk = ["$IMG"]
+virtio_console = true
+virtio_rng = true
+riscv_soc = true
+riscv_soc_inner_os = "$M5D_DIR"
+riscv_soc_inner_uart_log = "$VDPA_MANIFEST_LOG"
+riscv_soc_vdpa = true
+console = true
+EOF
+    rm -f "$VDPA_MANIFEST_LOG"
+    boot_with_input vdpa-manifest "$BOOT_INPUT_VDPA" \
+        "$SIM" "$MANIFEST_VDPA" -nographic --time 200000000000
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_MODULES_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_IOMMU_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_BIND_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_MGMTDEV_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_ADD_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_DEV_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_MATCH"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_VDPA_STATUS=0"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+    expect_inner_marker "$VDPA_MANIFEST_LOG" "M5D_SERVICE_READY"
+    expect_inner_marker "$VDPA_MANIFEST_LOG" "M5D_SERVICE_CMD"
+elif [ "$VDPA" -eq 1 ]; then
+    log "SKIP: vDPA boot (needs --m5d/--build-m5d and host vDPA tooling)"
 fi
 
 if [ "$HAVE_INNER_OS" -eq 1 ]; then

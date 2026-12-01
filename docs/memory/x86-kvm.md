@@ -255,8 +255,11 @@ workflow step).
 
 - M5-E1 (merged locally as `2f4c654`) adds virtio-iommu, ACPI VIOT and
   `VIRTIO_F_ACCESS_PLATFORM` IOVA translation for the endpoint virtio-blk
-  function. Next is M5-E2: host Linux vDPA (`vp_vdpa`/`virtio_vdpa`) on
-  that function, then broader inner-owned virtqueues.
+  function. M5-E2 (`5780c12`) hands the function to the host Linux vDPA
+  subsystem (`vdpa`/`vp_vdpa`/`virtio_vdpa`/`virtio_blk`), so the smoke
+  stages the guest modules and `/usr/sbin/vdpa` and checks the vDPA
+  control plane plus the vdb data path. Follow-ups: broader inner-owned
+  virtqueues and multi-queue endpoints.
 - Deferred: virtio-9p host share. Optional follow-ups: hostfwd CLI flags
   (libslirp already supports them) and a `RHETSIM_SLIRP_DNS`-style resolver
   override for offline DNS tests. The next product milestone is the P3 SDK.

@@ -32,6 +32,10 @@ jobs:
       # and dtc on the runner). Set the repository variable to enable it.
       X86_SMOKE_BUILD_INNER_OS: ${{ vars.X86_SMOKE_INNER_OS_ENABLED == 'true' && '1' || '0' }}
       X86_SMOKE_BUILD_M5D: ${{ vars.X86_SMOKE_M5D_ENABLED == 'true' && '1' || '0' }}
+      # Opt-in host Linux vDPA boot. Needs the M5-D bundle plus the guest
+      # vdpa/vp_vdpa/virtio_vdpa modules matching the boot kernel, /usr/sbin/vdpa
+      # and its shared-library dependencies on the runner.
+      X86_SMOKE_VDPA: ${{ vars.X86_SMOKE_VDPA_ENABLED == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,6 +58,18 @@ jobs:
         run: |
           command -v riscv64-linux-gnu-gcc
           command -v dtc
+
+      - name: Check vDPA tooling
+        if: vars.X86_SMOKE_VDPA_ENABLED == 'true'
+        run: |
+          test -x /usr/sbin/vdpa
+          for m in vdpa vp_vdpa virtio_vdpa; do
+              ls "/lib/modules/$(uname -r)"/kernel/drivers/*/"$m.ko" >/dev/null 2>&1 ||
+                  ls "/lib/modules/$(uname -r)"/kernel/drivers/*/*/"$m.ko" >/dev/null 2>&1 || {
+                  echo "$m.ko for $(uname -r) is required for the vDPA boot" >&2
+                  exit 1
+              }
+          done
 
       - name: Check M5-D toolchain
         if: vars.X86_SMOKE_M5D_ENABLED == 'true'

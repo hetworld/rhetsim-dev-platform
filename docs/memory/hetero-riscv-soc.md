@@ -5,15 +5,16 @@ metadata:
   type: project
 ---
 
-# Heterogeneous PCIe RISC-V SoC (M1-M5E1)
+# Heterogeneous PCIe RISC-V SoC (M1-M5E2)
 
 Implemented on rhetsim `dev` (M1 `f08fcef`, M2 `aef102b`, M3 `2bef7d7`;
 M4 `9e24483` device and `7def98e` driver package, pushed; M5-A `5de78da`
 device/firmware and `ea405f8` UAPI/driver, pushed; M5-B `7391aca` inner
 OpenSBI/Linux mode, merged into `dev` and pushed; M5-C `46c14d6` virtio-pci
 front-end, merged into local `dev`; M5-D `b539f67` inner Linux virtio service,
-merged into local `dev`; M5-E1 `2f4c654` virtio-iommu/VIOT, merged into local
-`dev`; the dev-platform pin is `7391aca` until M5-C/M5-D/M5-E1 are published).
+merged into local `dev`; M5-E1 `2f4c654` virtio-iommu/VIOT and M5-E2
+`5780c12` host Linux vDPA, merged into local `dev`; the dev-platform pin is
+`7391aca` until M5-C/M5-D/M5-E1/E2 are published).
 An x86 KVM machine can
 attach a PCIe endpoint (`1b36:5256`, class 0x0b4000) that contains an
 independent four-hart RV64 SoC. The device is attached with quick
@@ -31,7 +32,8 @@ M5-C adds an opt-in second PCIe function exposing virtio-blk backed by
 endpoint SRAM. M5-D moves the post-ready virtio-blk dataplane into an M5-B
 inner Linux service over a host-memory aperture. M5-E1 adds an opt-in
 virtio-iommu function, an ACPI VIOT table and IOVA translation for the
-endpoint virtio-blk function.
+endpoint virtio-blk function. M5-E2 hands that function to the host Linux
+vDPA subsystem (`vp_vdpa` + `virtio_vdpa` + `virtio_blk`).
 
 ## Device layout
 
@@ -415,6 +417,34 @@ Enable with `--riscv-soc-iommu` (quick) or `riscv_soc_iommu = true`
 function. Without the flag, M5-A/B/C/D topologies and DMA paths are
 unchanged.
 
+## Host Linux vDPA (M5-E2)
+
+M5-E2 moves the endpoint virtio-blk function from virtio-pci to the host
+Linux vDPA subsystem, keeping the M5-D inner data path and E1 IOVA
+translation:
+
+- The guest locates the `1af4:1042` function whose sibling (`devfn .0`)
+  is the `1b36:5256` SoC function, unbinds it from virtio-pci, loads
+  `vdpa.ko`, `vp_vdpa.ko` and `virtio_vdpa.ko`, sets
+  `driver_override=vp-vdpa` and writes the BDF to the vp-vdpa `bind`
+  file. `vp-vdpa` has a NULL id_table and binds only through the
+  override or a dynamic ID.
+- `vdpa mgmtdev show` then reports `pci/<bdf>` (supported class block);
+  `vdpa dev add name blk0 mgmtdev pci/<bdf>` creates the vDPA device and
+  the `virtio_vdpa` vdpa driver registers a virtio device that the
+  built-in `virtio_blk` driver probes as `/dev/vdb`.
+- Data path: virtio_blk -> virtio_vdpa -> vp_vdpa -> endpoint
+  `VirtioPci` -> M5-D `InnerVirtioBlk` -> inner Linux service. The
+  virtio device keeps `VIRTIO_F_ACCESS_PLATFORM`, so virtio_vdpa's
+  vrings and buffers are DMA-mapped through the E1 virtio-iommu.
+- `VirtioPci` now accepts `queue_size` writes while a queue is stopped.
+  `vp_vdpa` creates 256-entry vrings (`VP_VDPA_QUEUE_MAX`) and writes
+  that size, larger than the 128-entry virtio-pci default.
+- Enable with `--riscv-soc-vdpa` / manifest `riscv_soc_vdpa`. The mode
+  implies `riscv_soc_virtio_inner` and `riscv_soc_iommu` and requires an
+  inner OS bundle (`--inner-os`), so the smoke uses the M5-D bundle.
+  Without the flag, M5-A/B/C/D and M5-E1 behavior is unchanged.
+
 ## Smoke and CI
 
 `scripts/tests/x86-smoke.sh` stages the package instead of embedding C
@@ -453,6 +483,14 @@ M5-E1 adds two opt-in boots (`--iommu` / `X86_SMOKE_IOMMU=1`) for
 also shows `virtio_iommu ... page mask: 0x1000` and the endpoint
 `Adding to iommu group`.
 
+M5-E2 adds two opt-in boots (`--vdpa` / `X86_SMOKE_VDPA=1`) gated on the
+M5-D bundle. The rootfs stages the host's vdpa/vp_vdpa/virtio_vdpa modules
+for the boot kernel, `/usr/sbin/vdpa` and its shared libraries. The init
+waits 90 s, unbinds the endpoint from virtio-pci, binds vp-vdpa, adds
+`blk0` and checks the 64 KiB vda->vdb readback. Markers:
+`RHETSIM_X86_SMOKE_VDPA_{WAIT,DONE,BDF_OK,UNBIND_OK,MODULES_OK,IOMMU_OK,BIND_OK,MGMTDEV_OK,ADD_OK,DEV_OK,VDB_OK,MATCH,STATUS=0}`;
+the inner UART must contain `M5D_SERVICE_READY` and `M5D_SERVICE_CMD`.
+
 M5-B adds two smoke boots (`--inner-os <dir>` or `--build-inner-os`):
 quick `--riscv-soc --inner-os` and a manifest with `riscv_soc_inner_os`.
 Both add `rhetsim.inner_os=1`; the outer init sleeps 90 s and the inner UART
@@ -473,9 +511,9 @@ buffer, so the driver validates the id and resets `vm_pgoff` to 0.
 
 ## Next
 
-M5-E2: host Linux vDPA (`vdpa`/`vp_vdpa`/`virtio_vdpa`/`virtio_blk`) on the
-endpoint function, using the E1 virtio-iommu. The M5-B OS mode remains the
-inner service host. Follow-ups on M5-A: more transform
+Follow-ups after M5-E2: multiple in-flight DMA/job queues, per-queue
+completion vectors, transform opcodes and broader inner-owned virtqueues.
+The M5-B OS mode remains the inner service host. Follow-ups on M5-A: more transform
 opcodes, multiple in-flight DMA jobs, per-queue completion vectors, and a
 poll/read completion API. M4's generic job engine and buffer UAPI remain the
 stable base. See [[x86-kvm]] and the follow-up plan in [[current-plan]].
