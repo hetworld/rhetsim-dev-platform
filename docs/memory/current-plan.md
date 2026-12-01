@@ -1,5 +1,22 @@
 # Current plan and progress (2026-12-01)
 
+## Snapshot (2026-12-01)
+
+- rhetsim `dev` = `2bef7d7` (pushed), dev-platform `main` = `21aea17`
+  (pushed); the `x86-kvm` task branch is merged into local `dev` and kept.
+- The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M3: the
+  machine boots a 4-hart bare-metal SoC behind a PCIe root port, with a
+  shared window, a request/completion ring, MSI-X and a `/dev/hetero`
+  guest driver (submit ioctl + shared-window mmap; ADD and SUM ops).
+  `./run.sh test x86` covers quick/manifest, libslirp user-net, PCIe
+  topology, INTx, reboot, multi-disk, qcow2 (incl. compressed) and the
+  hetero ring/driver in 10 boots; the suite passes.
+- Host prerequisites added this cycle: `libslirp-dev` + `libglib2.0-dev`
+  for the simulator build, and gcc-12 (or `HETERO_CC`) for the optional
+  guest driver module check in the smoke (skipped when unavailable).
+- Remote state: rhetsim `main` remains the stable line and was not pushed
+  with `dev`; the task branch stays local by convention.
+
 Completed: P0 (XThead/Smepmp/C908 full profile, FP/bitmanip JIT lowering),
 P1 (JIT/interpreter difftest, riscv-tests compliance 171/171 under both
 engines, boot matrix + CI, Spike instruction-level difftest 167/171 with four

@@ -12,6 +12,6 @@
 - [MTTCG](mttcg.md) — free-running hart threads, div work clock, safe/fast DRAM, 4/8-hart scaling, integer benchmark
 - [CPU topology sockets](cpu-topology.md) — optional cpu-map socket grouping, Linux package/cluster mapping, no die level
 - [Spike difftest](spike-difftest.md) — p-test trace comparison, ISA string and skip reasons
-- [Current plan](current-plan.md) — 2026-12-01 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT + fast TLB + MTTCG + 4/8-hart/bench + NR_CPUS=64 + socket cpu-map + x86 KVM done; next SDK
+- [Current plan](current-plan.md) — 2026-12-01 state; P0/P1/P2/M4/M5 + quick CLI + tiered JIT + fast TLB + MTTCG + 4/8-hart/bench + NR_CPUS=64 + socket cpu-map + x86 KVM (through hetero SoC M3) done; next M4/SDK
 - [x86 KVM](x86-kvm.md) — KVM backend, bzImage/ACPI/SMP, PCI virtio-blk/net/console/rng with MCFG/ECAM, 64-bit BARs and INTx fallback, guest reboot via --max-reboots, multiple virtio-blk disks (NoCloud seed), raw/qcow2 (incl. compressed) rootfs, libslirp user-mode networking, scripted smoke boot, and the non-obvious fixes behind each
-- [Heterogeneous RISC-V SoC](hetero-riscv-soc.md) — PCIe endpoint with a 4-hart bare-metal RISC-V SoC, shared window, doorbell/MSI-X and the M1 smoke
+- [Heterogeneous RISC-V SoC](hetero-riscv-soc.md) — PCIe endpoint with a 4-hart bare-metal RISC-V SoC: shared window, doorbell/MSI-X, ADD/SUM ring, /dev/hetero driver (M1-M3)
