@@ -1,46 +1,51 @@
 ---
 name: hetero-riscv-soc
-description: "PCIe endpoint embedding a 4-hart bare-metal RISC-V SoC: shared window, doorbell, MSI-X, DMA engine, IOMMU-lite whitelist and the guest driver package (M1-M4)"
+description: "PCIe endpoint embedding a 4-hart bare-metal RISC-V SoC: shared window, doorbell, MSI-X, DMA engine, IOMMU-lite whitelist, PLIC job queues and the guest driver package (M1-M5)"
 metadata:
   type: project
 ---
 
-# Heterogeneous PCIe RISC-V SoC (M1-M4)
+# Heterogeneous PCIe RISC-V SoC (M1-M5)
 
 Implemented on rhetsim `dev` (M1 `f08fcef`, M2 `aef102b`, M3 `2bef7d7`;
-M4 `9e24483` device and `7def98e` driver package, merged and pushed; the
-dev-platform pin is `7def98e`). An x86 KVM machine can attach a
-PCIe endpoint (`1b36:5256`, class 0x0b4000) that contains an independent
-four-hart RV64 bare-metal SoC. The device is attached with quick
+M4 `9e24483` device and `7def98e` driver package, pushed; M5-A merged into
+local `dev` from `hetero-m5-inner`, not yet pushed). An x86 KVM machine can
+attach a PCIe endpoint (`1b36:5256`, class 0x0b4000) that contains an
+independent four-hart RV64 bare-metal SoC. The device is attached with quick
 `--riscv-soc` or manifest `riscv_soc = true` and lands behind the next PCIe
 root port (MSI-X only; no INTx).
 
 M4 keeps every M1-M3 register and ABI in place and adds host-memory DMA, a
 64-slot IOMMU-lite allow-list, a second MSI-X vector and a versioned guest
-driver package. The endpoint is the DPU dataplane foundation; M5 adds the
-inner multi-queue/hart dataplane.
+driver package. M5-A turns the endpoint into a four-hart dataplane: four
+shared-memory job queues, one per hart, with PLIC doorbells and CHECKSUM64/
+COPY64 jobs; DMA completions and job completions share MSI-X vector 1.
 
 ## Device layout
 
 - BAR0 is 1 MiB, 64-bit:
-  - +0x0000 control: magic `0x52534f43` ("RSOC"), version 2, host doorbell
+  - +0x0000 control: magic `0x52534f43` ("RSOC"), version 3, host doorbell
     at +0x8, status at +0xc (bit 0 running, bit 1 DONE), hart count at
-    +0x10, features at +0x14 (`0x3f`);
+    +0x10, features at +0x14 (`0x7f`, bit 6 = INNER_JOB);
   - +0x0100 DMA register block (see below);
+  - +0x0150 inner-job register block (see below);
   - +0x0200 whitelist: 64 slots x 24 bytes (base u64, len u64, flags u32,
     pad u32), ending at +0x0800;
-  - +0x0800 MSI-X table, 2 entries (vector 0 ring/doorbell, vector 1 DMA),
-    +0x0900 PBA (bits 0/1);
+  - +0x0800 MSI-X table, 2 entries (vector 0 ring/doorbell, vector 1
+    DMA/job completion), +0x0900 PBA (bits 0/1);
   - +0x1000 shared window (0xFF000 bytes).
 - MSI-X capability at config 0x40 (table size field = 1), PCIe endpoint
   capability at 0x50 (5 GT/s x1, link up).
 - Inner SoC: 16 MiB DRAM at `0x8000_0000`, shared window at `0x8010_0000`,
-  doorbell page at `0x9100_0000`. Reading doorbell +8 returns the host
-  doorbell value; writing doorbell +0 queues vector 0.
+  doorbell page at `0x9100_0000`, PLIC at `0x9200_0000` (8 sources,
+  8 contexts). Reading doorbell +8 returns the host doorbell value; writing
+  +0 queues vector 0, +4 queues vector 1, +0x20+q*4 lowers queue q's PLIC
+  source, +0x30 lowers the legacy source.
 - Four `RiscvCpu` harts (JIT) run on host threads, each with
-  `with_bus_type` on a shared `MemBus` and `exec(1_000_000)` loops. A
-  `Drop` stops the DMA worker, notifies its condvar, stops the harts and
-  joins everything, so a guest reboot rebuilds the SoC cleanly.
+  `with_bus_type` on a shared `MemBus` and `exec(1_000_000)` loops. Harts
+  that execute WFI are parked by `hart_loop` (50 us poll) instead of
+  spinning; `Drop` stops the DMA worker, notifies its condvar, stops the
+  harts and joins everything, so a guest reboot rebuilds the SoC cleanly.
 
 ## DMA engine (M4)
 
@@ -76,36 +81,83 @@ BAR0 +0x100:
   without holding the state lock, then writes DONE/ERROR, `SEQ++`,
   `XFERRED`, `ERR_ADDR` and queues vector 1.
 - The DMA-safe inner area starts at the shared window, excluding the low
-  1 MiB firmware/stack area. The shared-window ring metadata occupies its
-  first 0x240 bytes, so DMA offsets should start above that (the example
-  uses 0x10000).
+  1 MiB firmware/stack area. DMA also rejects any inner range overlapping
+  the legacy metadata page (`inner_base..inner_base+0x1000`) or the M5 job
+  queue block (`inner_base+0x80000..inner_base+0x82000`), so metadata cannot
+  be overwritten. M4/M5 data starts at 0x10000/0x100000.
 - The whitelist is an allow-list, not a translating IOMMU. A whole host
   range must fit in one slot with `WL_VALID` plus `WL_HOST_READ` (H2D
   source) or `WL_HOST_WRITE` (D2H destination).
 
+## Inner job dataplane (M5-A)
+
+BAR0 +0x150:
+
+| Offset | Register |
+|---|---|
+| +0x150 | JOB_ID `0x4a4f4231` ("JOB1") |
+| +0x154 | JOB_VERSION 1 |
+| +0x158 | JOB_CAPS u64 (CHECKSUM64/COPY64, 4 queues, 16 entries, 64 B descriptor) |
+| +0x160 | QUEUE_BASE 0x8018_0000 |
+| +0x168 | QUEUE_SIZE 0x2000 |
+| +0x16c | QUEUE_COUNT 4 |
+| +0x170+q*4 | JOB_DOORBELL (write 1 raises PLIC source q+1) |
+
+- Queue `q` lives at shared-window offset `0x80000 + q*0x800`: host tail
+  u32 at +0, device head u32 at +4, completion tail u32 at +8, 16 x 64 B
+  descriptors at +0x40, 16 x 32 B completions at +0x440. Descriptor qwords
+  are `{src,dst,len,cookie,op|flags<<32,pad,pad,pad}`; completion qwords are
+  `{cookie,result,status,worker|seq<<32}`.
+- Op 1 CHECKSUM64 sums u64 words in `[src,src+len)`; op 2 COPY64 copies
+  inner-to-inner (memmove). Ranges must be 8-byte aligned, non-empty and in
+  the DMA-safe area; COPY destinations must avoid the metadata/queue
+  ranges. Errors complete with status 1/2/4 and do not stall the queue.
+- The inner PLIC at `0x9200_0000` has source 1-4 for queues 0-3 and source 5
+  for the legacy host doorbell; hart h uses M-mode context `2*h`. The
+  firmware does not use claim/complete: it polls the pending word and
+  lowers each source after acking it. This keeps the level line asserted
+  until the ack, so a hart in WFI cannot sleep through a doorbell.
+- Firmware order per worker: read pending -> lower/ack its source(s) ->
+  read tail and drain to the latest tail -> write completions and
+  completion tail -> `fence` -> ring vector 1 -> loop; WFI only when no
+  work remains. Host publishes descriptors, `wmb`, tail, `wmb`, doorbell.
+- Hart 0 also services the legacy ring on source 5 and echoes the host
+  doorbell; harts 1-3 only service their queues. All harts publish ready
+  slots; hart 0 writes DONE after all four are up.
+- The firmware has no trap handler: `mie.MEIE` is set, `mstatus.MIE` stays
+  0, and WFI is woken by the PLIC context line. Four independent 16 KiB
+  stacks live in the low 1 MiB (`0x800f_f000 - hart*0x4000`), outside the
+  DMA-safe area.
+- `firmware/build.sh` compiles `hetero.c`/`start.S` with `link.ld` and
+  writes the committed `hetero.bin` (1712 bytes at M5-A); the Rust device
+  embeds it with `include_bytes!`. `build.sh --check` verifies the blob.
+
 ## MSI-X
 
-The MSI-X table expands to two 16-byte entries while the table/PBA offsets
-stay unchanged. `queue_msi(state, vector)` checks global enable (0x8000),
-function mask (0x4000) and the entry mask; masked delivery sets the PBA bit
-and sends nothing. Table writes, function-mask clears and global enables
-call `flush_pending`, which delivers each PBA bit once with the descriptor
-snapshotted outside the state lock. The old firmware startup doorbell is
-pending while MSI-X is disabled, so drivers must program the table before
-enabling MSI-X.
+The MSI-X table keeps two 16-byte entries and the table/PBA offsets while
+vector 1 is shared by DMA and inner-job completions. `queue_msi(state,
+vector)` checks global enable (0x8000), function mask (0x4000) and the entry
+mask; masked delivery sets the PBA bit and sends nothing. Table writes,
+function-mask clears and global enables call `flush_pending`, which delivers
+each PBA bit once with the descriptor snapshotted outside the state lock.
+The firmware startup doorbell is pending while MSI-X is disabled, so drivers
+must program the table before enabling MSI-X.
 
-## Firmware protocol
+## Firmware
 
 `components/accel/rhetsim-accel-riscv-soc/firmware/hetero.c` (with
-`start.S`) is built by `riscv64-linux-gnu-gcc -march=rv64ima -mabi=lp64
--nostdlib -static -no-pie -Wl,-Ttext=0x80000000`, converted with
-`objcopy -O binary -j .text` and embedded as a 416-byte blob. With the hart
-ID in a0 it stores 1 at `shared + 0x10 + 8*hart`; hart 0 waits for the other
-slots, writes `0x52534f44` ("RSOD") at `shared + 0`, then loops as a mailbox
-service: it echoes the host doorbell value to `shared + 8` and processes the
-request ring. Harts 1-3 park in `wfi` after publishing their slot. The
-firmware also writes the doorbell page once at DONE, which is the pending
-vector-0 event described above.
+`start.S` and `link.ld`) is built by `firmware/build.sh`, converted with
+`objcopy -O binary` and committed as `hetero.bin`;
+`include_bytes!("../firmware/hetero.bin")` embeds it. With the hart ID in
+a0 every hart initializes its queue metadata and PLIC context, sets
+`mie.MEIE`, clears `mstatus.MIE`, and publishes 1 at
+`shared + 0x10 + 8*hart`. Hart 0 waits for the other slots, writes
+`0x52534f44` ("RSOD") at `shared + 0`, and rings vector 0; harts 0-3 then
+run the worker loop. Hart 0 also services the legacy mailbox ring on PLIC
+source 5, echoes the host doorbell to `shared + 8`, and rings vector 0.
+DMA and inner-job completions ring vector 1 through the inner doorbell
+page. The firmware writes the doorbell page once at DONE, which is the
+pending vector-0 event described above.
 
 ## Transport (M2/M3, frozen)
 
@@ -127,15 +179,15 @@ Opcodes: 1 = `a + b`; 2 = sum `b` u64 words at shared-window byte offset `a`
 register still echoes to `shared + 8`. Host software must append at the
 current tail; the ring test reads the counters instead of assuming zero.
 
-## Guest driver package (M4)
+## Guest driver package (M4/M5)
 
 The driver and UAPI live in rhetsim
 `tools/guest-drivers/hetero/` so they version with the device:
 
 ```text
-hetero_uapi.h          register/ring/DMA/whitelist/ioctl ABI
+hetero_uapi.h          register/ring/DMA/queue/whitelist/ioctl ABI
 hetero_pci.c           hetero_pci.ko, /dev/hetero
-examples/hetero-test.c ring|ioctl|dma|batch
+examples/hetero-test.c ring|ioctl|dma|batch|inner
 tests/uapi_assert.c     compile-time ABI checks
 Makefile, README.md
 ```
@@ -166,14 +218,24 @@ UAPI (ioctl magic `'H'`):
 - nr 8 `HETERO_SUBMIT_BATCH`: up to 16 legacy ring requests, one tail
   update/doorbell and one completion wait; the driver rejects when fewer
   slots are free.
+- nr 9 `HETERO_INNER_SUBMIT`: one `struct hetero_inner_job` (72 B) on queue
+  0-3; offsets are relative to `inner_base`. The driver writes the 64-byte
+  descriptor, publishes the tail, rings the BAR queue doorbell and waits for
+  the completion tail (vector 1, 50 ms recheck, 5 s deadline). It fills
+  result/status/worker/seq and verifies the cookie; a timeout latches
+  `inner_stuck`.
+- nr 10 `HETERO_INNER_SUBMIT_BATCH`: up to 16 jobs (1168-byte struct),
+  grouped per queue, one tail update and doorbell per queue.
+- nr 11 `HETERO_GET_JOB_INFO`: 48-byte info struct (job version, queues,
+  ring entries, queue base/size, caps, completion vector = 1).
 
 The module requests two MSI-X vectors (fallback to one and polling on an
 old device), waits on the vector-1 waitqueue with a 50 ms recheck and a 5 s
-deadline, and uses the same pattern for vector 0. `/dev/hetero` is
-exclusive. Probe disables MSI-X once (clearing the firmware startup PBA),
-programs no table entries itself, uses the kernel's MSI-X setup, requests
-both IRQs, then registers the misc device. Hot-unbind while open/mapped is
-not supported.
+deadline, and uses the same pattern for vector 0. Vector 1 wakes both the
+DMA and inner-job wait queues. `/dev/hetero` is exclusive. Probe disables
+MSI-X once (clearing the firmware startup PBA), programs no table entries
+itself, uses the kernel's MSI-X setup, requests both IRQs, then registers
+the misc device. Hot-unbind while open/mapped is not supported.
 
 ## Smoke and CI
 
@@ -181,12 +243,17 @@ not supported.
 sources. It requires the module with `--require-driver` /
 `X86_SMOKE_REQUIRE_DRIVER=1` (CI), otherwise builds the example and skips
 module-specific checks. The hetero boot runs ring, then insmod, then
-`ioctl`, `dma` and `batch`; a private image copy adds a hetero ACPI-reboot
-boot that runs the same suite on both boots. Markers: the M3 set plus
-`HETERO_GET_VERSION_OK`, `HETERO_BUFFER_ALLOC_OK`, `HETERO_DMA_H2D_OK`,
+`ioctl`, `dma`, `batch` and `inner`; a private image copy adds a hetero
+ACPI-reboot boot that runs the same suite on both boots. Markers: the M3 set
+plus `HETERO_GET_VERSION_OK`, `HETERO_BUFFER_ALLOC_OK`, `HETERO_DMA_H2D_OK`,
 `HETERO_DMA_D2H_OK`, `HETERO_DMA_MATCH`, `HETERO_DMA_STATUS=0`,
-`HETERO_DMA_MSIX_OK`, `HETERO_BUFFER_FREE_OK`, `HETERO_BATCH_OK` and the
-`RHETSIM_X86_SMOKE_HETERO_{MSIX,IOCTL,DMA,BATCH}_STATUS=0` lines.
+`HETERO_DMA_MSIX_OK`, `HETERO_BUFFER_FREE_OK`, `HETERO_BATCH_OK`,
+`HETERO_GET_JOB_INFO_OK`, `HETERO_INNER_H2D_OK`, `HETERO_INNER_BATCH_OK`,
+`HETERO_INNER_CHECKSUM_OK`, `HETERO_INNER_WORKERS=0xf`,
+`HETERO_INNER_SUBMIT_OK`, `HETERO_INNER_COPY_OK`, `HETERO_INNER_MATCH`,
+`HETERO_INNER_STATUS=0`, `HETERO_INNER_MSIX_OK` and the
+`RHETSIM_X86_SMOKE_HETERO_{MSIX,IOCTL,DMA,BATCH,INNER}_STATUS=0` lines.
+The hetero reboot boot asserts the inner batch and match markers twice.
 
 `.github/workflows/hetero-uapi.yml` compiles the example and ABI assertions
 on a stock runner; `x86-smoke.yml` sets `X86_SMOKE_REQUIRE_DRIVER=1` and
@@ -198,8 +265,8 @@ buffer, so the driver validates the id and resets `vm_pgoff` to 0.
 
 ## Next
 
-M5-A: use all four inner harts for a multi-queue dataplane with PLIC
-doorbells and batched jobs. M5-B: virtualize the inner side with OpenSBI and
-an OS, then expose virtio/vDPA over PCIe. M4's generic job engine and buffer
-UAPI are the stable base for both. See [[x86-kvm]] and the follow-up plan in
-[[current-plan]].
+M5-B: virtualize the inner side with OpenSBI and an OS, then expose
+virtio/vDPA over PCIe. Follow-ups on M5-A: more transform opcodes, multiple
+in-flight DMA jobs, per-queue completion vectors, and a poll/read completion
+API. M4's generic job engine and buffer UAPI remain the stable base. See
+[[x86-kvm]] and the follow-up plan in [[current-plan]].

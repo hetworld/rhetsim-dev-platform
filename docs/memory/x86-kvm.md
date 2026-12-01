@@ -14,8 +14,9 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `e5ac009`, libslirp user-mode networking `6ef0ef4`, PCIe root complex
 `6640ac5`, PNP0A08 + `_OSC` `3c85488`, heterogeneous RISC-V SoC M1
 `f08fcef`, SoC ring `aef102b`, compressed-qcow2 tail fix `ea43032`, SoC
-driver M3 `2bef7d7`, SoC DMA M4 `9e24483`/`7def98e`); the `x86-kvm` task
-branch is merged into local `dev`. Quick mode is
+driver M3 `2bef7d7`, SoC DMA M4 `9e24483`/`7def98e`, SoC four-hart inner
+dataplane M5-A merged into local `dev` from `hetero-m5-inner`); the
+`x86-kvm` task branch is merged into local `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -60,8 +61,9 @@ branch is merged into local `dev`. Quick mode is
   `root=/dev/vda rw rootwait rootfstype=ext4 init=/init`.
 - A PCIe endpoint can embed a four-hart bare-metal RISC-V SoC with a
   shared-memory BAR, a host doorbell, MSI-X, a request/completion ring, a
-  DMA engine with an IOMMU-lite whitelist and a versioned `/dev/hetero`
-  guest driver package (ring, coherent buffers, H2D/D2H jobs, batch); see
+  DMA engine with an IOMMU-lite whitelist, four per-hart inner job queues
+  with PLIC doorbells and a versioned `/dev/hetero` guest driver package
+  (ring, coherent buffers, H2D/D2H jobs, batch, CHECKSUM64/COPY64); see
   [[hetero-riscv-soc]].
 - ACPI tables: FACS at 0xe1000 and MCFG at 0xe1100 leave room for the larger
   DSDT at 0xe0c00 (399 bytes); the MCFG end bus is 15 and the DSDT `_CRS`
@@ -218,10 +220,12 @@ BAR and asserts the four hart slots and the doorbell echo. The hetero guest
 driver is now built from rhetsim `tools/guest-drivers/hetero/` through
 `scripts/build-hetero-driver.sh` (content-addressed under
 `workspace/shared/guest-drivers/<id>`), and the boot runs `ring`, `ioctl`,
-`dma` and `batch`; a private image copy adds a hetero reboot boot that runs
-the suite on both sides of an ACPI reset. `--require-driver` /
+`dma`, `batch` and `inner`; a private image copy adds a hetero reboot boot
+that runs the suite on both sides of an ACPI reset (the inner batch/match
+markers must appear twice). `--require-driver` /
 `X86_SMOKE_REQUIRE_DRIVER=1` makes missing gcc-12 or kernel headers fatal
-instead of silently skipping the module. The test skips without `/dev/kvm`. The `x86-smoke` workflow (dev-platform
+instead of silently skipping the module. The test skips without `/dev/kvm`.
+The `x86-smoke` workflow (dev-platform
 `02ed010`) runs it on a self-hosted runner labeled `self-hosted, linux,
 x86_64, kvm`; the nightly schedule is gated by the repository variable
 `X86_SMOKE_ENABLED=true`, and manual dispatch can validate a newly registered

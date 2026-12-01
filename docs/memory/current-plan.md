@@ -2,42 +2,42 @@
 
 ## Snapshot (2026-12-01)
 
-- rhetsim `dev` = `7def98e` (pushed; M4 commits `9e24483`, `7def98e` merged
-  from `hetero-m4-dma`). Dev-platform local `main` has the matching
-  build/smoke/docs commits and the `env/versions.toml` pin now points at
-  `7def98e`; the dev-platform commits are not pushed yet. The `x86-kvm` task
-  branch is merged into local `dev` and kept.
-- The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M4: the
+- rhetsim `dev` = `7def98e` (pushed; M4 commits `9e24483`, `7def98e`).
+  M5-A is merged into local `dev` from `hetero-m5-inner` (not pushed; the
+  pin still points at `7def98e`). Dev-platform local `main` has the matching
+  build/smoke/docs commits; the dev-platform commits are not pushed yet. The
+  `x86-kvm` task branch is merged into local `dev` and kept.
+- The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-A: the
   machine boots a 4-hart bare-metal SoC behind a PCIe root port, with the
   M1-M3 shared window/ring/MSI-X ABI unchanged plus a DMA engine, a
-  64-slot IOMMU-lite whitelist, a second MSI-X vector and a versioned
-  `/dev/hetero` guest driver package (coherent buffers, H2D/D2H jobs,
-  batch). `./run.sh test x86` covers quick/manifest, libslirp user-net,
-  PCIe topology, INTx, reboot, multi-disk, qcow2 (incl. compressed) and the
-  hetero ring/driver/DMA suite in 11 boots; the suite passes with
-  `X86_SMOKE_REQUIRE_DRIVER=1`.
+  64-slot IOMMU-lite whitelist, a versioned `/dev/hetero` guest driver
+  package (coherent buffers, H2D/D2H jobs, batch), and four per-hart inner
+  job queues with PLIC doorbells, CHECKSUM64/COPY64 and a shared DMA/job
+  completion vector. `./run.sh test x86` covers quick/manifest, libslirp
+  user-net, PCIe topology, INTx, reboot, multi-disk, qcow2 (incl.
+  compressed) and the hetero ring/driver/DMA/inner suite in 11 boots; the
+  suite passes with `X86_SMOKE_REQUIRE_DRIVER=1`.
 - Host prerequisites added this cycle: `libslirp-dev` + `libglib2.0-dev`
-  for the simulator build, and gcc-12 (or `HETERO_CC`) plus
-  `/lib/modules/$(uname -r)/build` for the guest driver module. The smoke is
-  fail-fast only with `--require-driver`; otherwise it builds the example
-  and skips module checks.
+  for the simulator build, gcc-12 (or `HETERO_CC`), host kernel headers for
+  `hetero_pci.ko`, and the RV64 cross compiler for `firmware/build.sh`.
+  The smoke is fail-fast only with `--require-driver`; otherwise it builds
+  the example and skips module checks.
 - Remote state: rhetsim `main` remains the stable line and was not pushed
-  with `dev`; the task branch stays local by convention.
+  with `dev`; the M5-A task branch stays local until the task is merged and
+  published.
 
-## Follow-up plan (after hetero M4)
+## Follow-up plan (after hetero M5-A)
 
-1. **M5-A: four-hart inner dataplane** (recommended next). Put the inner
-   SoC's harts 1-3 to work behind PLIC doorbells and multiple queues; add
-   batched jobs and checksum/transform opcodes on top of the M4 job engine.
-   M5-B (OpenSBI/OS inside the endpoint and virtio/vDPA over PCIe) stays a
-   separate, larger task.
+1. **M5-B: inner OS direction**. OpenSBI plus a RISC-V OS/RTOS inside the
+   endpoint, then virtio/vDPA over PCIe; also consider multiple in-flight
+   DMA/job queues, per-queue completion vectors, and transform opcodes.
 2. **x86 parallel small items**: NoCloud full cloud-init boot with the real
    Alma image and a seed disk (validates systemd/NetworkManager over
    libslirp); a libslirp `--net-forward` hostfwd flag plus a host-to-guest
    smoke check; virtio-scsi (the disk-image crate is ready); CI close-out
    (`libslirp-dev`, `libglib2.0-dev`, gcc-12, kernel headers on the runner
    and `X86_SMOKE_ENABLED=true`).
-3. **P3 SDK/release** after the M4 interface stabilizes: SDK bundle
+3. **P3 SDK/release** after the M5 interface stabilizes: SDK bundle
    (sysroot, kernel config/headers), `sdk/examples/hello`, release
    manifest/checksums, then P4 automation.
 4. virtio-9p stays deferred. CI and virtio-scsi can be inserted whenever
