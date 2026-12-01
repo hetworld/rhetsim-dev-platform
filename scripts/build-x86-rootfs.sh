@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the ext4 rootfs used by the x86 KVM heterogeneous-SoC instance.
+# Build the ext4 rootfs used by x86 KVM instances.
 #
 # The rootfs is a minimal BusyBox userland plus optional staging:
 #   --with-hetero  hetero-test and hetero_pci.ko from the guest driver package

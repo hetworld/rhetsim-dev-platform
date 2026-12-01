@@ -1,0 +1,18 @@
+name = "x86-kvm"
+description = "Plain x86 KVM Linux VM (host bzImage + BusyBox ext4 rootfs + virtio)"
+
+# The x86 KVM backend does not use OpenSBI/Image/DTB. The build resolves a host
+# bzImage, builds a minimal BusyBox ext4 rootfs and copies the scenario
+# manifests into bin/scenarios. Unlike x86-hetero-soc there is no RISC-V PCIe
+# endpoint, inner OS bundle or split-console tmux view.
+[machine]
+type = "x86-kvm"
+variant = "plain"
+tmux = "false"
+
+[source]
+worktrees = ["rhetsim"]
+
+[run]
+scenario = "shell"
+time_ns = "3600000000000"

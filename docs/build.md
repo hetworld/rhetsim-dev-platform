@@ -143,11 +143,12 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
 
 `env/instances/x86-hetero-soc/` defines a full-system x86 KVM host with the
 heterogeneous RISC-V PCIe endpoint. `[machine] type = "x86-kvm"` selects the
-x86 build/run path: the build resolves the running host bzImage, builds a
-BusyBox ext4 rootfs with the hetero driver and vDPA staging when available,
-builds the M5-D inner OS bundle, and copies the scenario manifests into
-`bin/scenarios/`. The definition is materialized under
-`workspace/instances/x86-hetero-soc/` like any other instance.
+x86 build/run path and `[machine] variant = "hetero"` enables the endpoint
+staging: the build resolves the running host bzImage, builds a BusyBox ext4
+rootfs with the hetero driver and vDPA staging when available, builds the M5-D
+inner OS bundle, and copies the scenario manifests into `bin/scenarios/`. The
+definition is materialized under `workspace/instances/x86-hetero-soc/` like any
+other instance.
 
 ```bash
 ./run.sh create x86-hetero-soc
@@ -165,6 +166,29 @@ and writes the console to `logs/<run-id>/uart.log`. System tmux is used when
 present; `scripts/install-tmux-local.sh` extracts a user-local copy without
 root. The M5-A bare-metal scenario is kept for manual use but is not part of
 `test hetero-soc`, which covers full-system scenarios only.
+
+### x86 KVM instance
+
+`env/instances/x86-kvm/` is the host-only x86 KVM instance:
+`[machine] variant = "plain"` builds just the simulator, the running host
+bzImage and a minimal BusyBox ext4 rootfs, then copies its scenario manifests
+into `bin/scenarios/`. There is no RISC-V endpoint, inner OS bundle or tmux
+split view (`[machine] tmux = "false"`), so `start` attaches the simulator
+directly to the terminal.
+
+```bash
+./run.sh create x86-kvm
+./run.sh build  x86-kvm
+./run.sh start  x86-kvm                          # interactive shell
+./run.sh start  x86-kvm --scenario boot --batch  # boot markers + ACPI poweroff
+```
+
+The `shell` scenario runs an interactive BusyBox shell on the virtio console;
+`boot` checks `/dev/vda` and `/dev/hvc0`, prints
+`RHETSIM_INSTANCE_STATUS=0|1`, and powers off. Kernel resolution follows
+`scripts/lib/x86.sh`: `RHETSIM_X86_KERNEL`, then `/boot/vmlinuz-$(uname -r)`,
+then the cached linux-image package. See
+[env/instances/x86-kvm/README.md](../env/instances/x86-kvm/README.md).
 
 Simulator validation:
 

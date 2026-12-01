@@ -80,7 +80,9 @@ machine_type="$(instance_machine_type "$INSTANCE")"
 if [ "$machine_type" = "x86-kvm" ] && [ "$BOOT_MODE" = "distro" ]; then
     die "--distro is only supported for RISC-V instances"
 fi
-if [ "$machine_type" = "x86-kvm" ] && [ "${RHETSIM_NO_TMUX:-0}" != "1" ] && [ -t 1 ]; then
+if [ "$machine_type" = "x86-kvm" ] &&
+    [ "$(instance_machine_tmux "$INSTANCE")" != "false" ] &&
+    [ "${RHETSIM_NO_TMUX:-0}" != "1" ] && [ -t 1 ]; then
     has_batch=0
     for a in "${PASSTHROUGH[@]}"; do
         [ "$a" = "--batch" ] && has_batch=1

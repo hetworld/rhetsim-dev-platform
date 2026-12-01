@@ -6,6 +6,7 @@ description = "x86 KVM host with the heterogeneous RISC-V PCIe endpoint (M5 scen
 # bundle, then copies the scenario manifests into bin/scenarios.
 [machine]
 type = "x86-kvm"
+variant = "hetero"
 
 [source]
 worktrees = ["rhetsim"]

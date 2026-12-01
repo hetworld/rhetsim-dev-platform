@@ -83,6 +83,12 @@ instance_config_get() {
 }
 
 instance_machine_type() { instance_config_get "$1" machine type riscv; }
+# x86 build flavor: "hetero" (RISC-V PCIe endpoint) or "plain" (host-only VM).
+# The historical x86 build staged the endpoint, so hetero is the safe default
+# for materialized instances created before this key existed.
+instance_machine_variant() { instance_config_get "$1" machine variant hetero; }
+# Split-view tmux launcher; hetero instances use it by default, plain ones opt out.
+instance_machine_tmux() { instance_config_get "$1" machine tmux true; }
 instance_run_scenario() { instance_config_get "$1" run scenario shell; }
 instance_run_time_ns() { instance_config_get "$1" run time_ns 3600000000000; }
 # Default boot mode: "platform" (built kernel/initramfs) or "distro" ([distro]).

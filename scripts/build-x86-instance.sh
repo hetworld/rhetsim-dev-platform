@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Build the x86 KVM heterogeneous-SoC instance:
-#   simulator + host bzImage + BusyBox ext4 rootfs + M5-D inner bundle +
-#   scenario manifests, all materialized under workspace/instances/<name>/bin.
+# Build an x86 KVM instance:
+#   simulator + host bzImage + BusyBox ext4 rootfs + scenario manifests.
+# The heterogeneous-SoC variant ([machine] variant = "hetero") additionally
+# stages the hetero/vDPA guest tooling and builds the M5-D inner OS bundle.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,6 +20,7 @@ while [ $# -gt 0 ]; do
         --skip-inner) SKIP_INNER=1; shift ;;
         --help|-h)
             echo "usage: $0 [--instance NAME] [--skip-inner]"
+            echo "  --skip-inner  hetero variant only: skip the M5-D inner OS bundle"
             exit 0
             ;;
         *) die "unknown argument: $1" ;;
@@ -34,6 +36,11 @@ fi
 load_instance_env "$INSTANCE"
 [ "$(instance_machine_type "$INSTANCE")" = "x86-kvm" ] ||
     die "instance '$INSTANCE' is not an x86-kvm instance"
+variant="$(instance_machine_variant "$INSTANCE")"
+case "$variant" in
+    plain|hetero) ;;
+    *) die "invalid [machine] variant '$variant' (expected plain or hetero)" ;;
+esac
 
 rhetsim_src="${RHETSIM_SRC:-}"
 if [ -z "$rhetsim_src" ]; then
@@ -51,7 +58,8 @@ sim="$("$ROOT/scripts/build-simulator.sh" "${sim_patches[@]}" | tail -n1)"
 kernel="$(resolve_x86_kernel)"
 require_file "$kernel"
 
-mkdir -p "$ws/bin" "$ws/bin/scenarios" "$ws/bin/inner-os" "$ws/logs"
+mkdir -p "$ws/bin" "$ws/bin/scenarios" "$ws/logs"
+[ "$variant" != "hetero" ] || mkdir -p "$ws/bin/inner-os"
 ln -sfn "$sim" "$ws/bin/rhetsim-cli"
 cp -f --remove-destination "$kernel" "$ws/bin/vmlinuz"
 chmod 644 "$ws/bin/vmlinuz"
@@ -59,39 +67,49 @@ chmod 644 "$ws/bin/vmlinuz"
 init="$ws/config/init.sh"
 [ -f "$init" ] || die "instance init script missing: $init"
 rootfs="$ws/bin/rootfs.img"
-"$ROOT/scripts/build-x86-rootfs.sh" \
-    --output "$rootfs" \
-    --init "$init" \
-    --with-hetero --with-vdpa >/dev/null
+rootfs_args=(--output "$rootfs" --init "$init")
+if [ "$variant" = "hetero" ]; then
+    rootfs_args+=(--with-hetero --with-vdpa)
+fi
+"$ROOT/scripts/build-x86-rootfs.sh" "${rootfs_args[@]}" >/dev/null
 
-if [ "$SKIP_INNER" -eq 0 ]; then
+if [ "$variant" = "hetero" ] && [ "$SKIP_INNER" -eq 0 ]; then
     log "building the M5-D inner OS bundle"
     bundle="$("$ROOT/scripts/build-inner-os.sh" --m5d | tail -n1)"
     require_dir "$bundle"
     ln -sfn "$bundle" "$ws/bin/inner-os/m5d"
-else
+elif [ "$variant" = "hetero" ]; then
     warn "skipping the M5-D inner bundle; inner/vdpa/shell scenarios will fail until it is built"
 fi
 
-cp -f "$ws/config"/scenarios/*.toml "$ws/bin/scenarios/"
+scenario_files=("$ws/config"/scenarios/*.toml)
+[ -f "${scenario_files[0]}" ] || die "no scenario manifests in $ws/config/scenarios"
+scenarios=()
+for f in "${scenario_files[@]}"; do
+    scenarios+=("$(basename "$f" .toml)")
+done
+rm -f "$ws/bin/scenarios"/*.toml
+cp -f "${scenario_files[@]}" "$ws/bin/scenarios/"
 require_file "$ws/bin/scenarios/shell.toml"
 
-python3 - "$ws/bin/runtime.manifest.json" "$INSTANCE" "$(uname -r)" "$kernel" <<'PY'
+python3 - "$ws/bin/runtime.manifest.json" "$INSTANCE" "$(uname -r)" "$kernel" "$variant" "${scenarios[@]}" <<'PY'
 import json
 import sys
 
-path, instance, release, kernel = sys.argv[1:]
+path, instance, release, kernel, variant, *scenarios = sys.argv[1:]
 payload = {
     "instance": instance,
     "machine": "x86-kvm",
+    "variant": variant,
     "kernel_release": release,
     "kernel": kernel,
-    "scenarios": ["baremetal", "virtio", "inner", "vdpa", "shell"],
+    "scenarios": scenarios,
 }
 with open(path, "w", encoding="utf-8") as f:
     json.dump(payload, f, indent=2, sort_keys=True)
     f.write("\n")
 PY
 
+scenario_list="$(IFS='|'; echo "${scenarios[*]}")"
 log "instance '$INSTANCE' built under $ws/bin"
-log "start: ./run.sh start $INSTANCE --scenario <baremetal|virtio|inner|vdpa|shell>"
+log "start: ./run.sh start $INSTANCE --scenario <$scenario_list>"
