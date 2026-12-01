@@ -446,7 +446,8 @@ translation:
 
 ## Dev-platform instance (x86-hetero-soc)
 
-The full-system environment is a first-class dev-platform instance:
+The full-system environment is a first-class dev-platform instance
+(design archive: [[hetero-soc-instance]]):
 
 ```bash
 ./run.sh create x86-hetero-soc

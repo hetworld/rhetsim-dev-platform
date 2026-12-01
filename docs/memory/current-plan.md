@@ -12,9 +12,11 @@
   `hetero-m5e-iommu` and `hetero-m5e-vdpa` task branches are kept.
 - `env/instances/x86-hetero-soc/` is the full-system heterogeneous-SoC
   instance: `./run.sh create/build x86-hetero-soc`, `start` opens a tmux
-  split with the outer Linux console and the inner RISC-V UART, and
-  `./run.sh test hetero-soc x86-hetero-soc` runs the `virtio`, `inner` and
-  `vdpa` scenarios. The M5-A bare-metal scenario is manual-only.
+  split with the outer Linux console and the keyboard-enabled inner
+  RISC-V UART, and `./run.sh test hetero-soc x86-hetero-soc` runs the
+  `virtio`, `inner` and `vdpa` scenarios. The M5-A bare-metal scenario is
+  manual-only. Design archive: [[hetero-soc-instance]]; original plan:
+  [[m5e-vdpa-iommu]].
 - The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-E2: the
   machine boots a 4-hart bare-metal SoC behind a PCIe root port, with the
   M1-M3 shared window/ring/MSI-X ABI unchanged plus a DMA engine, a
@@ -54,7 +56,7 @@
   `--require-driver`; otherwise it builds the example and skips module
   checks.
 - Remote state: rhetsim `origin/dev` = `b2a1092` and local `dev` =
-  `b2a1092`; dev-platform `main` is pushed and pins `b2a1092`. rhetsim
+  `b2a1092`; dev-platform `main` `221718f` is pushed and pins `b2a1092`. rhetsim
   `main` remains the stable line and was not moved with `dev`. The M5 task
   branches stay local after their fast-forward merges.
 - CI fixes on 2026-12-01: the GitHub-hosted Clippy/Build steps now install
