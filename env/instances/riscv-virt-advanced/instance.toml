@@ -1,5 +1,5 @@
 name = "riscv-virt-advanced"
-description = "RV64IMAFDC (advanced profile), 2 harts, Linux + BusyBox initramfs"
+description = "RV64IMAFDC (advanced profile), 2 harts, Linux + BusyBox initramfs or a distribution image"
 
 [source]
 worktrees = ["rhetsim"]
@@ -20,3 +20,18 @@ fragments = ["smp-2hart.config", "initramfs.config"]
 [run]
 jit = true
 trace = ["int", "plic"]
+# Default boot mode: "platform" (built Image + initramfs) or "distro"
+# ([distro] image/kernel). `start --platform`/`--distro` overrides it.
+boot = "distro"
+
+[distro]
+# Host-local runtime inputs; `build` only materializes the matching OpenSBI
+# variant (fw_jump.distro.bin) from fdt_addr. The image is attached as a
+# virtio-mmio disk and must already contain the root filesystem; kernel is the
+# distribution Image extracted from it. Edit these for another image, then run
+# `./run.sh update riscv-virt-advanced` (and rebuild if fdt_addr changes).
+image = "/mnt/hgfs/share/ubuntu-22.04-server-cloudimg-riscv64.img"
+kernel = "/tmp/ubuntu2204-inspect/vmlinuz"
+memory = "2G"
+fdt_addr = "0x90000000"
+append = "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash"

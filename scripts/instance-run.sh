@@ -15,10 +15,13 @@ NO_LOCK=0
 WAIT_LOCK=0
 PASSTHROUGH=()
 SCENARIO=""
+BOOT_MODE="${RHETSIM_BOOT:-}"
+boot_mode=""
+distro_args=()
 
 usage() {
     cat <<EOF
-usage: ./run.sh start [--instance NAME] [--run-id ID] [--wait|--no-lock] [simulator args...]
+usage: ./run.sh start [--instance NAME] [--platform|--distro] [--run-id ID] [--wait|--no-lock] [simulator args...]
 
 Instance selection:
   --instance NAME   Instance to run (default: $DEFAULT_INSTANCE, env RHETSIM_INSTANCE)
@@ -26,9 +29,17 @@ Instance selection:
   --run-id ID       Use a specific run id (default: UTC timestamp)
   --wait            Wait for an already-running instance to finish
   --no-lock         Do not take the per-instance run lock
+  --platform        Boot the built platform kernel/initramfs
+  --distro          Boot the distribution image/kernel declared in [distro]
 
 Everything else is passed to rhetsim-cli, e.g. --batch, --steps N, --trace ...,
 --no-jit, --log-level debug.
+
+The boot mode comes from config/instance.toml ([run] boot, default "platform");
+--platform/--distro (or RHETSIM_BOOT) override it. In distro mode the run uses
+[distro] image/kernel/initrd/memory/fdt_addr/append unless the corresponding
+simulator flag or RHETSIM_* override is given, and build materializes the
+matching OpenSBI variant as bin/fw_jump.distro.bin.
 
 The platform profile comes from config/instance.toml ([platform] profile) and
 build materializes its manifest and DTB in bin/. Artifacts come from
@@ -47,10 +58,17 @@ while [ $# -gt 0 ]; do
         --run-id=*) RUN_ID="${1#*=}"; shift ;;
         --wait) WAIT_LOCK=1; shift ;;
         --no-lock) NO_LOCK=1; shift ;;
+        --platform) BOOT_MODE=platform; shift ;;
+        --distro) BOOT_MODE=distro; shift ;;
         --help|-h) usage; exit 0 ;;
         *) PASSTHROUGH+=("$1"); shift ;;
     esac
 done
+
+case "$BOOT_MODE" in
+    ""|platform|distro) ;;
+    *) die "invalid boot mode '$BOOT_MODE' (expected platform or distro)" ;;
+esac
 
 validate_instance_name "$INSTANCE"
 ws="$(instance_workspace "$INSTANCE")"
@@ -58,6 +76,9 @@ ws="$(instance_workspace "$INSTANCE")"
 load_instance_env "$INSTANCE"
 
 machine_type="$(instance_machine_type "$INSTANCE")"
+if [ "$machine_type" = "x86-kvm" ] && [ "$BOOT_MODE" = "distro" ]; then
+    die "--distro is only supported for RISC-V instances"
+fi
 if [ "$machine_type" = "x86-kvm" ] && [ "${RHETSIM_NO_TMUX:-0}" != "1" ] && [ -t 1 ]; then
     has_batch=0
     for a in "${PASSTHROUGH[@]}"; do
@@ -105,11 +126,66 @@ else
     else
         MANIFEST="$ws/config/$manifest_name"
     fi
-    FIRMWARE="${RHETSIM_FIRMWARE:-$ws/bin/fw_jump.bin}"
-    KERNEL="${RHETSIM_KERNEL:-$ws/bin/Image}"
-    # An explicitly empty RHETSIM_INITRD boots without an initrd (for
-    # distribution kernels with built-in virtio/ext4 that mount the root disk).
-    INITRD="${RHETSIM_INITRD-$ws/bin/initramfs.cpio}"
+    boot_mode="$BOOT_MODE"
+    if [ -z "$boot_mode" ]; then
+        boot_mode="$(instance_run_boot "$INSTANCE")"
+    fi
+    case "$boot_mode" in
+        platform|distro) ;;
+        *) die "invalid boot mode '$boot_mode' (expected platform or distro)" ;;
+    esac
+
+    if [ "$boot_mode" = "distro" ]; then
+        distro_image="$(instance_distro_get "$INSTANCE" image)"
+        distro_kernel="$(instance_distro_get "$INSTANCE" kernel)"
+        distro_initrd="$(instance_distro_get "$INSTANCE" initrd)"
+        distro_memory="$(instance_distro_get "$INSTANCE" memory 2G)"
+        distro_fdt_addr="$(instance_distro_get "$INSTANCE" fdt_addr 0x90000000)"
+        distro_append="$(instance_distro_get "$INSTANCE" append "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash")"
+        [ -n "$distro_image" ] || die "instance '$INSTANCE' selects boot=distro but [distro] image is empty"
+        [ -n "$distro_kernel" ] || die "instance '$INSTANCE' selects boot=distro but [distro] kernel is empty"
+
+        FIRMWARE="${RHETSIM_FIRMWARE:-$ws/bin/fw_jump.distro.bin}"
+        KERNEL="${RHETSIM_KERNEL:-$distro_kernel}"
+        # fdt_addr is compiled into the firmware; refuse a stale build.
+        if [ -z "${RHETSIM_FIRMWARE:-}" ]; then
+            fw_real="$(readlink -f "$FIRMWARE" 2>/dev/null || true)"
+            fw_manifest="$(dirname "$fw_real")/manifest.txt"
+            if [ -n "$fw_real" ] && [ -f "$fw_manifest" ]; then
+                built_fdt="$(sed -n 's/^fw_jump_fdt_addr=//p' "$fw_manifest" | head -n1)"
+                if [ -n "$built_fdt" ] && [ "$built_fdt" != "$distro_fdt_addr" ]; then
+                    die "fw_jump.distro.bin was built with FW_JUMP_FDT_ADDR=$built_fdt but [distro] fdt_addr=$distro_fdt_addr; run ./run.sh build $INSTANCE"
+                fi
+            fi
+        fi
+        # An explicitly empty RHETSIM_INITRD boots without an initrd.
+        if [ -n "${RHETSIM_INITRD+x}" ]; then
+            INITRD="$RHETSIM_INITRD"
+        else
+            INITRD="$distro_initrd"
+        fi
+
+        # [distro] values are defaults; explicit simulator flags win.
+        has_memory=0 has_disk=0 has_dtb=0 has_append=0
+        for a in "${PASSTHROUGH[@]}"; do
+            case "$a" in
+                --memory|--memory=*|-m|-m=*) has_memory=1 ;;
+                --virtio-blk|--virtio-blk=*) has_disk=1 ;;
+                --dtb-addr|--dtb-addr=*) has_dtb=1 ;;
+                --append|--append=*|-append) has_append=1 ;;
+            esac
+        done
+        [ "$has_memory" -eq 1 ] || distro_args+=(--memory "$distro_memory")
+        [ "$has_disk" -eq 1 ] || distro_args+=(--virtio-blk "$distro_image")
+        [ "$has_dtb" -eq 1 ] || distro_args+=(--dtb-addr "$distro_fdt_addr")
+        [ "$has_append" -eq 1 ] || distro_args+=(--append "$distro_append")
+    else
+        FIRMWARE="${RHETSIM_FIRMWARE:-$ws/bin/fw_jump.bin}"
+        KERNEL="${RHETSIM_KERNEL:-$ws/bin/Image}"
+        # An explicitly empty RHETSIM_INITRD boots without an initrd (for
+        # distribution kernels with built-in virtio/ext4 that mount the root disk).
+        INITRD="${RHETSIM_INITRD-$ws/bin/initramfs.cpio}"
+    fi
     DTB="${RHETSIM_DTB:-$ws/bin/$dtb_name}"
 
     # Refuse to boot a stale platform selection; explicit overrides are allowed.
@@ -123,6 +199,9 @@ else
         require_file "$f"
     done
     [ -z "$INITRD" ] || require_file "$INITRD"
+    if [ "$boot_mode" = "distro" ]; then
+        require_file "$distro_image"
+    fi
     [ -x "$BIN" ] || die "simulator is not executable: $BIN"
 fi
 
@@ -153,6 +232,7 @@ if [ "$machine_type" = "x86-kvm" ]; then
 else
     cmd=("$BIN" "$MANIFEST" --firmware "$FIRMWARE" --kernel "$KERNEL" --dtb "$DTB")
     [ -z "$INITRD" ] || cmd+=(--initrd "$INITRD")
+    [ ${#distro_args[@]} -eq 0 ] || cmd+=("${distro_args[@]}")
     if [ "$batch" -eq 1 ]; then
         has_uart=0 has_logfile=0 has_trace=0 has_tracefile=0
         for a in "${PASSTHROUGH[@]}"; do
@@ -211,7 +291,7 @@ else
     if [ -n "${RHETSIM_MANIFEST:-}" ] || [ -n "${RHETSIM_DTB:-}" ]; then
         effective_profile="override"
     fi
-    log "instance=$INSTANCE profile=$effective_profile run_id=$RUN_ID"
+    log "instance=$INSTANCE profile=$effective_profile boot=$boot_mode run_id=$RUN_ID"
     if [ "$batch" -eq 1 ]; then
         log "uart log: $logdir/uart.log"
     fi

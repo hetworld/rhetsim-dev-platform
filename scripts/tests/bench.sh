@@ -114,7 +114,7 @@ run_compute_bench() {
     [ -n "$MTTCG_CLOCK" ] && extra+=(--mttcg-clock "$MTTCG_CLOCK")
     run_id="bench-compute-$(date -u +%Y%m%dT%H%M%SZ)"
 
-    RHETSIM_JIT_STATS=1 setsid "$ROOT/run.sh" start "$INSTANCE" --no-lock \
+    RHETSIM_JIT_STATS=1 setsid "$ROOT/run.sh" start "$INSTANCE" --platform --no-lock \
         --run-id "$run_id" "${extra[@]}" < "$fifo" > "$uart" 2> "$simlog" &
     pid=$!
     exec 7>"$fifo"
@@ -589,7 +589,7 @@ if [ "$COMPUTE" -eq 1 ]; then
     exit 0
 fi
 
-args=(--instance "$INSTANCE" --batch --steps "$STEPS")
+args=(--instance "$INSTANCE" --platform --batch --steps "$STEPS")
 [ "$NO_JIT" -eq 1 ] && args+=(--no-jit)
 [ "$MTTCG" -eq 1 ] && args+=(--mttcg)
 [ -n "$MTTCG_MODE" ] && args+=(--mttcg-mode "$MTTCG_MODE")

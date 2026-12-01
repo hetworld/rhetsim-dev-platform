@@ -47,6 +47,13 @@ fw_patches=(--patch-dir "$ENV_DIR/patches/opensbi" --patch-dir "$ws/config/patch
 linux_patches=(--patch-dir "$ENV_DIR/patches/linux" --patch-dir "$ws/config/patches/linux")
 sim="$("$ROOT/scripts/build-simulator.sh" "${sim_patches[@]}" | tail -n1)"
 fw="$("$ROOT/scripts/build-firmware.sh" "${fw_patches[@]}" | tail -n1)"
+# A distribution boot needs the FDT above a full-size kernel; build the
+# variant selected by [distro] fdt_addr alongside the default firmware.
+fw_distro=""
+if [ "$(instance_run_boot "$INSTANCE")" = "distro" ]; then
+    distro_fdt_addr="$(instance_distro_get "$INSTANCE" fdt_addr 0x90000000)"
+    fw_distro="$(FW_JUMP_FDT_ADDR="$distro_fdt_addr" "$ROOT/scripts/build-firmware.sh" "${fw_patches[@]}" | tail -n1)"
+fi
 kernel="$("$ROOT/scripts/build-kernel.sh" \
     --fragment "$ENV_DIR/configs/linux/fragments/smp-2hart.config" \
     --fragment "$ENV_DIR/configs/linux/fragments/initramfs.config" \
@@ -103,26 +110,40 @@ install_artifact() {
 mkdir -p "$ws/bin"
 install_artifact "$sim" "$ws/bin/rhetsim-cli"
 install_artifact "$fw" "$ws/bin/fw_jump.bin"
+if [ -n "$fw_distro" ]; then
+    install_artifact "$fw_distro" "$ws/bin/fw_jump.distro.bin"
+fi
 install_artifact "$kernel" "$ws/bin/Image"
 install_artifact "$cpio" "$ws/bin/initramfs.cpio"
 # The manifest and DTB are tiny; copy them so the instance is self-contained.
 cp -f --remove-destination "$manifest_src" "$ws/bin/$manifest_name"
 cp -f --remove-destination "$dtb_src" "$ws/bin/$dtb_name"
 
+manifest_build_ids=(
+    --build-id "rhetsim-cli=$(basename "$(dirname "$sim")")"
+    --build-id "fw_jump.bin=$(basename "$(dirname "$fw")")"
+    --build-id "Image=$(basename "$(dirname "$kernel")")"
+    --build-id "initramfs.cpio=$resource_id"
+)
+manifest_artifacts=(
+    "rhetsim-cli=$ws/bin/rhetsim-cli"
+    "fw_jump.bin=$ws/bin/fw_jump.bin"
+    "Image=$ws/bin/Image"
+    "initramfs.cpio=$ws/bin/initramfs.cpio"
+    "$manifest_name=$ws/bin/$manifest_name"
+    "$dtb_name=$ws/bin/$dtb_name"
+)
+if [ -n "$fw_distro" ]; then
+    manifest_build_ids+=(--build-id "fw_jump.distro.bin=$(basename "$(dirname "$fw_distro")")")
+    manifest_artifacts+=("fw_jump.distro.bin=$ws/bin/fw_jump.distro.bin")
+fi
+
 python3 "$ROOT/scripts/lib/write_runtime_manifest.py" \
     --instance "$INSTANCE" \
     --output "$ws/bin/runtime.manifest.json" \
     --shared-root "$SHARED_DIR" \
     --platform-profile "$profile" \
-    --build-id "rhetsim-cli=$(basename "$(dirname "$sim")")" \
-    --build-id "fw_jump.bin=$(basename "$(dirname "$fw")")" \
-    --build-id "Image=$(basename "$(dirname "$kernel")")" \
-    --build-id "initramfs.cpio=$resource_id" \
-    "rhetsim-cli=$ws/bin/rhetsim-cli" \
-    "fw_jump.bin=$ws/bin/fw_jump.bin" \
-    "Image=$ws/bin/Image" \
-    "initramfs.cpio=$ws/bin/initramfs.cpio" \
-    "$manifest_name=$ws/bin/$manifest_name" \
-    "$dtb_name=$ws/bin/$dtb_name" >/dev/null
+    "${manifest_build_ids[@]}" \
+    "${manifest_artifacts[@]}" >/dev/null
 
 log "instance '$INSTANCE' built (sim + fw + kernel + prebuilt rootfs; profile=$profile)"

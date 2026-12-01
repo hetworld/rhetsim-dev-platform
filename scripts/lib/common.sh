@@ -85,6 +85,9 @@ instance_config_get() {
 instance_machine_type() { instance_config_get "$1" machine type riscv; }
 instance_run_scenario() { instance_config_get "$1" run scenario shell; }
 instance_run_time_ns() { instance_config_get "$1" run time_ns 3600000000000; }
+# Default boot mode: "platform" (built kernel/initramfs) or "distro" ([distro]).
+instance_run_boot() { instance_config_get "$1" run boot platform; }
+instance_distro_get() { instance_config_get "$1" distro "$2" "${3:-}"; }
 instance_platform_profile() { instance_config_get "$1" platform profile custom; }
 instance_platform_manifest_name() { instance_config_get "$1" platform manifest platform.toml; }
 instance_platform_dtb_name() { instance_config_get "$1" platform dtb riscv-virt.dtb; }

@@ -179,7 +179,7 @@ run_profile() {
     [ "$MTTCG" -eq 1 ] && extra+=(--mttcg)
     [ -n "$MTTCG_MODE" ] && extra+=(--mttcg-mode "$MTTCG_MODE")
     RHETSIM_MANIFEST="$manifest" RHETSIM_DTB="$dtb" \
-        timeout "$TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
+        timeout "$TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" --platform \
         --batch --steps "$STEPS" --run-id "$run_id" "${extra[@]}"
     rc=$?
     set -e
@@ -224,7 +224,7 @@ run_shell_check() {
     run_id="matrix-shell-${profile}-$(date -u +%Y%m%dT%H%M%SZ)"
 
     RHETSIM_MANIFEST="$manifest" RHETSIM_DTB="$dtb" \
-        setsid "$ROOT/run.sh" start "$INSTANCE" --no-lock --run-id "$run_id" \
+        setsid "$ROOT/run.sh" start "$INSTANCE" --platform --no-lock --run-id "$run_id" \
         <"$fifo" >"$uartlog" 2>"$tmpdir/sim.log" &
     pid=$!
     exec 7>"$fifo"

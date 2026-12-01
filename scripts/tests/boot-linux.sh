@@ -37,7 +37,7 @@ done
 
 log "booting instance '$INSTANCE' (timeout ${TIMEOUT}s, steps $STEPS)"
 set +e
-timeout "$TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" --batch --steps "$STEPS" "${PASSTHROUGH[@]}"
+timeout "$TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" --platform --batch --steps "$STEPS" "${PASSTHROUGH[@]}"
 rc=$?
 set -e
 
