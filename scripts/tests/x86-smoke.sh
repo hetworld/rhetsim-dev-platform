@@ -254,6 +254,8 @@ hetero_run() {
         echo "RHETSIM_X86_SMOKE_HETERO_DMA_STATUS=$?"
         /hetero-test batch
         echo "RHETSIM_X86_SMOKE_HETERO_BATCH_STATUS=$?"
+        /hetero-test inner
+        echo "RHETSIM_X86_SMOKE_HETERO_INNER_STATUS=$?"
     fi
 }
 # A hetero reboot boot exercises DMA on both sides of the reset: run the
@@ -547,6 +549,17 @@ expect_hetero() {
     expect_marker "$log" "HETERO_BATCH_OK"
     expect_marker "$log" "RHETSIM_X86_SMOKE_HETERO_DMA_STATUS=0"
     expect_marker "$log" "RHETSIM_X86_SMOKE_HETERO_BATCH_STATUS=0"
+    expect_marker "$log" "HETERO_GET_JOB_INFO_OK"
+    expect_marker "$log" "HETERO_INNER_H2D_OK"
+    expect_marker "$log" "HETERO_INNER_BATCH_OK"
+    expect_marker "$log" "HETERO_INNER_CHECKSUM_OK"
+    expect_marker "$log" "HETERO_INNER_WORKERS=0xf"
+    expect_marker "$log" "HETERO_INNER_SUBMIT_OK"
+    expect_marker "$log" "HETERO_INNER_COPY_OK"
+    expect_marker "$log" "HETERO_INNER_MATCH"
+    expect_marker "$log" "HETERO_INNER_STATUS=0"
+    expect_marker "$log" "HETERO_INNER_MSIX_OK"
+    expect_marker "$log" "RHETSIM_X86_SMOKE_HETERO_INNER_STATUS=0"
 }
 
 expect_rng() {
@@ -600,6 +613,8 @@ if [ "$HAVE_HETERO" -eq 1 ]; then
     if [ "$HAVE_HETERO_MOD" -eq 1 ]; then
         expect_marker_count "$LAST_LOG" "HETERO_DMA_MATCH" 2
         expect_marker_count "$LAST_LOG" "HETERO_BATCH_OK" 2
+        expect_marker_count "$LAST_LOG" "HETERO_INNER_BATCH_OK" 2
+        expect_marker_count "$LAST_LOG" "HETERO_INNER_MATCH" 2
     fi
 else
     log "SKIP: heterogeneous boot (guest driver package unavailable)"
