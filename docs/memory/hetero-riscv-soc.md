@@ -13,7 +13,7 @@ device/firmware and `ea405f8` UAPI/driver, pushed; M5-B `7391aca` inner
 OpenSBI/Linux mode, merged into `dev` and pushed; M5-C `46c14d6` virtio-pci
 front-end, M5-D `b539f67` inner Linux virtio service, M5-E1 `2f4c654`
 virtio-iommu/VIOT and M5-E2 `5780c12` host Linux vDPA, all merged into `dev`
-and pushed; the dev-platform pin is `5780c12`).
+and pushed; the dev-platform pin is `1d66331`).
 An x86 KVM machine can
 attach a PCIe endpoint (`1b36:5256`, class 0x0b4000) that contains an
 independent four-hart RV64 SoC. The device is attached with quick
