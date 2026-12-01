@@ -96,6 +96,11 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   finisher at `0x100000`, so a guest `poweroff`/`reboot` reaches OpenSBI's SBI
   SRST path, and a reboot rebuilds the simulated machine up to that many times.
   The simulator default is 0 (stop on the first reset request).
+- `[net] backend` attaches one virtio-mmio NIC when present: `user`/`slirp`,
+  `null`, `loopback`, `socket-connect:HOST:PORT`, `socket-listen:HOST:PORT` or
+  `tap[:NAME]`. `start` passes `--virtio-net --net-backend <backend>` unless
+  the caller already provided those flags. User mode exposes `10.0.2.0/24`
+  (guest `10.0.2.15`, gateway `10.0.2.2`) on top of libslirp.
 - The simulator source also ships layered SoC / Board / Machine compositions
   under `platforms/reference/server/topology/` (`riscv-virt`, `advanced`,
   `k230`, `visionfive2`). Dev-platform builds still materialize the flat

@@ -70,6 +70,35 @@ How the pieces map onto the instance lifecycle:
   run `./run.sh update riscv-virt-advanced`; rebuild when `fdt_addr` changes so
   `bin/fw_jump.distro.bin` matches.
 
+## Networking
+
+The instance attaches one virtio-mmio NIC declared by `[net]`:
+
+```toml
+[net]
+backend = "user"
+```
+
+`user` uses slirp's user-mode network: the guest address is `10.0.2.15/24`,
+the gateway/host alias is `10.0.2.2`, and DNS is proxied at `10.0.2.3`. Other
+backends are `null`, `loopback`, `socket-connect:HOST:PORT`,
+`socket-listen:HOST:PORT` and `tap[:NAME]`; `--virtio-net` / `--net-backend`
+on `start` override the config. The NIC sits after any virtio-blk disks in the
+virtio-mmio window.
+
+The platform BusyBox kernel builds `VIRTIO_MMIO` and `VIRTIO_NET` in, so the
+NIC is usable from the BusyBox shell (the initramfs exposes `ip`/`ifconfig`
+but not a `ping` symlink):
+
+```bash
+~ # ip link set eth0 up
+~ # ip addr add 10.0.2.15/24 dev eth0
+~ # busybox ping -c 1 10.0.2.2
+```
+
+Ubuntu's 6.8 kernel also builds `virtio_net` in, so the distribution shell can
+use the NIC with the same commands (`ping` is available there).
+
 ## Poweroff and reboot
 
 The reference DTB describes the QEMU-virt SiFive test finisher at `0x100000`
