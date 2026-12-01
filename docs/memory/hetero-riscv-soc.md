@@ -444,6 +444,35 @@ translation:
   inner OS bundle (`--inner-os`), so the smoke uses the M5-D bundle.
   Without the flag, M5-A/B/C/D and M5-E1 behavior is unchanged.
 
+## Dev-platform instance (x86-hetero-soc)
+
+The full-system environment is a first-class dev-platform instance:
+
+```bash
+./run.sh create x86-hetero-soc
+./run.sh build  x86-hetero-soc
+./run.sh start  x86-hetero-soc                 # tmux split, interactive full system
+./run.sh test hetero-soc x86-hetero-soc        # virtio, inner and vdpa scenarios
+```
+
+`env/instances/x86-hetero-soc/` is the committed definition (`[machine]
+type = "x86-kvm"`, `init.sh`, scenario manifests); `./run.sh create`
+materializes it under `workspace/instances/x86-hetero-soc/`. The build
+resolves the running host bzImage (or `RHETSIM_X86_KERNEL`), builds a
+BusyBox ext4 rootfs with the hetero driver and vDPA modules/tool staged when
+available, builds the M5-D inner OS bundle, and copies the scenario manifests
+into `bin/scenarios/`.
+
+`start` without `--scenario` boots the `shell` scenario: tmux splits the
+outer x86 Linux console (left) and the inner RISC-V UART (right), the
+endpoint is already visible as `/dev/vdb` through virtio-pci and the inner
+service, and the user can switch it to `vp_vdpa` from the outer shell. The
+`--scenario` option selects `virtio`, `inner`, `vdpa` or `baremetal`;
+`--batch` disables tmux for scripted runs. `test hetero-soc` runs the
+full-system scenarios (`virtio`, `inner`, `vdpa`) and asserts the 64 KiB
+readback plus the inner `M5D_SERVICE_READY`/`M5D_SERVICE_CMD` markers; the
+M5-A bare-metal scenario is intentionally not part of that suite.
+
 ## Smoke and CI
 
 `scripts/tests/x86-smoke.sh` stages the package instead of embedding C

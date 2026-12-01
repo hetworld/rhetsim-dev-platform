@@ -1,0 +1,15 @@
+name = "x86-hetero-soc"
+description = "x86 KVM host with the heterogeneous RISC-V PCIe endpoint (M5 scenarios)"
+
+# The x86 KVM backend does not use OpenSBI/Image/DTB; the instance build
+# resolves a host bzImage, builds a BusyBox ext4 rootfs and the M5-D inner OS
+# bundle, then copies the scenario manifests into bin/scenarios.
+[machine]
+type = "x86-kvm"
+
+[source]
+worktrees = ["rhetsim"]
+
+[run]
+scenario = "shell"
+time_ns = "3600000000000"

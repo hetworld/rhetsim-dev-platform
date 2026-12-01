@@ -10,6 +10,11 @@
   Dev-platform `main` is pushed and pins `45b4e55`. The `x86-kvm`,
   `hetero-m5-os`, `hetero-m5-virtio`, `hetero-m5d-inner-virtio`,
   `hetero-m5e-iommu` and `hetero-m5e-vdpa` task branches are kept.
+- `env/instances/x86-hetero-soc/` is the full-system heterogeneous-SoC
+  instance: `./run.sh create/build x86-hetero-soc`, `start` opens a tmux
+  split with the outer Linux console and the inner RISC-V UART, and
+  `./run.sh test hetero-soc x86-hetero-soc` runs the `virtio`, `inner` and
+  `vdpa` scenarios. The M5-A bare-metal scenario is manual-only.
 - The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-E2: the
   machine boots a 4-hart bare-metal SoC behind a PCIe root port, with the
   M1-M3 shared window/ring/MSI-X ABI unchanged plus a DMA engine, a

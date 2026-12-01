@@ -108,6 +108,33 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
 - The underlying implementations remain in `scripts/instance-*.sh`; `./run.sh` is
   the single command entry.
 
+### x86 heterogeneous SoC instance
+
+`env/instances/x86-hetero-soc/` defines a full-system x86 KVM host with the
+heterogeneous RISC-V PCIe endpoint. `[machine] type = "x86-kvm"` selects the
+x86 build/run path: the build resolves the running host bzImage, builds a
+BusyBox ext4 rootfs with the hetero driver and vDPA staging when available,
+builds the M5-D inner OS bundle, and copies the scenario manifests into
+`bin/scenarios/`. The definition is materialized under
+`workspace/instances/x86-hetero-soc/` like any other instance.
+
+```bash
+./run.sh create x86-hetero-soc
+./run.sh build  x86-hetero-soc
+./run.sh start  x86-hetero-soc                 # tmux: outer Linux | inner RISC-V UART
+./run.sh start  x86-hetero-soc --scenario vdpa # one scenario, automated
+./run.sh test hetero-soc x86-hetero-soc        # virtio, inner and vdpa scenarios
+```
+
+`start` without `--scenario` boots the interactive `shell` scenario: the
+outer pane is the host console, the right pane tails the inner UART, and the
+endpoint is available as `/dev/vdb` through virtio-pci and the inner service;
+the user can switch it to `vp_vdpa` from the shell. `--batch` disables tmux
+and writes the console to `logs/<run-id>/uart.log`. System tmux is used when
+present; `scripts/install-tmux-local.sh` extracts a user-local copy without
+root. The M5-A bare-metal scenario is kept for manual use but is not part of
+`test hetero-soc`, which covers full-system scenarios only.
+
 Simulator validation:
 
 ```bash

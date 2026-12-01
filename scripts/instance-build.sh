@@ -40,6 +40,11 @@ if [ ! -d "$ws" ]; then
 fi
 load_instance_env "$INSTANCE"
 
+if [ "$(instance_machine_type "$INSTANCE")" = "x86-kvm" ]; then
+    [ -z "$REUSE" ] || die "--reuse-existing is not supported for x86-kvm instances"
+    exec "$ROOT/scripts/build-x86-instance.sh" --instance "$INSTANCE"
+fi
+
 if [ -z "$REUSE" ]; then
     args=(--instance "$INSTANCE")
     if [ -n "$LINK_MODE" ]; then

@@ -5,12 +5,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=scripts/lib/common.sh
 source "$ROOT/scripts/lib/common.sh"
+# shellcheck source=scripts/lib/tmux.sh
+source "$ROOT/scripts/lib/tmux.sh"
 
+ORIGINAL_ARGS=("$@")
 INSTANCE="${RHETSIM_INSTANCE:-$DEFAULT_INSTANCE}"
 RUN_ID=""
 NO_LOCK=0
 WAIT_LOCK=0
 PASSTHROUGH=()
+SCENARIO=""
 
 usage() {
     cat <<EOF
@@ -18,6 +22,7 @@ usage: ./run.sh start [--instance NAME] [--run-id ID] [--wait|--no-lock] [simula
 
 Instance selection:
   --instance NAME   Instance to run (default: $DEFAULT_INSTANCE, env RHETSIM_INSTANCE)
+  --scenario NAME   x86-kvm scenario to boot (default: instance.toml [run] scenario)
   --run-id ID       Use a specific run id (default: UTC timestamp)
   --wait            Wait for an already-running instance to finish
   --no-lock         Do not take the per-instance run lock
@@ -36,6 +41,8 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --instance) INSTANCE="$2"; shift 2 ;;
         --instance=*) INSTANCE="${1#*=}"; shift ;;
+        --scenario) SCENARIO="$2"; shift 2 ;;
+        --scenario=*) SCENARIO="${1#*=}"; shift ;;
         --run-id) RUN_ID="$2"; shift 2 ;;
         --run-id=*) RUN_ID="${1#*=}"; shift ;;
         --wait) WAIT_LOCK=1; shift ;;
@@ -50,37 +57,66 @@ ws="$(instance_workspace "$INSTANCE")"
 [ -d "$ws" ] || die "instance '$INSTANCE' not found; run scripts/instance-create.sh $INSTANCE"
 load_instance_env "$INSTANCE"
 
-profile="$(instance_platform_profile "$INSTANCE")"
-platform_stem "$profile" >/dev/null
-manifest_name="$(instance_platform_manifest_name "$INSTANCE")"
-dtb_name="$(instance_platform_dtb_name "$INSTANCE")"
-
-BIN="${RHETSIM_BIN:-$ws/bin/rhetsim-cli}"
-# build materializes the selected profile in bin/; older instances still have
-# their manifest under config/. An explicit RHETSIM_MANIFEST is always honored.
-if [ -n "${RHETSIM_MANIFEST:-}" ]; then
-    MANIFEST="$RHETSIM_MANIFEST"
-elif [ -f "$ws/bin/$manifest_name" ]; then
-    MANIFEST="$ws/bin/$manifest_name"
+machine_type="$(instance_machine_type "$INSTANCE")"
+if [ "$machine_type" = "x86-kvm" ] && [ "${RHETSIM_NO_TMUX:-0}" != "1" ] && [ -t 1 ]; then
+    has_batch=0
+    for a in "${PASSTHROUGH[@]}"; do
+        [ "$a" = "--batch" ] && has_batch=1
+    done
+    if [ "$has_batch" -eq 0 ]; then
+        if tmux_bin="$(resolve_tmux 2>/dev/null)"; then
+            exec "$ROOT/scripts/instance-x86-tmux.sh" "$INSTANCE" "${ORIGINAL_ARGS[@]}"
+        else
+            warn "tmux not found; run scripts/install-tmux-local.sh or install tmux; starting without split view"
+        fi
+    fi
+fi
+profile=""
+if [ "$machine_type" = "x86-kvm" ]; then
+    scenario="${SCENARIO:-$(instance_run_scenario "$INSTANCE")}"
+    BIN="${RHETSIM_BIN:-$ws/bin/rhetsim-cli}"
+    if [ -n "${RHETSIM_MANIFEST:-}" ]; then
+        MANIFEST="$RHETSIM_MANIFEST"
+    else
+        MANIFEST="$ws/bin/scenarios/$scenario.toml"
+    fi
+    require_file "$BIN"
+    require_file "$MANIFEST"
+    [ -x "$BIN" ] || die "simulator is not executable: $BIN"
 else
-    MANIFEST="$ws/config/$manifest_name"
-fi
-FIRMWARE="${RHETSIM_FIRMWARE:-$ws/bin/fw_jump.bin}"
-KERNEL="${RHETSIM_KERNEL:-$ws/bin/Image}"
-INITRD="${RHETSIM_INITRD:-$ws/bin/initramfs.cpio}"
-DTB="${RHETSIM_DTB:-$ws/bin/$dtb_name}"
+    [ -z "$SCENARIO" ] || die "--scenario is only supported by x86-kvm instances"
+    profile="$(instance_platform_profile "$INSTANCE")"
+    platform_stem "$profile" >/dev/null
+    manifest_name="$(instance_platform_manifest_name "$INSTANCE")"
+    dtb_name="$(instance_platform_dtb_name "$INSTANCE")"
 
-# Refuse to boot a stale platform selection; explicit overrides are allowed.
-built_profile="$(instance_built_profile "$INSTANCE")"
-if [ -n "$built_profile" ] && [ "$built_profile" != "$profile" ] &&
-    [ -z "${RHETSIM_MANIFEST:-}" ] && [ -z "${RHETSIM_DTB:-}" ]; then
-    die "instance '$INSTANCE' was built for profile '$built_profile' but config selects '$profile'; run ./run.sh build $INSTANCE"
-fi
+    BIN="${RHETSIM_BIN:-$ws/bin/rhetsim-cli}"
+    # build materializes the selected profile in bin/; older instances still have
+    # their manifest under config/. An explicit RHETSIM_MANIFEST is always honored.
+    if [ -n "${RHETSIM_MANIFEST:-}" ]; then
+        MANIFEST="$RHETSIM_MANIFEST"
+    elif [ -f "$ws/bin/$manifest_name" ]; then
+        MANIFEST="$ws/bin/$manifest_name"
+    else
+        MANIFEST="$ws/config/$manifest_name"
+    fi
+    FIRMWARE="${RHETSIM_FIRMWARE:-$ws/bin/fw_jump.bin}"
+    KERNEL="${RHETSIM_KERNEL:-$ws/bin/Image}"
+    INITRD="${RHETSIM_INITRD:-$ws/bin/initramfs.cpio}"
+    DTB="${RHETSIM_DTB:-$ws/bin/$dtb_name}"
 
-for f in "$BIN" "$MANIFEST" "$FIRMWARE" "$KERNEL" "$INITRD" "$DTB"; do
-    require_file "$f"
-done
-[ -x "$BIN" ] || die "simulator is not executable: $BIN"
+    # Refuse to boot a stale platform selection; explicit overrides are allowed.
+    built_profile="$(instance_built_profile "$INSTANCE")"
+    if [ -n "$built_profile" ] && [ "$built_profile" != "$profile" ] &&
+        [ -z "${RHETSIM_MANIFEST:-}" ] && [ -z "${RHETSIM_DTB:-}" ]; then
+        die "instance '$INSTANCE' was built for profile '$built_profile' but config selects '$profile'; run ./run.sh build $INSTANCE"
+    fi
+
+    for f in "$BIN" "$MANIFEST" "$FIRMWARE" "$KERNEL" "$INITRD" "$DTB"; do
+        require_file "$f"
+    done
+    [ -x "$BIN" ] || die "simulator is not executable: $BIN"
+fi
 
 if [ "$NO_LOCK" -eq 0 ]; then
     exec 9>"$ws/run/lock"
@@ -104,27 +140,41 @@ for a in "${PASSTHROUGH[@]}"; do
     [ "$a" = "--batch" ] && batch=1
 done
 
-cmd=("$BIN" "$MANIFEST" --firmware "$FIRMWARE" --kernel "$KERNEL" --initrd "$INITRD" --dtb "$DTB")
-if [ "$batch" -eq 1 ]; then
-    has_uart=0 has_logfile=0 has_trace=0 has_tracefile=0
-    for a in "${PASSTHROUGH[@]}"; do
-        case "$a" in
-            --uart-log|--uart-log=*) has_uart=1 ;;
-            --log-file|--log-file=*) has_logfile=1 ;;
-            --trace-file|--trace-file=*) has_tracefile=1 ;;
-            --trace|--trace=*) has_trace=1 ;;
-        esac
-    done
-    [ "$has_uart" -eq 0 ] && cmd+=(--uart-log "$logdir/uart.log")
-    [ "$has_logfile" -eq 0 ] && cmd+=(--log-file "$logdir/sim.log")
-    [ "$has_trace" -eq 1 ] && [ "$has_tracefile" -eq 0 ] && cmd+=(--trace-file "$logdir/trace.log")
+if [ "$machine_type" = "x86-kvm" ]; then
+    cmd=("$BIN" "$MANIFEST" -nographic --time "$(instance_run_time_ns "$INSTANCE")")
+else
+    cmd=("$BIN" "$MANIFEST" --firmware "$FIRMWARE" --kernel "$KERNEL" --initrd "$INITRD" --dtb "$DTB")
+    if [ "$batch" -eq 1 ]; then
+        has_uart=0 has_logfile=0 has_trace=0 has_tracefile=0
+        for a in "${PASSTHROUGH[@]}"; do
+            case "$a" in
+                --uart-log|--uart-log=*) has_uart=1 ;;
+                --log-file|--log-file=*) has_logfile=1 ;;
+                --trace-file|--trace-file=*) has_tracefile=1 ;;
+                --trace|--trace=*) has_trace=1 ;;
+            esac
+        done
+        [ "$has_uart" -eq 0 ] && cmd+=(--uart-log "$logdir/uart.log")
+        [ "$has_logfile" -eq 0 ] && cmd+=(--log-file "$logdir/sim.log")
+        [ "$has_trace" -eq 1 ] && [ "$has_tracefile" -eq 0 ] && cmd+=(--trace-file "$logdir/trace.log")
+    fi
 fi
 
 if [ -n "${RHETSIM_ARGS:-}" ]; then
     read -r -a extra_args <<< "$RHETSIM_ARGS"
     cmd+=("${extra_args[@]}")
 fi
-cmd+=("${PASSTHROUGH[@]}")
+if [ "$machine_type" = "x86-kvm" ]; then
+    # --batch selects the runner's log redirection; it is not a manifest-mode
+    # simulator option.
+    filtered=()
+    for a in "${PASSTHROUGH[@]}"; do
+        [ "$a" = "--batch" ] || filtered+=("$a")
+    done
+    cmd+=("${filtered[@]}")
+else
+    cmd+=("${PASSTHROUGH[@]}")
+fi
 
 python3 - "$session/run.json" "$INSTANCE" "$RUN_ID" "$ROOT" "${cmd[@]}" <<'PY'
 import datetime
@@ -145,17 +195,25 @@ with open(path, "w", encoding="utf-8") as f:
     f.write("\n")
 PY
 
-effective_profile="$profile"
-if [ -n "${RHETSIM_MANIFEST:-}" ] || [ -n "${RHETSIM_DTB:-}" ]; then
-    effective_profile="override"
-fi
-log "instance=$INSTANCE profile=$effective_profile run_id=$RUN_ID"
-if [ "$batch" -eq 1 ]; then
-    log "uart log: $logdir/uart.log"
+if [ "$machine_type" = "x86-kvm" ]; then
+    log "instance=$INSTANCE machine=x86-kvm scenario=$scenario run_id=$RUN_ID"
+else
+    effective_profile="$profile"
+    if [ -n "${RHETSIM_MANIFEST:-}" ] || [ -n "${RHETSIM_DTB:-}" ]; then
+        effective_profile="override"
+    fi
+    log "instance=$INSTANCE profile=$effective_profile run_id=$RUN_ID"
+    if [ "$batch" -eq 1 ]; then
+        log "uart log: $logdir/uart.log"
+    fi
 fi
 
 set +e
-"${cmd[@]}"
+if [ "$machine_type" = "x86-kvm" ] && [ "$batch" -eq 1 ]; then
+    "${cmd[@]}" > "$logdir/uart.log" 2> "$logdir/sim.log"
+else
+    "${cmd[@]}"
+fi
 rc=$?
 set -e
 

@@ -1,0 +1,19 @@
+name = "x86-hetero-soc-shell"
+
+[[units]]
+id = "cpu0"
+kind = "rhetsim-cpu-x86"
+backend = "kvm"
+
+[units.config]
+cmdline = "console=ttyS0 earlycon=uart8250,io,0x3f8,115200n8 nokaslr root=/dev/vda rw rootwait rootfstype=ext4 init=/init rhetsim.scenario=shell"
+memory_size = 536870912
+payload = "../vmlinuz"
+virtio_blk = ["../rootfs.img"]
+virtio_console = true
+virtio_rng = true
+riscv_soc = true
+console = true
+riscv_soc_inner_os = "../inner-os/m5d"
+riscv_soc_inner_uart_log = "../../logs/inner-uart.log"
+riscv_soc_vdpa = true
