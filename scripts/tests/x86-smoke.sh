@@ -287,7 +287,7 @@ else
 fi
 if /bin/busybox grep -q "rhetsim.hetero=1" /proc/cmdline; then
     if [ -x /hetero-test ]; then
-        /hetero-test
+        /hetero-test ring
         echo "RHETSIM_X86_SMOKE_HETERO_STATUS=$?"
     else
         echo RHETSIM_X86_SMOKE_HETERO_MISSING
@@ -295,6 +295,10 @@ if /bin/busybox grep -q "rhetsim.hetero=1" /proc/cmdline; then
     if [ -f /hetero-msix.ko ]; then
         /bin/busybox insmod /hetero-msix.ko
         echo "RHETSIM_X86_SMOKE_HETERO_MSIX_STATUS=$?"
+    fi
+    if [ -x /hetero-test ] && [ -c /dev/hetero ]; then
+        /hetero-test ioctl
+        echo "RHETSIM_X86_SMOKE_HETERO_IOCTL_STATUS=$?"
     fi
 fi
 if /bin/busybox grep -q "rhetsim.usernet=1" /proc/cmdline; then
@@ -344,10 +348,13 @@ chmod 755 "$WORK/rootfs/init"
 HETERO_TEST="$WORK/rootfs/hetero-test"
 if command -v gcc >/dev/null 2>&1; then
     cat > "$WORK/hetero-test.c" <<'HETERO_C'
+
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -357,31 +364,63 @@ if command -v gcc >/dev/null 2>&1; then
 #define WINDOW_OFFSET 0x1000u
 #define MAGIC 0x52534f43u
 #define DONE 0x52534f44ull
+#define REQ_RING 0x40u
+#define REQ_TAIL 0x34u
+#define CMP_TAIL 0x3cu
+#define CMP_RING 0x240u
+#define DATA_OFF 0x400u
 
-static int read_hex(const char *path, unsigned *value) {
+#define HETERO_IOC_MAGIC 'H'
+struct hetero_req {
+    uint64_t op;
+    uint64_t a;
+    uint64_t b;
+    uint64_t c;
+    uint64_t result;
+    uint64_t status;
+};
+#define HETERO_SUBMIT _IOWR(HETERO_IOC_MAGIC, 1, struct hetero_req)
+
+static int read_hex(const char *path, unsigned *value)
+{
     FILE *file = fopen(path, "r");
-    if (!file) return -1;
-    int count = fscanf(file, "%x", value);
+    int count;
+    if (!file)
+        return -1;
+    count = fscanf(file, "%x", value);
     fclose(file);
     return count == 1 ? 0 : -1;
 }
 
-int main(void) {
+static int ring_test(void)
+{
     DIR *dir = opendir("/sys/bus/pci/devices");
+    char base[512] = {0};
+    char path[600];
+    struct dirent *entry;
+    int fd, i, mask = 0;
+    volatile uint8_t *bar;
+    volatile uint32_t *regs;
+    volatile uint64_t *shared;
+    volatile uint64_t *req;
+    volatile uint64_t *cmp;
+    volatile uint64_t *data;
+    uint32_t doorbell = 0x12345678u;
+
     if (!dir) {
         printf("HETERO_SYSFS_MISSING\n");
         return 1;
     }
-    char base[512] = {0};
-    char path[600];
-    struct dirent *entry;
     while ((entry = readdir(dir)) != NULL) {
         unsigned vendor = 0, device = 0;
-        if (entry->d_name[0] == '.') continue;
+        if (entry->d_name[0] == '.')
+            continue;
         snprintf(path, sizeof(path), "/sys/bus/pci/devices/%s/vendor", entry->d_name);
-        if (read_hex(path, &vendor) != 0) continue;
+        if (read_hex(path, &vendor) != 0)
+            continue;
         snprintf(path, sizeof(path), "/sys/bus/pci/devices/%s/device", entry->d_name);
-        if (read_hex(path, &device) != 0) continue;
+        if (read_hex(path, &device) != 0)
+            continue;
         if (vendor == VENDOR && device == DEVICE) {
             snprintf(base, sizeof(base), "/sys/bus/pci/devices/%s", entry->d_name);
             break;
@@ -393,43 +432,44 @@ int main(void) {
         return 1;
     }
     snprintf(path, sizeof(path), "%s/resource0", base);
-    int fd = open(path, O_RDWR | O_SYNC);
+    fd = open(path, O_RDWR | O_SYNC);
     if (fd < 0) {
         printf("HETERO_OPEN_FAILED\n");
         return 1;
     }
-    volatile uint8_t *bar = mmap(NULL, BAR_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    bar = mmap(NULL, BAR_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (bar == MAP_FAILED) {
         printf("HETERO_MMAP_FAILED\n");
         return 1;
     }
-    volatile uint32_t *regs = (volatile uint32_t *)bar;
+    regs = (volatile uint32_t *)bar;
     if (regs[0] != MAGIC) {
         printf("HETERO_MAGIC_BAD=0x%08x\n", regs[0]);
         return 1;
     }
     printf("HETERO_REG_MAGIC_OK\n");
-    volatile uint64_t *shared = (volatile uint64_t *)(bar + WINDOW_OFFSET);
-    int i;
+    shared = (volatile uint64_t *)(bar + WINDOW_OFFSET);
     for (i = 0; i < 5000; i++) {
-        if (shared[0] == DONE) break;
+        if (shared[0] == DONE)
+            break;
         usleep(1000);
     }
     if (shared[0] != DONE) {
-        printf("HETERO_DONE_MISSING=0x%llx\n", (unsigned long long)shared[0]);
+        printf("HETERO_DONE_MISSING\n");
         return 1;
     }
     printf("HETERO_DONE_OK\n");
-    unsigned mask = 0;
     for (i = 0; i < 4; i++) {
-        if (shared[2 + i] == 1) mask |= 1u << i;
+        if (shared[2 + i] == 1)
+            mask |= 1u << i;
     }
     printf("HETERO_HARTS=0x%x\n", mask);
-    if (mask != 0xf) return 1;
-    uint32_t doorbell = 0x12345678u;
+    if (mask != 0xf)
+        return 1;
     regs[2] = doorbell;
     for (i = 0; i < 5000; i++) {
-        if (shared[1] == doorbell) break;
+        if (shared[1] == doorbell)
+            break;
         usleep(1000);
     }
     if (shared[1] != doorbell) {
@@ -438,30 +478,99 @@ int main(void) {
     }
     printf("HETERO_DOORBELL_OK\n");
 
-    volatile uint64_t *req = (volatile uint64_t *)(bar + WINDOW_OFFSET + 0x40);
-    volatile uint64_t *cmp = (volatile uint64_t *)(bar + WINDOW_OFFSET + 0x140);
-    req[0] = 5;
-    req[1] = 6;
-    req[2] = 100;
-    req[3] = 200;
-    *(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x34) = 2;
+    req = (volatile uint64_t *)(bar + WINDOW_OFFSET + REQ_RING);
+    cmp = (volatile uint64_t *)(bar + WINDOW_OFFSET + CMP_RING);
+    data = (volatile uint64_t *)(bar + WINDOW_OFFSET + DATA_OFF);
+    data[0] = 10;
+    data[1] = 20;
+    data[2] = 30;
+    data[3] = 40;
+    req[0] = 1;
+    req[1] = 5;
+    req[2] = 6;
+    req[3] = 0;
+    req[4] = 1;
+    req[5] = 100;
+    req[6] = 200;
+    req[7] = 0;
+    req[8] = 2;
+    req[9] = DATA_OFF;
+    req[10] = 4;
+    req[11] = 0;
+    *(volatile uint32_t *)(bar + WINDOW_OFFSET + REQ_TAIL) = 3;
     __sync_synchronize();
     regs[2] = 0xAA55;
     for (i = 0; i < 5000; i++) {
-        if (*(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x3c) >= 2) break;
+        if (*(volatile uint32_t *)(bar + WINDOW_OFFSET + CMP_TAIL) >= 3)
+            break;
         usleep(1000);
     }
-    if (*(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x3c) < 2 || cmp[0] != 11 || cmp[2] != 300) {
-        printf("HETERO_RING_BAD req_tail=%u req_head=%u cmp_tail=%u cmp0=0x%llx cmp2=0x%llx echo=0x%llx\n",
-               *(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x34),
-               *(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x30),
-               *(volatile uint32_t *)(bar + WINDOW_OFFSET + 0x3c),
-               (unsigned long long)cmp[0], (unsigned long long)cmp[2],
-               (unsigned long long)shared[1]);
+    if (*(volatile uint32_t *)(bar + WINDOW_OFFSET + CMP_TAIL) < 3 ||
+        cmp[0] != 11 || cmp[1] != 0 || cmp[2] != 300 || cmp[3] != 0 ||
+        cmp[4] != 100 || cmp[5] != 0) {
+        printf("HETERO_RING_BAD\n");
         return 1;
     }
     printf("HETERO_RING_OK\n");
     return 0;
+}
+
+static int ioctl_test(void)
+{
+    struct hetero_req req;
+    int fd = open("/dev/hetero", O_RDWR);
+    void *window;
+    volatile uint64_t *data;
+    int i;
+
+    if (fd < 0) {
+        printf("HETERO_IOCTL_MISSING\n");
+        return 1;
+    }
+    memset(&req, 0, sizeof(req));
+    req.op = 1;
+    req.a = 20;
+    req.b = 22;
+    if (ioctl(fd, HETERO_SUBMIT, &req) != 0 || req.result != 42 || req.status != 0) {
+        printf("HETERO_IOCTL_BAD\n");
+        return 1;
+    }
+    memset(&req, 0, sizeof(req));
+    req.op = 1;
+    req.a = 0x1000;
+    req.b = 0x234;
+    if (ioctl(fd, HETERO_SUBMIT, &req) != 0 || req.result != 0x1234 || req.status != 0) {
+        printf("HETERO_IOCTL_BAD2\n");
+        return 1;
+    }
+    printf("HETERO_IOCTL_OK\n");
+
+    window = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (window == MAP_FAILED) {
+        printf("HETERO_IOCTL_MMAP_FAILED\n");
+        return 1;
+    }
+    data = (volatile uint64_t *)((char *)window + DATA_OFF);
+    for (i = 0; i < 8; i++)
+        data[i] = (uint64_t)(i + 1);
+    __sync_synchronize();
+    memset(&req, 0, sizeof(req));
+    req.op = 2;
+    req.a = DATA_OFF;
+    req.b = 8;
+    if (ioctl(fd, HETERO_SUBMIT, &req) != 0 || req.result != 36 || req.status != 0) {
+        printf("HETERO_SUM_BAD\n");
+        return 1;
+    }
+    printf("HETERO_SUM_OK\n");
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 1 && strcmp(argv[1], "ioctl") == 0)
+        return ioctl_test();
+    return ring_test();
 }
 HETERO_C
     if gcc -static -O2 -o "$HETERO_TEST" "$WORK/hetero-test.c"; then
@@ -480,58 +589,188 @@ HETERO_BUILD="/lib/modules/$(uname -r)/build"
 if [ -n "$HETERO_CC" ] && [ -d "$HETERO_BUILD" ]; then
     mkdir -p "$WORK/hetero-mod"
     cat > "$WORK/hetero-mod/hetero_msix.c" <<'HETERO_MOD_C'
+
 #include <linux/completion.h>
-#include <linux/delay.h>
+#include <linux/fs.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
+#include <linux/jiffies.h>
+#include <linux/miscdevice.h>
+#include <linux/mm.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/pci.h>
+#include <linux/uaccess.h>
 
 #define HETERO_VENDOR 0x1b36
 #define HETERO_DEVICE 0x5256
 #define BAR_SIZE 0x100000
 #define WINDOW_OFFSET 0x1000
+#define WINDOW_SIZE 0xff000
 #define REG_DOORBELL 0x08
 #define REQ_TAIL (WINDOW_OFFSET + 0x34)
 #define CMP_TAIL (WINDOW_OFFSET + 0x3c)
 #define REQ_RING (WINDOW_OFFSET + 0x40)
-#define CMP_RING (WINDOW_OFFSET + 0x140)
+#define CMP_RING (WINDOW_OFFSET + 0x240)
 #define HETERO_MAGIC 0x52534f43u
-#define HETERO_DONE 0x52534f44ULL
 
-static int irq_hits;
-static struct completion irq_seen;
+struct hetero_req {
+	__u64 op;
+	__u64 a;
+	__u64 b;
+	__u64 c;
+	__u64 result;
+	__u64 status;
+};
+
+#define HETERO_IOC_MAGIC 'H'
+#define HETERO_SUBMIT _IOWR(HETERO_IOC_MAGIC, 1, struct hetero_req)
+
+struct hetero_dev {
+	struct pci_dev *pdev;
+	void __iomem *bar;
+	int irq;
+	bool irq_seen;
+	struct completion done;
+	struct mutex lock;
+};
+
+static struct hetero_dev *hetero;
 
 static irqreturn_t hetero_irq(int irq, void *data)
 {
+	struct hetero_dev *dev = data;
+
 	(void)irq;
-	(void)data;
-	irq_hits++;
-	complete(&irq_seen);
+	if (!dev->irq_seen) {
+		dev->irq_seen = true;
+		pr_info("hetero: HETERO_MSIX_OK\n");
+	}
+	complete(&dev->done);
 	return IRQ_HANDLED;
 }
 
+static int hetero_submit(struct hetero_dev *dev, struct hetero_req *req)
+{
+	void __iomem *bar = dev->bar;
+	u32 tail = ioread32(bar + REQ_TAIL);
+	u32 cmp = ioread32(bar + CMP_TAIL);
+	u32 slot = tail & 15;
+	unsigned long deadline = jiffies + msecs_to_jiffies(2000);
+
+	writeq(req->op, bar + REQ_RING + slot * 32);
+	writeq(req->a, bar + REQ_RING + slot * 32 + 8);
+	writeq(req->b, bar + REQ_RING + slot * 32 + 16);
+	writeq(req->c, bar + REQ_RING + slot * 32 + 24);
+	wmb();
+	iowrite32(tail + 1, bar + REQ_TAIL);
+	wmb();
+	iowrite32(0x100 + tail, bar + REG_DOORBELL);
+
+	while (time_before(jiffies, deadline)) {
+		if (ioread32(bar + CMP_TAIL) >= cmp + 1) {
+			u32 out = cmp & 15;
+			req->result = readq(bar + CMP_RING + out * 16);
+			req->status = readq(bar + CMP_RING + out * 16 + 8);
+			return 0;
+		}
+		wait_for_completion_timeout(&dev->done, msecs_to_jiffies(50));
+	}
+	return -ETIMEDOUT;
+}
+
+static int hetero_open(struct inode *inode, struct file *file)
+{
+	(void)inode;
+	file->private_data = hetero;
+	return 0;
+}
+
+static int hetero_release(struct inode *inode, struct file *file)
+{
+	(void)inode;
+	(void)file;
+	return 0;
+}
+
+static long hetero_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+{
+	struct hetero_dev *dev = file->private_data;
+	struct hetero_req req;
+	int ret;
+
+	if (!dev)
+		return -ENODEV;
+	if (cmd != HETERO_SUBMIT)
+		return -ENOTTY;
+	if (copy_from_user(&req, (void __user *)arg, sizeof(req)))
+		return -EFAULT;
+	if (mutex_lock_interruptible(&dev->lock))
+		return -ERESTARTSYS;
+	ret = hetero_submit(dev, &req);
+	mutex_unlock(&dev->lock);
+	if (ret)
+		return ret;
+	if (copy_to_user((void __user *)arg, &req, sizeof(req)))
+		return -EFAULT;
+	return 0;
+}
+
+static int hetero_mmap(struct file *file, struct vm_area_struct *vma)
+{
+	struct hetero_dev *dev = file->private_data;
+	unsigned long size = vma->vm_end - vma->vm_start;
+	unsigned long phys;
+
+	if (!dev || !dev->pdev)
+		return -ENODEV;
+	if (vma->vm_pgoff != 0 || size == 0 || size > WINDOW_SIZE)
+		return -EINVAL;
+	phys = pci_resource_start(dev->pdev, 0) + WINDOW_OFFSET;
+	vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
+	vm_flags_set(vma, VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP);
+	if (remap_pfn_range(vma, vma->vm_start, phys >> PAGE_SHIFT, size,
+			    vma->vm_page_prot))
+		return -EAGAIN;
+	return 0;
+}
+
+static const struct file_operations hetero_fops = {
+	.owner = THIS_MODULE,
+	.open = hetero_open,
+	.release = hetero_release,
+	.unlocked_ioctl = hetero_ioctl,
+	.mmap = hetero_mmap,
+};
+
+static struct miscdevice hetero_misc = {
+	.minor = MISC_DYNAMIC_MINOR,
+	.name = "hetero",
+	.fops = &hetero_fops,
+};
+
 static int hetero_probe(struct pci_dev *pdev, const struct pci_device_id *id)
 {
-	const u64 arg0[3] = { 2, 10, 0x100 };
-	const u64 arg1[3] = { 3, 20, 0x200 };
-	const u64 want[3] = { 5, 30, 0x300 };
-	void __iomem *bar;
-	int ret, i, ok = 1, seen;
-	u64 done = 0;
-	u32 cmp = 0, req_base = 0, cmp_base = 0;
+	struct hetero_dev *dev;
+	int ret;
 
 	(void)id;
 	ret = pci_enable_device(pdev);
 	if (ret)
 		return ret;
 	pci_set_master(pdev);
-	bar = pci_iomap(pdev, 0, BAR_SIZE);
-	if (!bar) {
+	dev = devm_kzalloc(&pdev->dev, sizeof(*dev), GFP_KERNEL);
+	if (!dev) {
 		ret = -ENOMEM;
 		goto err_disable;
 	}
-	if (ioread32(bar) != HETERO_MAGIC) {
+	dev->pdev = pdev;
+	dev->bar = pci_iomap(pdev, 0, BAR_SIZE);
+	if (!dev->bar) {
+		ret = -ENOMEM;
+		goto err_disable;
+	}
+	if (ioread32(dev->bar) != HETERO_MAGIC) {
 		pr_err("hetero: bad BAR magic\n");
 		ret = -ENODEV;
 		goto err_unmap;
@@ -541,67 +780,30 @@ static int hetero_probe(struct pci_dev *pdev, const struct pci_device_id *id)
 		pr_err("hetero: pci_alloc_irq_vectors failed: %d\n", ret);
 		goto err_unmap;
 	}
-	init_completion(&irq_seen);
-	ret = request_irq(pci_irq_vector(pdev, 0), hetero_irq, 0,
-			  "hetero-riscv-soc", NULL);
+	dev->irq = pci_irq_vector(pdev, 0);
+	init_completion(&dev->done);
+	mutex_init(&dev->lock);
+	ret = request_irq(dev->irq, hetero_irq, 0, "hetero-riscv-soc", dev);
 	if (ret) {
 		pr_err("hetero: request_irq failed: %d\n", ret);
 		goto err_vectors;
 	}
-	for (i = 0; i < 3000; i++) {
-		done = readq(bar + WINDOW_OFFSET);
-		if (done == HETERO_DONE)
-			break;
-		msleep(1);
-	}
-	if (done != HETERO_DONE) {
-		pr_err("hetero: firmware DONE missing\n");
-		ret = -ETIMEDOUT;
+	hetero = dev;
+	ret = misc_register(&hetero_misc);
+	if (ret) {
+		pr_err("hetero: misc_register failed: %d\n", ret);
+		hetero = NULL;
 		goto err_irq;
 	}
-	req_base = ioread32(bar + REQ_TAIL);
-	cmp_base = ioread32(bar + CMP_TAIL);
-	for (i = 0; i < 3; i++) {
-		u32 slot = (req_base + i) & 15;
-		writeq(arg0[i], bar + REQ_RING + slot * 16);
-		writeq(arg1[i], bar + REQ_RING + slot * 16 + 8);
-	}
-	wmb();
-	iowrite32(req_base + 3, bar + REQ_TAIL);
-	wmb();
-	iowrite32(0x55, bar + REG_DOORBELL);
-	for (i = 0; i < 3000; i++) {
-		cmp = ioread32(bar + CMP_TAIL);
-		if (cmp >= cmp_base + 3)
-			break;
-		msleep(1);
-	}
-	seen = wait_for_completion_timeout(&irq_seen, msecs_to_jiffies(1000));
-	for (i = 0; i < 3; i++) {
-		u32 slot = (cmp_base + i) & 15;
-		u64 result = readq(bar + CMP_RING + slot * 16);
-		u64 status = readq(bar + CMP_RING + slot * 16 + 8);
-		if (result != want[i] || status != 0)
-			ok = 0;
-	}
-	if (seen <= 0) {
-		pr_err("hetero: no MSI-X interrupt (irqs=%d)\n", irq_hits);
-		ok = 0;
-	}
-	pr_info("hetero: HETERO_MSIX_OK irqs=%d cmp=%u\n", irq_hits, cmp);
-	pr_info("hetero: %s\n", ok ? "HETERO_RING_OK" : "HETERO_RING_BAD");
-	if (!ok) {
-		ret = -EIO;
-		goto err_irq;
-	}
+	pr_info("hetero: /dev/hetero ready\n");
 	return 0;
 
 err_irq:
-	free_irq(pci_irq_vector(pdev, 0), NULL);
+	free_irq(dev->irq, dev);
 err_vectors:
 	pci_free_irq_vectors(pdev);
 err_unmap:
-	pci_iounmap(pdev, bar);
+	pci_iounmap(pdev, dev->bar);
 err_disable:
 	pci_disable_device(pdev);
 	return ret;
@@ -609,9 +811,13 @@ err_disable:
 
 static void hetero_remove(struct pci_dev *pdev)
 {
-	free_irq(pci_irq_vector(pdev, 0), NULL);
+	struct hetero_dev *dev = pci_get_drvdata(pdev);
+
+	misc_deregister(&hetero_misc);
+	hetero = NULL;
+	free_irq(dev->irq, dev);
 	pci_free_irq_vectors(pdev);
-	pci_iounmap(pdev, pci_iomap(pdev, 0, BAR_SIZE));
+	pci_iounmap(pdev, dev->bar);
 	pci_disable_device(pdev);
 }
 
@@ -630,7 +836,7 @@ static struct pci_driver hetero_driver = {
 module_pci_driver(hetero_driver);
 
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("RhetSim heterogeneous RISC-V SoC PCIe endpoint test");
+MODULE_DESCRIPTION("RhetSim heterogeneous RISC-V SoC PCIe endpoint driver");
 HETERO_MOD_C
     cat > "$WORK/hetero-mod/Makefile" <<'HETERO_MOD_MK'
 obj-m := hetero_msix.o
@@ -784,7 +990,10 @@ if [ -x "$HETERO_TEST" ]; then
     expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HETERO_STATUS=0"
     if [ -f "$HETERO_MOD" ]; then
         expect_marker "$LAST_LOG" "HETERO_MSIX_OK"
+        expect_marker "$LAST_LOG" "HETERO_IOCTL_OK"
+        expect_marker "$LAST_LOG" "HETERO_SUM_OK"
         expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HETERO_MSIX_STATUS=0"
+        expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HETERO_IOCTL_STATUS=0"
     fi
 else
     log "SKIP: heterogeneous boot (static gcc unavailable)"
@@ -836,7 +1045,10 @@ expect_marker "$LAST_LOG" "HETERO_DOORBELL_OK"
 expect_marker "$LAST_LOG" "HETERO_RING_OK"
 if [ -f "$HETERO_MOD" ]; then
     expect_marker "$LAST_LOG" "HETERO_MSIX_OK"
+    expect_marker "$LAST_LOG" "HETERO_IOCTL_OK"
+    expect_marker "$LAST_LOG" "HETERO_SUM_OK"
     expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HETERO_MSIX_STATUS=0"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_HETERO_IOCTL_STATUS=0"
 fi
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_DONE"
 expect_marker "$LAST_LOG" "reboot: Power down"
