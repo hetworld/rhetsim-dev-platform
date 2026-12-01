@@ -253,8 +253,10 @@ workflow step).
 
 ## Next
 
-- M5-E: full vDPA control plane/IOMMU and broader inner-owned virtqueues
-  (M5-D is a vDPA-style virtio-blk dataplane with a host front-end).
+- M5-E1 (merged locally as `2f4c654`) adds virtio-iommu, ACPI VIOT and
+  `VIRTIO_F_ACCESS_PLATFORM` IOVA translation for the endpoint virtio-blk
+  function. Next is M5-E2: host Linux vDPA (`vp_vdpa`/`virtio_vdpa`) on
+  that function, then broader inner-owned virtqueues.
 - Deferred: virtio-9p host share. Optional follow-ups: hostfwd CLI flags
   (libslirp already supports them) and a `RHETSIM_SLIRP_DNS`-style resolver
   override for offline DNS tests. The next product milestone is the P3 SDK.

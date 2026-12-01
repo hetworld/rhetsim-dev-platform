@@ -18,6 +18,7 @@ INNER_OS_DIR="${X86_SMOKE_INNER_OS_DIR:-}"
 BUILD_INNER_OS="${X86_SMOKE_BUILD_INNER_OS:-0}"
 M5D_DIR="${X86_SMOKE_M5D_DIR:-}"
 BUILD_M5D="${X86_SMOKE_BUILD_M5D:-0}"
+IOMMU="${X86_SMOKE_IOMMU:-0}"
 
 usage() {
     cat <<'EOF'
@@ -45,6 +46,8 @@ options:
                          (also X86_SMOKE_M5D_DIR)
   --build-m5d            Build the M5-D bundle (scripts/build-inner-os.sh --m5d)
                          (also X86_SMOKE_BUILD_M5D=1)
+  --iommu                Also boot endpoint virtio-blk behind virtio-iommu
+                         (requires CONFIG_VIRTIO_IOMMU; also X86_SMOKE_IOMMU=1)
   --keep                 Keep the work directory and logs
   -h, --help             Show this help
 
@@ -70,6 +73,7 @@ while [ $# -gt 0 ]; do
         --m5d) M5D_DIR="$2"; shift 2 ;;
         --m5d=*) M5D_DIR="${1#*=}"; shift ;;
         --build-m5d) BUILD_M5D=1; shift ;;
+        --iommu) IOMMU=1; shift ;;
         --keep) KEEP=1; shift ;;
         --help|-h) usage; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
@@ -105,6 +109,7 @@ BOOT_INPUT_HETERO_REBOOT="smoke-hetero-reboot"
 BOOT_INPUT_INNER_OS="smoke-inner-os"
 BOOT_INPUT_RISCV_VIRTIO="smoke-riscv-virtio"
 BOOT_INPUT_M5D="smoke-m5d"
+BOOT_INPUT_IOMMU="smoke-iommu"
 BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
 HTTP_PID=""
 HTTP_PORT=""
@@ -324,6 +329,44 @@ if /bin/busybox grep -q "rhetsim.riscv_virtio_inner=1" /proc/cmdline; then
     echo RHETSIM_X86_SMOKE_M5D_WAIT
     /bin/busybox sleep 90
     echo RHETSIM_X86_SMOKE_M5D_DONE
+fi
+if /bin/busybox grep -q "rhetsim.riscv_iommu=1" /proc/cmdline; then
+    iommu_status=1
+    if [ -d /sys/bus/virtio/drivers/virtio-iommu ] ||
+        [ -d /sys/bus/virtio/drivers/virtio_iommu ]; then
+        echo RHETSIM_X86_SMOKE_IOMMU_DRIVER_OK
+    else
+        echo RHETSIM_X86_SMOKE_IOMMU_DRIVER_MISSING
+    fi
+    groups=0
+    for group in /sys/kernel/iommu_groups/*/; do
+        [ -d "$group" ] && groups=$((groups + 1))
+    done
+    echo "RHETSIM_X86_SMOKE_IOMMU_GROUPS=$groups"
+    devices=0
+    for device in /sys/kernel/iommu_groups/*/devices/*; do
+        [ -e "$device" ] && devices=$((devices + 1))
+    done
+    echo "RHETSIM_X86_SMOKE_IOMMU_DEVICES=$devices"
+    if [ -b /dev/vda ] && [ -b /dev/vdb ]; then
+        echo RHETSIM_X86_SMOKE_RISCV_VIRTIO_VDB_OK
+        /bin/busybox dd if=/dev/vda of=/tmp/vda-block bs=4096 count=16 2>/dev/null
+        /bin/busybox dd if=/tmp/vda-block of=/dev/vdb bs=4096 count=16 conv=notrunc 2>/dev/null
+        /bin/busybox dd if=/dev/vdb of=/tmp/vdb-block bs=4096 count=16 2>/dev/null
+        if /bin/busybox cmp -s /tmp/vda-block /tmp/vdb-block; then
+            echo RHETSIM_X86_SMOKE_RISCV_VIRTIO_MATCH
+            iommu_status=0
+        else
+            echo RHETSIM_X86_SMOKE_RISCV_VIRTIO_MISMATCH
+            iommu_status=2
+        fi
+    else
+        echo RHETSIM_X86_SMOKE_RISCV_VIRTIO_VDB_MISSING
+    fi
+    echo "RHETSIM_X86_SMOKE_IOMMU_STATUS=$iommu_status"
+    /bin/busybox sync
+    /bin/busybox poweroff -f
+    exit 0
 fi
 if /bin/busybox grep -q "rhetsim.riscv_virtio=1" /proc/cmdline; then
     virtio_status=1
@@ -757,6 +800,53 @@ expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_MATCH"
 expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_STATUS=0"
 expect_marker "$LAST_LOG" "reboot: Power down"
 expect_pattern "$LAST_LOG" "virtio_blk.*vdb.*32768"
+
+if [ "$IOMMU" -eq 1 ]; then
+    log "booting endpoint virtio-blk behind virtio-iommu"
+    run_quick_boot iommu "$IMG" "$BOOT_INPUT_IOMMU" \
+        "$CMDLINE rhetsim.riscv_iommu=1" \
+        --riscv-soc --riscv-soc-virtio-blk --riscv-soc-iommu
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_IOMMU_DRIVER_OK"
+    expect_pattern "$LAST_LOG" "RHETSIM_X86_SMOKE_IOMMU_GROUPS=[1-9]"
+    expect_pattern "$LAST_LOG" "RHETSIM_X86_SMOKE_IOMMU_DEVICES=[1-9]"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_VDB_OK"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_MATCH"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_IOMMU_STATUS=0"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+    expect_pattern "$LAST_LOG" "virtio_blk.*vdb.*32768"
+
+    MANIFEST_IOMMU="$WORK/iommu.toml"
+    cat > "$MANIFEST_IOMMU" <<EOF
+name = "x86-smoke-iommu"
+
+[[units]]
+id = "cpu0"
+kind = "rhetsim-cpu-x86"
+backend = "kvm"
+
+[units.config]
+memory_size = 536870912
+payload = "$KERNEL"
+cmdline = "$CMDLINE rhetsim.riscv_iommu=1"
+virtio_blk = ["$IMG"]
+virtio_console = true
+virtio_rng = true
+riscv_soc = true
+riscv_soc_virtio_blk = true
+riscv_soc_iommu = true
+console = true
+EOF
+    boot_with_input iommu-manifest "$BOOT_INPUT_IOMMU" \
+        "$SIM" "$MANIFEST_IOMMU" -nographic --time 30000000000
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_IOMMU_DRIVER_OK"
+    expect_pattern "$LAST_LOG" "RHETSIM_X86_SMOKE_IOMMU_GROUPS=[1-9]"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_MATCH"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_IOMMU_STATUS=0"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+else
+    log "SKIP: virtio-iommu boot (use --iommu or X86_SMOKE_IOMMU=1)"
+fi
 
 HAVE_M5D=0
 if [ -n "$M5D_DIR" ]; then

@@ -2,14 +2,15 @@
 
 ## Snapshot (2026-12-01)
 
-- rhetsim `dev` = `46c14d6` (M5-A `5de78da`/`ea405f8` merged from
+- rhetsim local `dev` = `2f4c654` (M5-A `5de78da`/`ea405f8` merged from
   `hetero-m5-inner`; M5-B `7391aca` merged from `hetero-m5-os`; M5-C
-  `46c14d6` merged from `hetero-m5-virtio`). M5-D `b539f67` is on local
-  branch `hetero-m5d-inner-virtio`, not yet merged. `origin/dev` is still
-  `7391aca`; M5-C/M5-D are not pushed. Dev-platform `main` pins `7391aca`
-  until they are published. The `x86-kvm`, `hetero-m5-os`,
-  `hetero-m5-virtio` and `hetero-m5d-inner-virtio` task branches are kept.
-- The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-D: the
+  `46c14d6` merged from `hetero-m5-virtio`; M5-D `b539f67` merged from
+  `hetero-m5d-inner-virtio`; M5-E1 `2f4c654` merged from
+  `hetero-m5e-iommu`). `origin/dev` is still `7391aca`; M5-C/M5-D/M5-E1
+  are not pushed. Dev-platform `main` pins `7391aca` until they are
+  published. The `x86-kvm`, `hetero-m5-os`, `hetero-m5-virtio`,
+  `hetero-m5d-inner-virtio` and `hetero-m5e-iommu` task branches are kept.
+- The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-E1: the
   machine boots a 4-hart bare-metal SoC behind a PCIe root port, with the
   M1-M3 shared window/ring/MSI-X ABI unchanged plus a DMA engine, a
   64-slot IOMMU-lite whitelist, a versioned `/dev/hetero` guest driver
@@ -19,7 +20,8 @@
   user-net, PCIe topology, INTx, reboot, multi-disk, qcow2 (incl.
   compressed), the hetero ring/driver/DMA/inner suite, two M5-B
   inner-OpenSBI/Linux boots, two M5-C endpoint virtio-blk boots and two
-  M5-D inner-service virtio boots in 17 boots; the suite passes with
+  M5-D inner-service virtio boots and two M5-E1 virtio-iommu boots in
+  19 boots (with `--iommu`); the suite passes with
   `X86_SMOKE_REQUIRE_DRIVER=1`. M5-B uses a
   64 MiB inner DRAM, CLINT/UART/64-source PLIC, MTTCG, a reserved shared
   window and a `0xff000` DMA range; the OpenSBI/Linux bundle is built by
@@ -30,23 +32,30 @@
   M5-B Linux `/m5d-service`, a pre-ready host fallback, and an M5-D bundle
   built with `scripts/build-inner-os.sh --m5d`; the inner log proves service
   readiness and command processing. This is vDPA-style, not full vDPA.
+  M5-E1 adds an opt-in virtio-iommu PCI function (`1af4:1057`, type 23),
+  an ACPI VIOT covering buses 2-15, `VIRTIO_F_ACCESS_PLATFORM` on the
+  endpoint virtio-blk function, and IOVA translation through a shared
+  `IovaMap` (including M5-D descriptor translation); the endpoint lands
+  in an IOMMU group and the vdb round-trip still matches.
 - Host prerequisites added this cycle: `libslirp-dev` + `libglib2.0-dev`
   for the simulator build, gcc-12 (or `HETERO_CC`), host kernel headers for
   `hetero_pci.ko`, the RV64 cross compiler for `firmware/build.sh`, and
   `dtc` for the inner-OS DTB. The smoke is fail-fast only with
   `--require-driver`; otherwise it builds the example and skips module
   checks.
-- Remote state: rhetsim `origin/dev` = `7391aca`, local `dev` = `46c14d6`
-  (M5-C merge) and M5-D `b539f67` local, all unpushed; `main` remains the
-  stable line and was not pushed with `dev`. The M5 task branches stay local
-  after their fast-forward merges.
+- Remote state: rhetsim `origin/dev` = `7391aca`, local `dev` = `2f4c654`
+  (M5-C/M5-D/M5-E1 merges), all unpushed; `main` remains the stable line and
+  was not pushed with `dev`. The M5 task branches stay local after their
+  fast-forward merges.
 
 ## Follow-up plan (after hetero M5-B)
 
-1. **M5-E: full vDPA/IOMMU**. Merge and publish M5-C/M5-D first; then add
-   `VIRTIO_F_ACCESS_PLATFORM`, an IOMMU model and broader inner-owned
-   virtqueues. Also consider multiple in-flight DMA/job queues, per-queue
-   completion vectors, and transform opcodes.
+1. **M5-E: full vDPA/IOMMU**. E1 (virtio-iommu + VIOT +
+   `VIRTIO_F_ACCESS_PLATFORM` + IOVA translation) is committed as
+   `2f4c654` and merged locally. E2 is next: host Linux vDPA
+   (`vdpa`/`vp_vdpa`/`virtio_vdpa`/`virtio_blk`) on the endpoint function,
+   then broader inner-owned virtqueues. Also consider multiple in-flight
+   DMA/job queues, per-queue completion vectors, and transform opcodes.
 2. **x86 parallel small items**: NoCloud full cloud-init boot with the real
    Alma image and a seed disk (validates systemd/NetworkManager over
    libslirp); a libslirp `--net-forward` hostfwd flag plus a host-to-guest
