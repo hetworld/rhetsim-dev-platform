@@ -94,6 +94,7 @@ BOOT_INPUT_USERNET="smoke-usernet"
 BOOT_INPUT_HETERO="smoke-hetero"
 BOOT_INPUT_HETERO_REBOOT="smoke-hetero-reboot"
 BOOT_INPUT_INNER_OS="smoke-inner-os"
+BOOT_INPUT_RISCV_VIRTIO="smoke-riscv-virtio"
 BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
 HTTP_PID=""
 HTTP_PORT=""
@@ -309,6 +310,28 @@ if [ -n "$rebooted" ]; then
     echo RHETSIM_X86_SMOKE_REBOOT_DONE
 fi
 echo RHETSIM_X86_SMOKE_INIT
+if /bin/busybox grep -q "rhetsim.riscv_virtio=1" /proc/cmdline; then
+    virtio_status=1
+    if [ -b /dev/vda ] && [ -b /dev/vdb ]; then
+        echo RHETSIM_X86_SMOKE_RISCV_VIRTIO_VDB_OK
+        /bin/busybox dd if=/dev/vda of=/tmp/vda-block bs=4096 count=16 2>/dev/null
+        /bin/busybox dd if=/tmp/vda-block of=/dev/vdb bs=4096 count=16 conv=notrunc 2>/dev/null
+        /bin/busybox dd if=/dev/vdb of=/tmp/vdb-block bs=4096 count=16 2>/dev/null
+        if /bin/busybox cmp -s /tmp/vda-block /tmp/vdb-block; then
+            echo RHETSIM_X86_SMOKE_RISCV_VIRTIO_MATCH
+            virtio_status=0
+        else
+            echo RHETSIM_X86_SMOKE_RISCV_VIRTIO_MISMATCH
+            virtio_status=2
+        fi
+    else
+        echo RHETSIM_X86_SMOKE_RISCV_VIRTIO_VDB_MISSING
+    fi
+    echo "RHETSIM_X86_SMOKE_RISCV_VIRTIO_STATUS=$virtio_status"
+    /bin/busybox sync
+    /bin/busybox poweroff -f
+    exit 0
+fi
 if /bin/busybox grep -q "rhetsim.inner_os=1" /proc/cmdline; then
     echo RHETSIM_X86_SMOKE_INNER_OS_WAIT
     /bin/busybox sleep 90
@@ -678,6 +701,47 @@ elif [ "$BUILD_INNER_OS" -eq 1 ]; then
 else
     log "SKIP: inner OS boot (use --inner-os <dir> or --build-inner-os)"
 fi
+
+log "booting endpoint virtio-blk"
+run_quick_boot riscv-virtio "$IMG" "$BOOT_INPUT_RISCV_VIRTIO" \
+    "$CMDLINE rhetsim.riscv_virtio=1" \
+    --riscv-soc --riscv-soc-virtio-blk
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_VDB_OK"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_MATCH"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_STATUS=0"
+expect_marker "$LAST_LOG" "reboot: Power down"
+expect_pattern "$LAST_LOG" "virtio_blk.*vdb.*32768"
+
+log "booting endpoint virtio-blk from a manifest"
+MANIFEST_RISCV_VIRTIO="$WORK/riscv-virtio.toml"
+cat > "$MANIFEST_RISCV_VIRTIO" <<EOF
+name = "x86-smoke-riscv-virtio"
+
+[[units]]
+id = "cpu0"
+kind = "rhetsim-cpu-x86"
+backend = "kvm"
+
+[units.config]
+memory_size = 536870912
+payload = "$KERNEL"
+cmdline = "$CMDLINE rhetsim.riscv_virtio=1"
+virtio_blk = ["$IMG"]
+virtio_console = true
+virtio_rng = true
+riscv_soc = true
+riscv_soc_virtio_blk = true
+console = true
+EOF
+boot_with_input riscv-virtio-manifest "$BOOT_INPUT_RISCV_VIRTIO" \
+    "$SIM" "$MANIFEST_RISCV_VIRTIO" -nographic --time 30000000000
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_VDB_OK"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_MATCH"
+expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_RISCV_VIRTIO_STATUS=0"
+expect_marker "$LAST_LOG" "reboot: Power down"
+expect_pattern "$LAST_LOG" "virtio_blk.*vdb.*32768"
 
 if [ "$HAVE_INNER_OS" -eq 1 ]; then
     log "booting inner OpenSBI/Linux ($INNER_OS_DIR)"

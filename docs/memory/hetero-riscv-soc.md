@@ -5,13 +5,14 @@ metadata:
   type: project
 ---
 
-# Heterogeneous PCIe RISC-V SoC (M1-M5B)
+# Heterogeneous PCIe RISC-V SoC (M1-M5C)
 
 Implemented on rhetsim `dev` (M1 `f08fcef`, M2 `aef102b`, M3 `2bef7d7`;
 M4 `9e24483` device and `7def98e` driver package, pushed; M5-A `5de78da`
 device/firmware and `ea405f8` UAPI/driver, pushed; M5-B `7391aca` inner
-OpenSBI/Linux mode, merged into `dev` and pushed; the dev-platform pin is
-`7391aca`). An x86 KVM machine can
+OpenSBI/Linux mode, merged into `dev` and pushed; M5-C `46c14d6` virtio-pci
+front-end on local branch `hetero-m5-virtio`; the dev-platform pin is
+`7391aca` until M5-C is published). An x86 KVM machine can
 attach a PCIe endpoint (`1b36:5256`, class 0x0b4000) that contains an
 independent four-hart RV64 SoC. The device is attached with quick
 `--riscv-soc` or manifest `riscv_soc = true` and lands behind the next PCIe
@@ -24,6 +25,8 @@ shared-memory job queues, one per hart, with PLIC doorbells and CHECKSUM64/
 COPY64 jobs; DMA completions and job completions share MSI-X vector 1.
 M5-B adds an opt-in inner OpenSBI/Linux boot with a 64 MiB DRAM image, CLINT,
 UART and a 64-source PLIC; the bare-metal dataplane stays the default.
+M5-C adds an opt-in second PCIe function exposing virtio-blk backed by
+endpoint SRAM.
 
 ## Device layout
 
@@ -301,6 +304,38 @@ MSI-X once (clearing the firmware startup PBA), programs no table entries
 itself, uses the kernel's MSI-X setup, requests both IRQs, then registers
 the misc device. Hot-unbind while open/mapped is not supported.
 
+## Virtio-pci front-end (M5-C)
+
+Opt-in via `--riscv-soc --riscv-soc-virtio-blk` (quick) or
+`riscv_soc = true` + `riscv_soc_virtio_blk = true` (manifest). It can be
+combined with `--inner-os`; the virtio backend uses its own SRAM, not the
+64 MiB OS DRAM.
+
+- The same root port exposes two functions: function 0 is the hetero
+  endpoint (`1b36:5256`, BAR0 1 MiB); function 1 is a standard modern
+  virtio-pci block device (`1af4:1042`, class 0x010000, 16 KiB BAR, four
+  MSI-X vectors, one split virtqueue).
+- Both functions set the PCI header multifunction bit. `PciHost` stores up
+  to eight function slots per root port; config/ECAM, BAR MMIO and RX
+  polling are function-aware. `next_bdf()` still allocates function 0;
+  `add_device()` routes by the device's BDF.
+- The virtio-blk backend is `VirtioBlk` over a `BlockDevice` that reads and
+  writes a 16 MiB endpoint SRAM at `0x9400_0000..0x9500_0000` (32768
+  sectors). The SRAM is mapped on the inner bus but is not described in the
+  inner Linux DTB.
+- The backend runs in the simulator host process. This milestone proves the
+  PCIe/virtio transport and endpoint-local data path; it does not run a
+  virtio service on the inner CPU.
+- Outer Linux sees `/dev/vdb` when the root image is `/dev/vda`; the smoke
+  copies 64 KiB from vda to vdb and compares the read-back. Completions use
+  MSI-X; the root-port GSI is only the INTx fallback.
+- M5-A firmware, BAR0/UAPI, the M5-B bundle and the default single-function
+  topology are unchanged.
+
+With the smoke's root disk, virtio-console and virtio-rng attached first,
+the endpoint lands at `04:00.0` with virtio-blk at `04:00.1`; the bus
+number is topology-dependent, not fixed.
+
 ## Smoke and CI
 
 `scripts/tests/x86-smoke.sh` stages the package instead of embedding C
@@ -318,6 +353,12 @@ plus `HETERO_GET_VERSION_OK`, `HETERO_BUFFER_ALLOC_OK`, `HETERO_DMA_H2D_OK`,
 `HETERO_INNER_STATUS=0`, `HETERO_INNER_MSIX_OK` and the
 `RHETSIM_X86_SMOKE_HETERO_{MSIX,IOCTL,DMA,BATCH,INNER}_STATUS=0` lines.
 The hetero reboot boot asserts the inner batch and match markers twice.
+
+M5-C adds two smoke boots (`--riscv-soc-virtio-blk` and manifest
+`riscv_soc_virtio_blk`): `/dev/vdb` appears with 32768 sectors, a 64 KiB
+vda→vdb→readback comparison matches, and the log has
+`RHETSIM_X86_SMOKE_RISCV_VIRTIO_{VDB_OK,MATCH,STATUS=0}`. These boots do
+not need the hetero driver module.
 
 M5-B adds two smoke boots (`--inner-os <dir>` or `--build-inner-os`):
 quick `--riscv-soc --inner-os` and a manifest with `riscv_soc_inner_os`.
@@ -339,8 +380,9 @@ buffer, so the driver validates the id and resets `vm_pgoff` to 0.
 
 ## Next
 
-M5-C: expose virtio/vDPA over PCIe (an inner-owned virtqueue needs a host
-memory aperture or a proxy; the endpoint currently has no such path). The
+M5-D: vDPA control plane and inner-owned virtqueues. The M5-C virtio-blk
+data path is host-side over endpoint SRAM; vDPA needs a host-memory
+aperture or proxy, `VIRTIO_F_ACCESS_PLATFORM` and IOMMU semantics. The
 M5-B OS mode is boot/console only. Follow-ups on M5-A: more transform
 opcodes, multiple in-flight DMA jobs, per-queue completion vectors, and a
 poll/read completion API. M4's generic job engine and buffer UAPI remain the

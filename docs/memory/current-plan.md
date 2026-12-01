@@ -4,10 +4,10 @@
 
 - rhetsim `dev` = `7391aca` (pushed; M5-A commits `5de78da`, `ea405f8`
   merged from `hetero-m5-inner`; M5-B `7391aca` merged from `hetero-m5-os`).
-  Dev-platform `main` has the matching build/smoke/docs/pin commits and
-  `env/versions.toml` pins `7391aca`. The `x86-kvm` and `hetero-m5-os` task
-  branches are kept.
-- The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-B: the
+  M5-C `46c14d6` is on local branch `hetero-m5-virtio`, not yet merged/pushed;
+  dev-platform `main` currently pins `7391aca`. The `x86-kvm`,
+  `hetero-m5-os` and `hetero-m5-virtio` task branches are kept.
+- The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-C: the
   machine boots a 4-hart bare-metal SoC behind a PCIe root port, with the
   M1-M3 shared window/ring/MSI-X ABI unchanged plus a DMA engine, a
   64-slot IOMMU-lite whitelist, a versioned `/dev/hetero` guest driver
@@ -15,11 +15,14 @@
   job queues with PLIC doorbells, CHECKSUM64/COPY64 and a shared DMA/job
   completion vector. `./run.sh test x86` covers quick/manifest, libslirp
   user-net, PCIe topology, INTx, reboot, multi-disk, qcow2 (incl.
-  compressed), the hetero ring/driver/DMA/inner suite, and two M5-B
-  inner-OpenSBI/Linux boots in 13 boots; the suite passes with
-  `X86_SMOKE_REQUIRE_DRIVER=1`. M5-B uses a 64 MiB inner DRAM, CLINT/UART/
-  64-source PLIC, MTTCG, a reserved shared window and a `0xff000` DMA range;
-  the OpenSBI/Linux bundle is built by `scripts/build-inner-os.sh`.
+  compressed), the hetero ring/driver/DMA/inner suite, two M5-B
+  inner-OpenSBI/Linux boots and two M5-C endpoint virtio-blk boots in 15
+  boots; the suite passes with `X86_SMOKE_REQUIRE_DRIVER=1`. M5-B uses a
+  64 MiB inner DRAM, CLINT/UART/64-source PLIC, MTTCG, a reserved shared
+  window and a `0xff000` DMA range; the OpenSBI/Linux bundle is built by
+  `scripts/build-inner-os.sh`. M5-C adds a second PCIe function on the
+  endpoint root port, a standard virtio-blk device (`1af4:1042`) over 16 MiB
+  of endpoint SRAM, and `/dev/vdb` round-trip smoke coverage.
 - Host prerequisites added this cycle: `libslirp-dev` + `libglib2.0-dev`
   for the simulator build, gcc-12 (or `HETERO_CC`), host kernel headers for
   `hetero_pci.ko`, the RV64 cross compiler for `firmware/build.sh`, and
@@ -27,15 +30,16 @@
   `--require-driver`; otherwise it builds the example and skips module
   checks.
 - Remote state: rhetsim `origin/dev` = `7391aca`; `main` remains the stable
-  line and was not pushed with `dev`. The `hetero-m5-inner` and
-  `hetero-m5-os` task branches stay local after their fast-forward merges.
+  line and was not pushed with `dev`. M5-C is local. The `hetero-m5-inner`
+  and `hetero-m5-os` task branches stay local after their fast-forward
+  merges.
 
 ## Follow-up plan (after hetero M5-B)
 
-1. **M5-C: virtio/vDPA over PCIe**. The inner OS boot/console path is done;
-   an inner-owned virtqueue still needs a host-memory aperture or proxy.
-   Also consider multiple in-flight DMA/job queues, per-queue completion
-   vectors, and transform opcodes.
+1. **M5-D: vDPA / inner-owned virtqueues**. Merge and publish M5-C first;
+   then add a host-memory aperture or proxy, `VIRTIO_F_ACCESS_PLATFORM` and
+   IOMMU semantics. Also consider multiple in-flight DMA/job queues,
+   per-queue completion vectors, and transform opcodes.
 2. **x86 parallel small items**: NoCloud full cloud-init boot with the real
    Alma image and a seed disk (validates systemd/NetworkManager over
    libslirp); a libslirp `--net-forward` hostfwd flag plus a host-to-guest
