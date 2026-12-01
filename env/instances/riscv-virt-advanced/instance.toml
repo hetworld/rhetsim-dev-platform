@@ -29,24 +29,24 @@ max_reboots = "3"
 
 [distro]
 # Host-local runtime inputs; `build` only materializes the matching OpenSBI
-# variant (fw_jump.distro.bin) from fdt_addr. The image is attached as a
-# virtio-mmio disk and must already contain the root filesystem; kernel is the
-# distribution Image extracted from it. Edit these for another image, then run
-# `./run.sh update riscv-virt-advanced` (and rebuild if fdt_addr changes).
+# variant (fw_jump.distro.bin) from fdt_addr. The image is the root disk and
+# must already contain the root filesystem; `transport` selects virtio-mmio
+# or virtio-pci. Kernel is the distribution Image extracted from it. Edit
+# these for another image, then run `./run.sh update riscv-virt-advanced`
+# (and rebuild if fdt_addr changes).
 image = "/mnt/hgfs/share/ubuntu-22.04-server-cloudimg-riscv64.img"
 kernel = "/tmp/ubuntu2204-inspect/vmlinuz"
 memory = "2G"
 fdt_addr = "0x90000000"
 append = "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash"
+# Attach the root disk through virtio-pci (QEMU virt PCIe host bridge)
+# instead of virtio-mmio. `mmio` is the default for other instances.
+transport = "pci"
 
 [net]
-# One virtio-mmio NIC. Backend: null, loopback, user (slirp), socket-* or
-# tap[:NAME]. User mode provides 10.0.2.0/24 (guest 10.0.2.15, gateway
-# 10.0.2.2); an explicit --virtio-net/--net-backend overrides this.
+# One NIC. transport = "mmio" (virtio-mmio) or "pci" (virtio-pci); both are
+# wired by instance-run. Backend: null, loopback, user (slirp), socket-* or
+# tap[:NAME]; user mode provides 10.0.2.0/24 (guest 10.0.2.15, gateway
+# 10.0.2.2). Empty backend means no NIC.
+transport = "pci"
 backend = "user"
-
-[pcie]
-# QEMU-virt PCIe host bridge (ECAM 0x3000_0000, MMIO 0x4000_0000) with one
-# virtio-pci NIC behind the first root port. Backend values are the same as
-# [net]; an empty or absent section leaves PCIe disabled.
-net_backend = "user"

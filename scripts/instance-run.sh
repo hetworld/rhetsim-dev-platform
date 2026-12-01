@@ -148,34 +148,23 @@ else
         run_args+=(--max-reboots "$max_reboots")
     fi
 
-    # [net] backend attaches one virtio-mmio NIC by default; an explicit
-    # --virtio-net or --net-backend wins.
-    has_net=0 has_net_backend=0
+    # [net] selects one NIC on virtio-mmio or virtio-pci; any explicit NIC flag
+    # on the command line disables the configured default.
+    has_net=0
     for a in "${PASSTHROUGH[@]}"; do
         case "$a" in
-            --virtio-net|--virtio-net=*) has_net=1 ;;
-            --net-backend|--net-backend=*) has_net_backend=1 ;;
+            --virtio-net|--virtio-net=*|--pci-virtio-net|--pci-virtio-net=*) has_net=1 ;;
+            --net-backend|--net-backend=*|--pci-net-backend|--pci-net-backend=*) has_net=1 ;;
         esac
     done
     net_backend="$(instance_net_backend "$INSTANCE")"
     if [ "$has_net" -eq 0 ] && [ -n "$net_backend" ]; then
-        run_args+=(--virtio-net)
-        [ "$has_net_backend" -eq 1 ] || run_args+=(--net-backend "$net_backend")
-    fi
-
-    # [pcie] net_backend attaches one virtio-pci NIC behind the PCIe host
-    # bridge; an explicit --pci-virtio-net/--pci-net-backend wins.
-    has_pci_net=0 has_pci_backend=0
-    for a in "${PASSTHROUGH[@]}"; do
-        case "$a" in
-            --pci-virtio-net|--pci-virtio-net=*) has_pci_net=1 ;;
-            --pci-net-backend|--pci-net-backend=*) has_pci_backend=1 ;;
+        net_transport="$(instance_net_transport "$INSTANCE")"
+        case "$net_transport" in
+            mmio) run_args+=(--virtio-net --net-backend "$net_backend") ;;
+            pci) run_args+=(--pci-virtio-net --pci-net-backend "$net_backend") ;;
+            *) die "invalid [net] transport '$net_transport' (expected mmio or pci)" ;;
         esac
-    done
-    pcie_net_backend="$(instance_pcie_net_backend "$INSTANCE")"
-    if [ "$has_pci_net" -eq 0 ] && [ -n "$pcie_net_backend" ]; then
-        run_args+=(--pci-virtio-net)
-        [ "$has_pci_backend" -eq 1 ] || run_args+=(--pci-net-backend "$pcie_net_backend")
     fi
 
     if [ "$boot_mode" = "distro" ]; then
@@ -185,6 +174,12 @@ else
         distro_memory="$(instance_distro_get "$INSTANCE" memory 2G)"
         distro_fdt_addr="$(instance_distro_get "$INSTANCE" fdt_addr 0x90000000)"
         distro_append="$(instance_distro_get "$INSTANCE" append "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash")"
+        distro_transport="$(instance_distro_transport "$INSTANCE")"
+        case "$distro_transport" in
+            mmio) disk_flag="--virtio-blk" ;;
+            pci) disk_flag="--pci-virtio-blk" ;;
+            *) die "invalid [distro] transport '$distro_transport' (expected mmio or pci)" ;;
+        esac
         [ -n "$distro_image" ] || die "instance '$INSTANCE' selects boot=distro but [distro] image is empty"
         [ -n "$distro_kernel" ] || die "instance '$INSTANCE' selects boot=distro but [distro] kernel is empty"
 
@@ -213,13 +208,13 @@ else
         for a in "${PASSTHROUGH[@]}"; do
             case "$a" in
                 --memory|--memory=*|-m|-m=*) has_memory=1 ;;
-                --virtio-blk|--virtio-blk=*) has_disk=1 ;;
+                --virtio-blk|--virtio-blk=*|--pci-virtio-blk|--pci-virtio-blk=*) has_disk=1 ;;
                 --dtb-addr|--dtb-addr=*) has_dtb=1 ;;
                 --append|--append=*|-append) has_append=1 ;;
             esac
         done
         [ "$has_memory" -eq 1 ] || distro_args+=(--memory "$distro_memory")
-        [ "$has_disk" -eq 1 ] || distro_args+=(--virtio-blk "$distro_image")
+        [ "$has_disk" -eq 1 ] || distro_args+=("$disk_flag" "$distro_image")
         [ "$has_dtb" -eq 1 ] || distro_args+=(--dtb-addr "$distro_fdt_addr")
         [ "$has_append" -eq 1 ] || distro_args+=(--append "$distro_append")
     else
