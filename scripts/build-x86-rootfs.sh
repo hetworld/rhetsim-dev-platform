@@ -62,6 +62,16 @@ mkdir -p "$root"/{bin,dev,proc,sys,tmp,root,etc,usr/sbin,lib/x86_64-linux-gnu,li
 cp "$busybox" "$root/bin/busybox"
 chmod 755 "$root/bin/busybox"
 
+# A dash shell gives a clean interactive console without BusyBox ash's
+# terminal cursor-position queries (which tmux answers late, producing
+# escaped CPR bytes in the console).
+if [ -x /bin/dash ]; then
+    cp /bin/dash "$root/bin/dash"
+    chmod 755 "$root/bin/dash"
+    cp -L /lib/x86_64-linux-gnu/libc.so.6 "$root/lib/x86_64-linux-gnu/libc.so.6"
+    cp -L /lib64/ld-linux-x86-64.so.2 "$root/lib64/ld-linux-x86-64.so.2"
+fi
+
 if [ "$WITH_HETERO" -eq 1 ]; then
     hetero_src="${RHETSIM_SRC:-$REPOS_DIR/rhetsim}"
     if [ -d "$hetero_src/tools/guest-drivers/hetero" ]; then

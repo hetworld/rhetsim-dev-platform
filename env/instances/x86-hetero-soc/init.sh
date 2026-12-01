@@ -64,8 +64,14 @@ shell)
     /bin/busybox sleep 1
     if [ -c /dev/hvc0 ]; then
         exec </dev/hvc0 >/dev/hvc0 2>&1
-        echo "x86-hetero-soc shell ($(uname -r))"
-        echo "endpoint: $(find_endpoint)"
+    fi
+    /bin/busybox --install -s /bin 2>/dev/null
+    export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+    echo "x86-hetero-soc shell ($(uname -r))"
+    echo "endpoint: $(find_endpoint)"
+    if [ -x /bin/dash ]; then
+        export PS1='x86-hetero-soc # '
+        exec /bin/dash -i
     fi
     exec /bin/busybox sh
     ;;

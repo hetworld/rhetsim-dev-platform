@@ -40,5 +40,11 @@ right="printf 'inner UART: %s\\n' $(quote "$inner_log"); tail -n +1 -F $(quote "
 "$tmux_bin" select-pane -t "$session:0.0" -T "outer Linux"
 "$tmux_bin" select-pane -t "$session:0.1" -T "inner RISC-V"
 "$tmux_bin" set-option -t "$session" pane-border-status top
+"$tmux_bin" set-option -t "$session" status on
+"$tmux_bin" set-option -t "$session" status-left " [x86-hetero-soc] "
+"$tmux_bin" set-option -t "$session" status-right \
+    " C-b Left/Right: switch pane | C-b q: pane numbers | C-b d: detach "
+"$tmux_bin" set-option -t "$session" status-right-length 90
+"$tmux_bin" set-option -t "$session" status-style "bg=colour24,fg=white"
 "$tmux_bin" select-pane -t "$session:0.0"
 exec "$tmux_bin" attach-session -t "$session"

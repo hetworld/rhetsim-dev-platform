@@ -26,6 +26,12 @@ virtio-pci and the inner Linux service, and the user can unbind it and set up
 `vp_vdpa`/`virtio_vdpa` from the shell. The environment therefore supports
 the full-system virtio, inner-service and vDPA flows from a single boot.
 
+The interactive outer shell is `dash`, staged into the rootfs by the build;
+BusyBox applet links are installed at boot. This avoids BusyBox ash's
+cursor-position queries leaking escape sequences into the console. The tmux
+status bar shows the pane-switch/detach keys, and pane titles mark the outer
+and inner consoles.
+
 tmux is required for the split view. Use the system package, or install a
 user-local copy without root:
 
