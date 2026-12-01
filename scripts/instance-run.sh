@@ -18,6 +18,7 @@ SCENARIO=""
 BOOT_MODE="${RHETSIM_BOOT:-}"
 boot_mode=""
 distro_args=()
+run_args=()
 
 usage() {
     cat <<EOF
@@ -135,6 +136,18 @@ else
         *) die "invalid boot mode '$boot_mode' (expected platform or distro)" ;;
     esac
 
+    # [run] max_reboots is a default; an explicit simulator flag wins.
+    has_reboots=0
+    for a in "${PASSTHROUGH[@]}"; do
+        case "$a" in
+            --max-reboots|--max-reboots=*) has_reboots=1 ;;
+        esac
+    done
+    max_reboots="$(instance_run_max_reboots "$INSTANCE")"
+    if [ "$has_reboots" -eq 0 ] && [ -n "$max_reboots" ]; then
+        run_args+=(--max-reboots "$max_reboots")
+    fi
+
     if [ "$boot_mode" = "distro" ]; then
         distro_image="$(instance_distro_get "$INSTANCE" image)"
         distro_kernel="$(instance_distro_get "$INSTANCE" kernel)"
@@ -233,6 +246,7 @@ else
     cmd=("$BIN" "$MANIFEST" --firmware "$FIRMWARE" --kernel "$KERNEL" --dtb "$DTB")
     [ -z "$INITRD" ] || cmd+=(--initrd "$INITRD")
     [ ${#distro_args[@]} -eq 0 ] || cmd+=("${distro_args[@]}")
+    [ ${#run_args[@]} -eq 0 ] || cmd+=("${run_args[@]}")
     if [ "$batch" -eq 1 ]; then
         has_uart=0 has_logfile=0 has_trace=0 has_tracefile=0
         for a in "${PASSTHROUGH[@]}"; do

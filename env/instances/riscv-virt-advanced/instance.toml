@@ -23,6 +23,9 @@ trace = ["int", "plic"]
 # Default boot mode: "platform" (built Image + initramfs) or "distro"
 # ([distro] image/kernel). `start --platform`/`--distro` overrides it.
 boot = "distro"
+# Allow `reboot` inside the guest to restart the machine (default in the
+# simulator is 0, which stops on the first reset request).
+max_reboots = "3"
 
 [distro]
 # Host-local runtime inputs; `build` only materializes the matching OpenSBI
