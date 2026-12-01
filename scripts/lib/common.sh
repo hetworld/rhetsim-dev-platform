@@ -89,6 +89,7 @@ instance_run_time_ns() { instance_config_get "$1" run time_ns 3600000000000; }
 instance_run_boot() { instance_config_get "$1" run boot platform; }
 instance_run_max_reboots() { instance_config_get "$1" run max_reboots ""; }
 instance_net_backend() { instance_config_get "$1" net backend ""; }
+instance_pcie_net_backend() { instance_config_get "$1" pcie net_backend ""; }
 instance_distro_get() { instance_config_get "$1" distro "$2" "${3:-}"; }
 instance_platform_profile() { instance_config_get "$1" platform profile custom; }
 instance_platform_manifest_name() { instance_config_get "$1" platform manifest platform.toml; }

@@ -163,6 +163,21 @@ else
         [ "$has_net_backend" -eq 1 ] || run_args+=(--net-backend "$net_backend")
     fi
 
+    # [pcie] net_backend attaches one virtio-pci NIC behind the PCIe host
+    # bridge; an explicit --pci-virtio-net/--pci-net-backend wins.
+    has_pci_net=0 has_pci_backend=0
+    for a in "${PASSTHROUGH[@]}"; do
+        case "$a" in
+            --pci-virtio-net|--pci-virtio-net=*) has_pci_net=1 ;;
+            --pci-net-backend|--pci-net-backend=*) has_pci_backend=1 ;;
+        esac
+    done
+    pcie_net_backend="$(instance_pcie_net_backend "$INSTANCE")"
+    if [ "$has_pci_net" -eq 0 ] && [ -n "$pcie_net_backend" ]; then
+        run_args+=(--pci-virtio-net)
+        [ "$has_pci_backend" -eq 1 ] || run_args+=(--pci-net-backend "$pcie_net_backend")
+    fi
+
     if [ "$boot_mode" = "distro" ]; then
         distro_image="$(instance_distro_get "$INSTANCE" image)"
         distro_kernel="$(instance_distro_get "$INSTANCE" kernel)"

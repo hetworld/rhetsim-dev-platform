@@ -44,3 +44,9 @@ append = "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash"
 # tap[:NAME]. User mode provides 10.0.2.0/24 (guest 10.0.2.15, gateway
 # 10.0.2.2); an explicit --virtio-net/--net-backend overrides this.
 backend = "user"
+
+[pcie]
+# QEMU-virt PCIe host bridge (ECAM 0x3000_0000, MMIO 0x4000_0000) with one
+# virtio-pci NIC behind the first root port. Backend values are the same as
+# [net]; an empty or absent section leaves PCIe disabled.
+net_backend = "user"
