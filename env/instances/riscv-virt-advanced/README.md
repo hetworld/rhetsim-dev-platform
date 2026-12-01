@@ -38,12 +38,14 @@ kernel = "/tmp/ubuntu2204-inspect/vmlinuz"
 memory = "2G"
 fdt_addr = "0x90000000"
 append = "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash"
+# Attach the root disk through virtio-pci; `mmio` is the default.
+transport = "pci"
 ```
 
 `./run.sh start riscv-virt-advanced` then boots that image. The platform kernel
-has no virtio-mmio/block or ext4 support, so the kernel must come from the
+has no ext4 support or distribution userspace, so the kernel must come from the
 image. Ubuntu cloud images ship `/boot/vmlinuz-*` on their boot partition
-(`VIRTIO_MMIO`, `VIRTIO_BLK` and `EXT4` are built in, so `/dev/vda1` can be
+(`VIRTIO_PCI`, `VIRTIO_BLK` and `EXT4` are built in, so `/dev/vda1` can be
 mounted without an initrd):
 
 ```bash
@@ -56,8 +58,9 @@ How the pieces map onto the instance lifecycle:
   installs it as `bin/fw_jump.distro.bin`; the default OpenSBI FDT relocation
   (`0x82200000`) overlaps a large distribution kernel.
 - `start` reads `[distro]` from the materialized instance config and adds
-  `--memory`, `--virtio-blk`, `--dtb-addr` and `--append` unless the
-  corresponding simulator flag or `RHETSIM_*` override is given.
+  `--memory`, the disk flag selected by `transport` (`--virtio-blk` for
+  `mmio`, `--pci-virtio-blk` for `pci`), `--dtb-addr` and `--append` unless
+  the corresponding simulator flag or `RHETSIM_*` override is given.
 - `start --platform` (or `RHETSIM_BOOT=platform`) boots the built platform
   Image/initramfs; `test boot`, `test boot-matrix` and `bench` use that mode.
 - `--batch --steps 4000000000` for a non-interactive boot. For a
@@ -70,64 +73,55 @@ How the pieces map onto the instance lifecycle:
   run `./run.sh update riscv-virt-advanced`; rebuild when `fdt_addr` changes so
   `bin/fw_jump.distro.bin` matches.
 
-## Networking
+## Networking and PCIe
 
-The instance attaches one virtio-mmio NIC declared by `[net]`:
+Both virtio-net and virtio-blk can sit on either transport; the choice is
+purely configuration:
 
 ```toml
 [net]
+transport = "pci"   # mmio | pci
 backend = "user"
+
+[distro]
+transport = "pci"   # mmio | pci
 ```
 
-`user` uses slirp's user-mode network: the guest address is `10.0.2.15/24`,
-the gateway/host alias is `10.0.2.2`, and DNS is proxied at `10.0.2.3`. Other
-backends are `null`, `loopback`, `socket-connect:HOST:PORT`,
-`socket-listen:HOST:PORT` and `tap[:NAME]`; `--virtio-net` / `--net-backend`
-on `start` override the config. The NIC sits after any virtio-blk disks in the
-virtio-mmio window.
+The instance defaults to PCIe for both. `./run.sh update riscv-virt-advanced`
+applies a change; the simulator and both kernels build the mmio and PCI
+drivers in, so no rebuild is needed when switching transports.
 
-The platform BusyBox kernel builds `VIRTIO_MMIO` and `VIRTIO_NET` in, so the
-NIC is usable from the BusyBox shell (the initramfs exposes `ip`/`ifconfig`
-but not a `ping` symlink):
+- When either transport is `pci`, Linux finds a QEMU-virt PCIe host bridge
+  (ECAM `0x3000_0000`, 16 buses; 1 GiB memory window `0x4000_0000`) through
+  `pci-host-ecam-generic`.
+- PCIe functions take root ports in order (`00:04.0`, `00:08.0`, ...) with
+  INTx at PLIC 32, 36, ...; no MSI controller is described. A one-off
+  `pcieport ... Spurious native interrupt!` message is harmless.
+- Typical layouts:
+  - both `pci`: blk `0000:01:00.0` (PLIC 32, `/dev/vda`), net
+    `0000:02:00.0` (PLIC 36, `eth0`);
+  - only net `pci`: net `0000:01:00.0` (PLIC 32), mmio blk at `0x10001000`
+    (PLIC 1);
+  - only blk `pci`: blk `0000:01:00.0` (PLIC 32), mmio net at `0x10001000`
+    (PLIC 1);
+  - both `mmio`: blk at `0x10001000` (PLIC 1), net at `0x10002000` (PLIC 2).
+
+`user` uses slirp's user-mode network: guest `10.0.2.15/24`, gateway/host
+alias `10.0.2.2`, DNS proxy `10.0.2.3`. Other backends are `null`,
+`loopback`, `socket-connect:HOST:PORT`, `socket-listen:HOST:PORT` and
+`tap[:NAME]`. Explicit `--virtio-net`/`--net-backend` or
+`--pci-virtio-net`/`--pci-net-backend` flags on `start` override the
+configured NIC; `--virtio-blk`/`--pci-virtio-blk` override the root disk.
+The configured NIC MAC is `52:54:00:12:34:57`.
+
+Guest setup (the BusyBox initramfs exposes `ip`/`ifconfig` but no `ping`
+symlink; with an Ubuntu `init=/bin/bash` shell, mount sysfs first if you want
+to inspect the PCI tree):
 
 ```bash
 ~ # ip link set eth0 up
 ~ # ip addr add 10.0.2.15/24 dev eth0
-~ # busybox ping -c 1 10.0.2.2
-```
-
-Ubuntu's 6.8 kernel also builds `virtio_net` in, so the distribution shell can
-use the NIC with the same commands (`ping` is available there).
-
-## PCIe
-
-The instance exposes a QEMU-virt PCIe host bridge when `[pcie]` is set:
-
-```toml
-[pcie]
-net_backend = "user"
-```
-
-- ECAM at `0x3000_0000` (16 buses) and a 1 GiB 32-bit memory window at
-  `0x4000_0000`; Linux binds it through `pci-host-ecam-generic`.
-- One virtio-pci function sits behind root port `00:04.0`. Its INTx line is
-  PLIC source 32; the DTB deliberately describes no MSI controller, so the
-  guest uses legacy INTx. A one-off `pcieport ... Spurious native interrupt!`
-  message is harmless (shared legacy PME line).
-- With the default `[net]` and `[pcie]` sections the guest has two NICs:
-  virtio-mmio (`52:54:00:12:34:56`, PLIC 1) and virtio-pci
-  (`52:54:00:12:34:57`, PLIC 32). They probe as `eth0`/`eth1`; the PCIe one
-  is the netdev under
-  `/sys/bus/pci/devices/0000:01:00.0/virtio*/net`.
-- Both the platform kernel and the Ubuntu image build PCI,
-  `PCI_HOST_GENERIC` and `VIRTIO_PCI` in. With `init=/bin/bash`, mount sysfs
-  first (`mount -t sysfs sysfs /sys`) before inspecting the PCI tree.
-- Configure it like the mmio NIC:
-
-```bash
-~ # ip link set eth1 up
-~ # ip addr add 10.0.2.15/24 dev eth1
-~ # ping 10.0.2.2
+~ # busybox ping -c 1 10.0.2.2        # Ubuntu: ping -c 1 10.0.2.2
 ```
 
 ## Poweroff and reboot

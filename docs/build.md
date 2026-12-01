@@ -83,8 +83,10 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   editing the definition, then rebuild.
 - The boot target comes from `[run] boot` in `instance.toml`: `platform`
   (default) boots the built Image/initramfs, while `distro` boots the host-local
-  `[distro] image`/`kernel` as a virtio-mmio disk using `memory`, `fdt_addr` and
-  `append` (plus optional `initrd`). `build` also materializes
+  `[distro] image`/`kernel` as a disk using `memory`, `fdt_addr` and `append`
+  (plus optional `initrd`). `[distro] transport = "mmio"` (default) attaches
+  the disk through virtio-mmio; `"pci"` uses virtio-pci instead. `build` also
+  materializes
   `bin/fw_jump.distro.bin` with `FW_JUMP_FDT_ADDR=$fdt_addr`; `start` applies
   the `[distro]` flags unless an explicit simulator flag or `RHETSIM_*`
   override is given. `start --platform` / `--distro` (or `RHETSIM_BOOT`)
@@ -96,17 +98,20 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   finisher at `0x100000`, so a guest `poweroff`/`reboot` reaches OpenSBI's SBI
   SRST path, and a reboot rebuilds the simulated machine up to that many times.
   The simulator default is 0 (stop on the first reset request).
-- `[net] backend` attaches one virtio-mmio NIC when present: `user`/`slirp`,
-  `null`, `loopback`, `socket-connect:HOST:PORT`, `socket-listen:HOST:PORT` or
-  `tap[:NAME]`. `start` passes `--virtio-net --net-backend <backend>` unless
-  the caller already provided those flags. User mode exposes `10.0.2.0/24`
-  (guest `10.0.2.15`, gateway `10.0.2.2`) on top of libslirp.
-- `[pcie] net_backend` exposes the QEMU-virt PCIe host bridge (ECAM
-  `0x3000_0000`, 32-bit memory window `0x4000_0000`) and attaches one
-  virtio-pci NIC behind root port `00:04.0`. The DTB describes no MSI
-  controller, so the guest uses the root port's INTx line (PLIC source 32).
-  Backend values match `[net]`; `--pci-virtio-net` / `--pci-net-backend`
-  override it.
+- `[net] backend` attaches one NIC when present: `user`/`slirp`, `null`,
+  `loopback`, `socket-connect:HOST:PORT`, `socket-listen:HOST:PORT` or
+  `tap[:NAME]`. `[net] transport` selects `mmio` (default) or `pci`; `start`
+  passes `--virtio-net --net-backend` or `--pci-virtio-net
+  --pci-net-backend` unless the caller already provided NIC flags. User mode
+  exposes `10.0.2.0/24` (guest `10.0.2.15`, gateway `10.0.2.2`) on top of
+  libslirp.
+- The QEMU-virt PCIe host bridge (ECAM `0x3000_0000`, 32-bit memory window
+  `0x4000_0000`) exists automatically when a device uses the `pci` transport
+  (`[distro] transport = "pci"`, `[net] transport = "pci"`, or the
+  `--pci-virtio-blk`/`--pci-virtio-net` flags). Each virtio-pci function gets
+  its own root port (`00:04.0`, `00:08.0`, ...); the first uses INTx base
+  PLIC 32, the second 36, and so on. The DTB describes no MSI controller, so
+  guests use legacy INTx.
 - The simulator source also ships layered SoC / Board / Machine compositions
   under `platforms/reference/server/topology/` (`riscv-virt`, `advanced`,
   `k230`, `visionfive2`). Dev-platform builds still materialize the flat
