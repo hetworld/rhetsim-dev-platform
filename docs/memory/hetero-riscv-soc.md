@@ -11,10 +11,9 @@ Implemented on rhetsim `dev` (M1 `f08fcef`, M2 `aef102b`, M3 `2bef7d7`;
 M4 `9e24483` device and `7def98e` driver package, pushed; M5-A `5de78da`
 device/firmware and `ea405f8` UAPI/driver, pushed; M5-B `7391aca` inner
 OpenSBI/Linux mode, merged into `dev` and pushed; M5-C `46c14d6` virtio-pci
-front-end, merged into local `dev`; M5-D `b539f67` inner Linux virtio service,
-merged into local `dev`; M5-E1 `2f4c654` virtio-iommu/VIOT and M5-E2
-`5780c12` host Linux vDPA, merged into local `dev`; the dev-platform pin is
-`7391aca` until M5-C/M5-D/M5-E1/E2 are published).
+front-end, M5-D `b539f67` inner Linux virtio service, M5-E1 `2f4c654`
+virtio-iommu/VIOT and M5-E2 `5780c12` host Linux vDPA, all merged into `dev`
+and pushed; the dev-platform pin is `5780c12`).
 An x86 KVM machine can
 attach a PCIe endpoint (`1b36:5256`, class 0x0b4000) that contains an
 independent four-hart RV64 SoC. The device is attached with quick
