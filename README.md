@@ -5,14 +5,16 @@ component sources, build the cross toolchain, simulator, firmware, kernel and
 initramfs, run isolated instances, and package SDK bundles for
 `rhetsim-software-dev-platform`.
 
-> **Status: P1 complete / P2 in progress.** The default build (simulator + OpenSBI +
+> **Status: P0–P2 complete.** The default build (simulator + OpenSBI +
 > Linux + prebuilt rootfs), instance lifecycle, locking, SDK packaging and
 > external-initrd boot are verified. Toolchain and rootfs rebuilds are optional
 > maintainer tools under `tools/`. During migration an instance can still link an
 > existing `rhet/` tree with `./run.sh build <instance> --reuse-existing`.
 >
-> **Current focus: simulator development and validation.** SDK/release is planned
-> (P3/P4) but is not an active workstream.
+> **Current focus: full-system heterogeneous SoC validation.** The
+> `x86-hetero-soc` instance boots an x86 KVM host with a 4-hart RISC-V PCIe
+> endpoint (inner OpenSBI/Linux, virtio-blk, virtio-iommu/VIOT and host vDPA).
+> SDK/release (P3/P4) is the next workstream.
 
 ## Layout
 
@@ -56,6 +58,23 @@ kernel); use `./run.sh build` for the external-initrd layout.
 `./run.sh help` lists all commands. `make` targets are thin aliases. The default
 instance is `riscv-virt-2hart`.
 
+A full-system heterogeneous instance is also available:
+
+```bash
+./run.sh create x86-hetero-soc
+./run.sh build x86-hetero-soc
+./run.sh start x86-hetero-soc          # tmux: outer x86 Linux | inner RISC-V UART
+./run.sh test hetero-soc x86-hetero-soc
+```
+
+`x86-hetero-soc` starts one full system with two consoles: the outer x86 Linux
+shell in the left pane and the inner RISC-V Linux UART in the right pane, with
+keyboard input forwarded to the inner console. Switch panes with
+`C-b Left/Right`. The default `shell` scenario uses the M5-E2 topology and can
+exercise the virtio, inner-service and vDPA flows from a single boot;
+`start --scenario virtio|inner|vdpa|shell` selects one topology explicitly. See
+[env/instances/x86-hetero-soc/README.md](env/instances/x86-hetero-soc/README.md).
+
 ## Instance model
 
 Each instance is a disposable, self-contained environment:
@@ -98,7 +117,13 @@ workspace/instances/<name>/
   converts the rootfs to qcow2, boots it twice through a COW overlay, and
   checks that the base image checksum is unchanged. It needs `/dev/kvm` and a
   host bzImage (taken from `/boot` or the installed `linux-image` package and
-  cached under `workspace/shared/resources/x86`).
+  cached under `workspace/shared/resources/x86`). `--iommu` also boots the
+  heterogeneous endpoint behind virtio-iommu; `--vdpa` hands it to the host
+  vDPA subsystem (requires an M5-D bundle via `--m5d`/`--build-m5d`, the host
+  vDPA modules, `/usr/sbin/vdpa` and `X86_SMOKE_VDPA=1`).
+- `./run.sh test hetero-soc [name]` builds the `x86-hetero-soc` instance and
+  runs the full-system `virtio`, `inner` and `vdpa` scenarios in batch mode,
+  checking the outer `/dev/vdb` data path and the inner service markers.
 - `./run.sh bench --runs 3` measures the Linux boot wall time and prints JIT
   counters; pass `--no-jit` for an interpreter baseline.
 - Instance-specific component patches go under
@@ -116,8 +141,8 @@ with the optional maintainer tool `tools/toolchain/build-toolchain.sh` if the SD
 should include one. See [sdk/layout.md](sdk/layout.md) and
 [docs/sdk-spec.md](docs/sdk-spec.md).
 
-> SDK/release is planned for a later phase; the current focus is simulator
-> development and validation.
+> SDK/release is the next workstream (P3/P4); the current focus is full-system
+> heterogeneous SoC validation.
 
 Never commit large binaries to git: release them through GitHub Releases, an OCI
 image, or the software-dev-platform's download scripts.

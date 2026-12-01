@@ -74,8 +74,11 @@ Instance definitions are versioned; instance workspaces are not. You can delete
   (`flock`). Different instances can run in parallel.
 - Logs and run state are always per-run (`logs/<run-id>/`, `run/sessions/<run-id>/`),
   so parallel instances never share mutable files.
-- Future work: per-instance port allocation (`workspace/locks/`), tmux consoles,
-  cgroup resource limits, and an optional `--sandbox` (bubblewrap/OCI) backend.
+- `x86-kvm` instances can select a per-scenario unit manifest with
+  `start --scenario <name>`; `start` opens a tmux split with the outer x86
+  console and the inner RISC-V UART when an interactive terminal is available.
+- Future work: per-instance port allocation (`workspace/locks/`), cgroup
+  resource limits, and an optional `--sandbox` (bubblewrap/OCI) backend.
 
 ## Build cache
 

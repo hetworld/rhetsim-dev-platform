@@ -1,8 +1,10 @@
 # Roadmap
 
-> Current focus: JIT/SMP performance — MTTCG landed with 4/8-hart support and a
-> divided clock (2.1 s boot; 2.6-2.9x intbench scaling); page-level TB
-> invalidation was attempted (not merged); the SDK is next.
+> Current focus: full-system heterogeneous SoC validation — the `x86-hetero-soc`
+> instance boots the M5-E2 topology (inner OpenSBI/Linux, endpoint virtio-blk,
+> virtio-iommu/VIOT and host vDPA) in one tmux session, with keyboard input to
+> the inner UART. JIT/SMP MTTCG remains an active optimization track; the SDK is
+> the next workstream.
 
 | Phase | Status | Goal |
 |---|---|---|
@@ -14,6 +16,7 @@
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 | P6 | Done | QEMU-style quick CLI + generated device trees |
 | P7 | In progress | JIT/SMP performance: tiering, fast TLB, WFI, TB cache merge, MTTCG and 4/8-hart support done; page-level invalidation attempted (not merged) |
+| P8 | Done | x86 KVM backend and heterogeneous RISC-V PCIe SoC (M5-A–E2); `x86-hetero-soc` full-system instance |
 
 ## P0 — skeleton (done)
 
@@ -63,8 +66,9 @@
 
 - Automate release packaging/publishing with a build runner.
 - Provide an OCI/devcontainer image (also solves the simulator's glibc host issue).
-- Add per-instance port allocation, tmux consoles, cgroup limits and an optional
-  bubblewrap/container sandbox backend.
+- Add per-instance port allocation, cgroup limits and an optional
+  bubblewrap/container sandbox backend. (Two-console tmux sessions are already
+  implemented for `x86-kvm` instances.)
 
 ## P5 — simulator CPU profiles and topology (M1–M5)
 
@@ -193,3 +197,34 @@ device models from M1–M4.
   chain>=64), global/dual-module `opt_level=speed` (FP-flag and compile-time
   regressions), hot-block tier-up (no code-quality win). See
   `docs/memory/jit-perf-tuning.md`.
+
+## P8 — x86 KVM and heterogeneous PCIe SoC (done)
+
+The M5-A–E2 labels below belong to the heterogeneous-SoC task series and are
+separate from the M5 SoC/Board/Machine topology milestone in P5.
+
+- [x] x86 KVM backend: Linux bzImage boot, minimal ACPI, PCIe root complex with
+  ECAM/MCFG, modern virtio-pci (blk/net/console/rng), MSI-X with INTx fallback,
+  raw/qcow2 disks with COW overlays, null/loopback/socket/TAP net backends,
+  ACPI reset/reboot and 1–64 vCPUs. Verified by `./run.sh test x86`.
+- [x] Heterogeneous PCIe endpoint (`1b36:5256`) with a 4-hart RISC-V SoC, DMA
+  engine and whitelist, PLIC job queues, request/completion rings and a
+  guest-driver UAPI.
+- [x] **M5-A/B** — bare-metal job dataplane, then inner OpenSBI/Linux boot in
+  the endpoint SoC.
+- [x] **M5-C/D** — endpoint virtio-blk function (`1af4:1042`) and an inner Linux
+  dataplane service that executes the block I/O.
+- [x] **M5-E1** — virtio-iommu PCI function, ACPI VIOT, `VIRTIO_F_ACCESS_PLATFORM`
+  and IOVA translation for endpoint queues/descriptors.
+- [x] **M5-E2** — host Linux vDPA: unbind virtio-pci, bind `vp_vdpa`, create the
+  vDPA device and consume it through `virtio_vdpa` + `virtio_blk` (`/dev/vdb`).
+- [x] Inner UART keyboard input via a host FIFO, so the inner Linux console is
+  interactive next to the outer console.
+- [x] `x86-hetero-soc` instance: one build serves `virtio`, `inner`, `vdpa` and
+  `shell` scenarios; `start` opens a tmux split with the outer x86 console and
+  the inner RISC-V UART, and `test hetero-soc` runs the full-system gates.
+- [x] CI: install `libslirp-dev`/glib/`pkg-config` for the user-net backend and
+  tolerate libslirp Ethernet padding in the ICMP regression.
+
+Details: `docs/memory/hetero-riscv-soc.md`,
+`docs/memory/hetero-soc-instance.md` and `docs/memory/plans/m5e-vdpa-iommu.md`.
