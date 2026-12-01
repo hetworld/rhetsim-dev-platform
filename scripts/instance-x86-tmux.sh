@@ -42,9 +42,19 @@ if [ ! -p "$inner_in" ]; then
 fi
 
 session="rhetsim-$INSTANCE"
+# Inside an existing tmux client, attach-session would be rejected ("sessions
+# should be nested with care"); switch that client to the simulator session
+# instead. Do not exec: the current shell must survive so its pane stays alive.
+enter_session() {
+    if [ -n "${TMUX:-}" ]; then
+        "$tmux_bin" switch-client -t "$session"
+        exit 0
+    fi
+    exec "$tmux_bin" attach-session -t "$session"
+}
 if "$tmux_bin" has-session -t "$session" 2>/dev/null; then
     "$tmux_bin" select-pane -t "$session:0.0" 2>/dev/null || true
-    exec "$tmux_bin" attach-session -t "$session"
+    enter_session
 fi
 
 quote() { printf '%q' "$1"; }
@@ -71,4 +81,4 @@ fi
 "$tmux_bin" set-option -t "$session" status-right-length 110
 "$tmux_bin" set-option -t "$session" status-style "bg=colour24,fg=white"
 "$tmux_bin" select-pane -t "$session:0.0"
-exec "$tmux_bin" attach-session -t "$session"
+enter_session
