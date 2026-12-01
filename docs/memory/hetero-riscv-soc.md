@@ -102,6 +102,9 @@ neither is available. The driver appends at the current ring counters
 
 ## Next
 
-- M4: DMA instead of (or alongside) the shared window for larger transfers,
-  a richer inner firmware/OS, and optionally virtio-over-PCIe. See
-  [[x86-kvm]] for the outer machine.
+- M4: DMA engine (registered guest buffers, IOMMU-lite whitelist, completion
+  MSI-X) alongside the shared window, and move the driver out of the smoke
+  into a proper `tools/guest-drivers/hetero/` package with a stable
+  ioctl/mmap UAPI. M5 then chooses between bare-metal four-hart/PLIC
+  doorbells and an inner OpenSBI + OS with virtio-over-PCIe. See
+  [[x86-kvm]] and the follow-up plan in [[current-plan]].

@@ -17,6 +17,34 @@
 - Remote state: rhetsim `main` remains the stable line and was not pushed
   with `dev`; the task branch stays local by convention.
 
+## Follow-up plan (after hetero M3)
+
+1. **M4: DMA + driver productization** (recommended next). Add a DMA engine
+   to the PCIe endpoint: source/destination/length/direction/completion
+   registers, host physical addresses registered by the driver, an
+   IOMMU-lite whitelist and a completion MSI-X. Pass `Arc<dyn GuestMem>` to
+   the device at attach so it can copy between outer guest RAM and inner
+   SoC DRAM. Keep the shared window as the control/small-data path. Move the
+   guest driver out of the smoke heredoc into `tools/guest-drivers/hetero/`
+   with a UAPI header, Makefile and example, and add poll/read or batched
+   submission so it is a usable interface rather than a probe self-test.
+2. **x86 parallel small items**: NoCloud full cloud-init boot with the real
+   Alma image and a seed disk (validates systemd/NetworkManager over
+   libslirp); a libslirp `--net-forward` hostfwd flag plus a host-to-guest
+   smoke check; virtio-scsi (the disk-image crate is ready); CI close-out
+   (`libslirp-dev`, `libglib2.0-dev`, gcc-12 on the runner and
+   `X86_SMOKE_ENABLED=true`).
+3. **M5: inner software direction** (decide before starting). Option A:
+   stay bare-metal but use all four harts, add inner doorbells (PLIC/CLINT),
+   multiple queues and batched jobs. Option B: boot OpenSBI plus a
+   RISC-V OS/RTOS inside the endpoint and expose virtio-over-PCIe. Start
+   with A; B is a larger, separate task and needs a use-case decision.
+4. **P3 SDK/release** after the M4 interface stabilizes: SDK bundle
+   (sysroot, kernel config/headers), `sdk/examples/hello`, release
+   manifest/checksums, then P4 automation.
+5. virtio-9p stays deferred. CI and virtio-scsi can be inserted whenever
+   convenient; they are not on the M4 critical path.
+
 Completed: P0 (XThead/Smepmp/C908 full profile, FP/bitmanip JIT lowering),
 P1 (JIT/interpreter difftest, riscv-tests compliance 171/171 under both
 engines, boot matrix + CI, Spike instruction-level difftest 167/171 with four
