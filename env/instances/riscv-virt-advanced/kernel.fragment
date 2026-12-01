@@ -7,3 +7,14 @@ CONFIG_NR_CPUS=64
 # CONFIG_FPU=n. Enable it so the kernel saves/restores FP state and lp64d
 # userlands (distribution rootfs images) can run.
 CONFIG_FPU=y
+
+# virtio-net over virtio-mmio. The base defconfig is a minimal boot config
+# with no networking, so bring up the stack and the transport/driver.
+CONFIG_NET=y
+CONFIG_NETDEVICES=y
+CONFIG_ETHERNET=y
+CONFIG_VIRTIO_MMIO=y
+CONFIG_VIRTIO_NET=y
+CONFIG_INET=y
+CONFIG_PACKET=y
+CONFIG_UNIX=y

@@ -148,6 +148,21 @@ else
         run_args+=(--max-reboots "$max_reboots")
     fi
 
+    # [net] backend attaches one virtio-mmio NIC by default; an explicit
+    # --virtio-net or --net-backend wins.
+    has_net=0 has_net_backend=0
+    for a in "${PASSTHROUGH[@]}"; do
+        case "$a" in
+            --virtio-net|--virtio-net=*) has_net=1 ;;
+            --net-backend|--net-backend=*) has_net_backend=1 ;;
+        esac
+    done
+    net_backend="$(instance_net_backend "$INSTANCE")"
+    if [ "$has_net" -eq 0 ] && [ -n "$net_backend" ]; then
+        run_args+=(--virtio-net)
+        [ "$has_net_backend" -eq 1 ] || run_args+=(--net-backend "$net_backend")
+    fi
+
     if [ "$boot_mode" = "distro" ]; then
         distro_image="$(instance_distro_get "$INSTANCE" image)"
         distro_kernel="$(instance_distro_get "$INSTANCE" kernel)"

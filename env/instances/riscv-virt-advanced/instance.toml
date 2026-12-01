@@ -38,3 +38,9 @@ kernel = "/tmp/ubuntu2204-inspect/vmlinuz"
 memory = "2G"
 fdt_addr = "0x90000000"
 append = "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash"
+
+[net]
+# One virtio-mmio NIC. Backend: null, loopback, user (slirp), socket-* or
+# tap[:NAME]. User mode provides 10.0.2.0/24 (guest 10.0.2.15, gateway
+# 10.0.2.2); an explicit --virtio-net/--net-backend overrides this.
+backend = "user"
