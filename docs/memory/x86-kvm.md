@@ -15,8 +15,9 @@ virtio-rng `ad9e046`, console input `f2c2377`, MCFG/ECAM + 64-bit BARs
 `6640ac5`, PNP0A08 + `_OSC` `3c85488`, heterogeneous RISC-V SoC M1
 `f08fcef`, SoC ring `aef102b`, compressed-qcow2 tail fix `ea43032`, SoC
 driver M3 `2bef7d7`, SoC DMA M4 `9e24483`/`7def98e`, SoC four-hart inner
-dataplane M5-A `5de78da`/`ea405f8`); the `x86-kvm` task branch is merged
-into local `dev`. Quick mode is
+dataplane M5-A `5de78da`/`ea405f8`, inner OpenSBI/Linux M5-B `7391aca` on
+local branch `hetero-m5-os`); the `x86-kvm` task branch is merged into local
+`dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -59,12 +60,14 @@ into local `dev`. Quick mode is
   with a vCPU kick. virtio-rng fills guest buffers from `/dev/urandom`.
 - ext4 rootfs from a raw image, no initrd:
   `root=/dev/vda rw rootwait rootfstype=ext4 init=/init`.
-- A PCIe endpoint can embed a four-hart bare-metal RISC-V SoC with a
-  shared-memory BAR, a host doorbell, MSI-X, a request/completion ring, a
-  DMA engine with an IOMMU-lite whitelist, four per-hart inner job queues
-  with PLIC doorbells and a versioned `/dev/hetero` guest driver package
-  (ring, coherent buffers, H2D/D2H jobs, batch, CHECKSUM64/COPY64); see
-  [[hetero-riscv-soc]].
+- A PCIe endpoint can embed a four-hart RISC-V SoC with a shared-memory
+  BAR, a host doorbell, MSI-X, a request/completion ring, a DMA engine with
+  an IOMMU-lite whitelist, four per-hart inner job queues with PLIC
+  doorbells and a versioned `/dev/hetero` guest driver package (ring,
+  coherent buffers, H2D/D2H jobs, batch, CHECKSUM64/COPY64); see
+  [[hetero-riscv-soc]]. The same endpoint has an opt-in `--inner-os <bundle>`
+  mode that boots OpenSBI + Linux with its own CLINT/UART/PLIC and a
+  64 MiB inner DRAM; M5-A bare metal remains the default.
 - ACPI tables: FACS at 0xe1000 and MCFG at 0xe1100 leave room for the larger
   DSDT at 0xe0c00 (399 bytes); the MCFG end bus is 15 and the DSDT `_CRS`
   bus range is 0-15.
@@ -196,7 +199,10 @@ into local `dev`. Quick mode is
 
 `./run.sh test x86` (dev-platform `5ae20cb`) builds the pinned simulator,
 creates a 64 MiB ext4 rootfs with a static BusyBox, and boots the host kernel
-bzImage in quick and manifest modes. It asserts `/dev/vda`, hvc0 output and
+bzImage in quick and manifest modes. The M5-B run adds two inner-OS boots
+(quick and manifest) when `--inner-os <dir>` or `--build-inner-os` is given;
+the outer init waits 90 s and the inner UART is checked for OpenSBI, Linux,
+4 CPUs and `RHETSIM_INIT_OK`. It asserts `/dev/vda`, hvc0 output and
 host stdin (a FIFO writer waits for the guest's READY marker), `/dev/hwrng`
 when the host virtio-rng module exists, persistence across boots, and ACPI
 poweroff. A further `pci=nomsi` boot checks the INTx fallback, and a
@@ -216,7 +222,8 @@ fetches `http://10.0.2.2:<port>/hello.txt` from a Python HTTP server on the
 host loopback, asserting `NET_DHCP_OK`, `NET_PING_OK` and `NET_HTTP_OK`. The
 quick boot also asserts `PCIe Root Port` and `PCIe Endpoint` in dmesg. A
 heterogeneous boot (`--riscv-soc`, quick and manifest) maps the RISC-V SoC
-BAR and asserts the four hart slots and the doorbell echo. The hetero guest
+BAR and asserts the four hart slots and the doorbell echo. The M5-B inner bundle is built by `scripts/build-inner-os.sh` and cached
+under `workspace/shared/inner-os/<id>`; the M5-A hetero guest
 driver is now built from rhetsim `tools/guest-drivers/hetero/` through
 `scripts/build-hetero-driver.sh` (content-addressed under
 `workspace/shared/guest-drivers/<id>`), and the boot runs `ring`, `ioctl`,

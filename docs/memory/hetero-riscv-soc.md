@@ -5,14 +5,15 @@ metadata:
   type: project
 ---
 
-# Heterogeneous PCIe RISC-V SoC (M1-M5)
+# Heterogeneous PCIe RISC-V SoC (M1-M5B)
 
 Implemented on rhetsim `dev` (M1 `f08fcef`, M2 `aef102b`, M3 `2bef7d7`;
 M4 `9e24483` device and `7def98e` driver package, pushed; M5-A `5de78da`
-device/firmware and `ea405f8` UAPI/driver, pushed; the dev-platform pin is
-`ea405f8`). An x86 KVM machine can
+device/firmware and `ea405f8` UAPI/driver, pushed; M5-B `7391aca` inner
+OpenSBI/Linux mode, branch `hetero-m5-os`; the dev-platform pin is
+`ea405f8` until M5-B is published). An x86 KVM machine can
 attach a PCIe endpoint (`1b36:5256`, class 0x0b4000) that contains an
-independent four-hart RV64 bare-metal SoC. The device is attached with quick
+independent four-hart RV64 SoC. The device is attached with quick
 `--riscv-soc` or manifest `riscv_soc = true` and lands behind the next PCIe
 root port (MSI-X only; no INTx).
 
@@ -21,6 +22,8 @@ M4 keeps every M1-M3 register and ABI in place and adds host-memory DMA, a
 driver package. M5-A turns the endpoint into a four-hart dataplane: four
 shared-memory job queues, one per hart, with PLIC doorbells and CHECKSUM64/
 COPY64 jobs; DMA completions and job completions share MSI-X vector 1.
+M5-B adds an opt-in inner OpenSBI/Linux boot with a 64 MiB DRAM image, CLINT,
+UART and a 64-source PLIC; the bare-metal dataplane stays the default.
 
 ## Device layout
 
@@ -37,11 +40,12 @@ COPY64 jobs; DMA completions and job completions share MSI-X vector 1.
   - +0x1000 shared window (0xFF000 bytes).
 - MSI-X capability at config 0x40 (table size field = 1), PCIe endpoint
   capability at 0x50 (5 GT/s x1, link up).
-- Inner SoC: 16 MiB DRAM at `0x8000_0000`, shared window at `0x8010_0000`,
-  doorbell page at `0x9100_0000`, PLIC at `0x9200_0000` (8 sources,
-  8 contexts). Reading doorbell +8 returns the host doorbell value; writing
-  +0 queues vector 0, +4 queues vector 1, +0x20+q*4 lowers queue q's PLIC
-  source, +0x30 lowers the legacy source.
+- Inner SoC (M5-A default): 16 MiB DRAM at `0x8000_0000`, shared window at
+  `0x8010_0000`, doorbell page at `0x9100_0000`, PLIC at `0x9200_0000`
+  (64 sources, 8 contexts). Reading doorbell +8 returns the host doorbell
+  value; writing +0 queues vector 0, +4 queues vector 1, +0x20+q*4 lowers
+  queue q's PLIC source, +0x30 lowers the legacy source. CLINT
+  (`0x9000_0000`) and UART (`0x9300_0000`, IRQ 10) are mapped in both modes.
 - Four `RiscvCpu` harts (JIT) run on host threads, each with
   `with_bus_type` on a shared `MemBus` and `exec(1_000_000)` loops. Harts
   that execute WFI are parked by `hart_loop` (50 us poll) instead of
@@ -132,6 +136,65 @@ BAR0 +0x150:
 - `firmware/build.sh` compiles `hetero.c`/`start.S` with `link.ld` and
   writes the committed `hetero.bin` (1712 bytes at M5-A); the Rust device
   embeds it with `include_bytes!`. `build.sh --check` verifies the blob.
+
+## Inner OpenSBI/Linux mode (M5-B)
+
+Opt-in via `--riscv-soc --inner-os <bundle>` (quick) or
+`riscv_soc = true` + `riscv_soc_inner_os = "<bundle>"` (manifest). Without
+the bundle the endpoint runs the M5-A firmware exactly as before.
+
+A bundle contains `fw_jump.bin`, `Image`, `inner.dtb` and `initramfs.cpio`.
+`scripts/build-inner-os.sh` builds it with `build-firmware.sh`, a
+`CONFIG_SMP=y`/`CONFIG_NR_CPUS=64` external-initrd kernel and `dtc`, then
+caches it under `workspace/shared/inner-os/<id>/`. The device validates
+non-empty images, fixed addresses, DRAM bounds and overlap before loading.
+
+OS-mode address map:
+
+| Region | Address |
+|---|---|
+| DRAM (64 MiB) | `0x8000_0000` |
+| `fw_jump` | `0x8000_0000` |
+| shared window (reserved, no-map) | `0x8010_0000` (`0xFF000`, reserve 1 MiB) |
+| Linux `Image` | `0x8020_0000` |
+| DTB (OpenSBI `FW_JUMP_FDT_OFFSET`) | `0x8220_0000` |
+| initramfs | `0x8300_0000` |
+| CLINT | `0x9000_0000` (`0xC000`) |
+| doorbell page | `0x9100_0000` |
+| PLIC | `0x9200_0000` (64 sources / 8 contexts) |
+| UART 16550 | `0x9300_0000` (IRQ 10) |
+
+- Harts start at `0x8000_0000` with `a0=hartid`, `a1=DTB`; OpenSBI forwards
+  the DTB and jumps to `0x80200000`.
+- The OS harts enable MTTCG with `clint.shared_clock()`, a shared fence epoch
+  and `AtomicMonitor`; a thread advances `mtime` by 10,000 ticks every 1 ms
+  (10 MHz). `Plic::set_smp_claim(true)` is enabled for four-hart claims.
+- M-mode contexts are `2*hart`, S-mode contexts `2*hart+1`; PLIC source 10 is
+  the UART. The 4-CPU DTB advertises `rv64imac`, Sv39.
+- The inner UART is drained every 10 ms to `--inner-uart-log` (or stdout).
+  Smoke boots pass a separate file so outer COM1 output is not interleaved.
+- The shared window stays at DRAM `0x80100000` and is reserved from Linux;
+  OS-mode `DMA_INNER_SIZE` is exactly `0xFF000`, so host DMA cannot touch the
+  kernel, DTB or initrd. M5-A mode keeps the 15 MiB DMA range.
+- OS mode does **not** run the M5-A firmware; the legacy ring and job queues
+  are not serviced. The BAR/UAPI values remain frozen, so a driver should be
+  feature-gated by mode (the OS smoke does not load `/dev/hetero`).
+
+Non-obvious details:
+
+- OpenSBI generic `fw_jump` relocates the FDT to `_fw_start + 0x2200000`;
+  place the DTB at `0x82200000` and never put the kernel/initrd there.
+- The instance's cached `Image` can be stale with `CONFIG_NR_CPUS=2`; the
+  bundle builder rebuilds with the explicit fragments and checks
+  `CONFIG_SMP=y`, `CONFIG_NR_CPUS=64` and `CONFIG_INITRAMFS_SOURCE=""`.
+- Manifest x86 boots default to 10 virtual seconds of scheduler time; an
+  inner-OS manifest boot needs `--time 200000000000` so the outer init can
+  wait ~90 s for the inner kernel.
+- `inner.dtb` has `/chosen` initrd placeholders; `InnerOsBundle::load` patches
+  them with `rhetsim-fdt` before the device sees the image.
+- An ignored device test runs the whole boot without KVM:
+  `RHETSIM_INNER_OS_DIR=<bundle> cargo test -p rhetsim-accel-riscv-soc --
+  --ignored inner_os_boots`.
 
 ## MSI-X
 
@@ -256,9 +319,19 @@ plus `HETERO_GET_VERSION_OK`, `HETERO_BUFFER_ALLOC_OK`, `HETERO_DMA_H2D_OK`,
 `RHETSIM_X86_SMOKE_HETERO_{MSIX,IOCTL,DMA,BATCH,INNER}_STATUS=0` lines.
 The hetero reboot boot asserts the inner batch and match markers twice.
 
+M5-B adds two smoke boots (`--inner-os <dir>` or `--build-inner-os`):
+quick `--riscv-soc --inner-os` and a manifest with `riscv_soc_inner_os`.
+Both add `rhetsim.inner_os=1`; the outer init sleeps 90 s and the inner UART
+goes to a separate file. Assertions are `OpenSBI`, `Linux version`,
+`smp: Brought up ... 4 CPUs`, `RHETSIM_INIT_BEGIN` and `RHETSIM_INIT_OK`
+plus the outer `RHETSIM_X86_SMOKE_INNER_OS_{WAIT,DONE}` markers. The manifest
+boot passes `--time 200000000000`. Without a bundle the boot is skipped.
+
 `.github/workflows/hetero-uapi.yml` compiles the example and ABI assertions
 on a stock runner; `x86-smoke.yml` sets `X86_SMOKE_REQUIRE_DRIVER=1` and
-checks gcc-12 plus kernel headers on the self-hosted runner.
+checks gcc-12 plus kernel headers on the self-hosted runner. Inner-OS smoke
+is opt-in through the `X86_SMOKE_INNER_OS_ENABLED=true` repository variable
+(it also needs `riscv64-linux-gnu-gcc` and `dtc`).
 
 Note that `vma->vm_flags` is read-only in 6.8: use `vm_flags_set()` in
 `mmap`. `dma_mmap_coherent()` treats `vm_pgoff` as an offset into the
@@ -266,8 +339,9 @@ buffer, so the driver validates the id and resets `vm_pgoff` to 0.
 
 ## Next
 
-M5-B: virtualize the inner side with OpenSBI and an OS, then expose
-virtio/vDPA over PCIe. Follow-ups on M5-A: more transform opcodes, multiple
-in-flight DMA jobs, per-queue completion vectors, and a poll/read completion
-API. M4's generic job engine and buffer UAPI remain the stable base. See
-[[x86-kvm]] and the follow-up plan in [[current-plan]].
+M5-C: expose virtio/vDPA over PCIe (an inner-owned virtqueue needs a host
+memory aperture or a proxy; the endpoint currently has no such path). The
+M5-B OS mode is boot/console only. Follow-ups on M5-A: more transform
+opcodes, multiple in-flight DMA jobs, per-queue completion vectors, and a
+poll/read completion API. M4's generic job engine and buffer UAPI remain the
+stable base. See [[x86-kvm]] and the follow-up plan in [[current-plan]].

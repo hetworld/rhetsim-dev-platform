@@ -14,6 +14,8 @@ RNG_MODULE="${RHETSIM_X86_RNG_MODULE:-}"
 TIMEOUT="${X86_SMOKE_TIMEOUT:-120}"
 KEEP=0
 REQUIRE_DRIVER="${X86_SMOKE_REQUIRE_DRIVER:-0}"
+INNER_OS_DIR="${X86_SMOKE_INNER_OS_DIR:-}"
+BUILD_INNER_OS="${X86_SMOKE_BUILD_INNER_OS:-0}"
 
 usage() {
     cat <<'EOF'
@@ -33,6 +35,10 @@ options:
   --timeout <seconds>    Per-boot timeout (default: 120)
   --require-driver       Fail when the hetero driver/headers cannot be built
                          (also X86_SMOKE_REQUIRE_DRIVER=1)
+  --inner-os <dir>       Boot the OpenSBI/Linux inner SoC from a bundle dir
+                         (also X86_SMOKE_INNER_OS_DIR)
+  --build-inner-os       Build the bundle with scripts/build-inner-os.sh
+                         (also X86_SMOKE_BUILD_INNER_OS=1)
   --keep                 Keep the work directory and logs
   -h, --help             Show this help
 
@@ -52,6 +58,9 @@ while [ $# -gt 0 ]; do
         --timeout) TIMEOUT="$2"; shift 2 ;;
         --timeout=*) TIMEOUT="${1#*=}"; shift ;;
         --require-driver) REQUIRE_DRIVER=1; shift ;;
+        --inner-os) INNER_OS_DIR="$2"; shift 2 ;;
+        --inner-os=*) INNER_OS_DIR="${1#*=}"; shift ;;
+        --build-inner-os) BUILD_INNER_OS=1; shift ;;
         --keep) KEEP=1; shift ;;
         --help|-h) usage; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
@@ -84,6 +93,7 @@ BOOT_INPUT_QCOW2_COMPRESSED="smoke-qcow2-compressed"
 BOOT_INPUT_USERNET="smoke-usernet"
 BOOT_INPUT_HETERO="smoke-hetero"
 BOOT_INPUT_HETERO_REBOOT="smoke-hetero-reboot"
+BOOT_INPUT_INNER_OS="smoke-inner-os"
 BOOT_TIMEOUT=$((TIMEOUT > 10 ? TIMEOUT - 10 : TIMEOUT))
 HTTP_PID=""
 HTTP_PORT=""
@@ -299,6 +309,14 @@ if [ -n "$rebooted" ]; then
     echo RHETSIM_X86_SMOKE_REBOOT_DONE
 fi
 echo RHETSIM_X86_SMOKE_INIT
+if /bin/busybox grep -q "rhetsim.inner_os=1" /proc/cmdline; then
+    echo RHETSIM_X86_SMOKE_INNER_OS_WAIT
+    /bin/busybox sleep 90
+    echo RHETSIM_X86_SMOKE_INNER_OS_DONE
+    /bin/busybox sync
+    /bin/busybox poweroff -f
+    exit 0
+fi
 if [ -b /dev/vda ]; then
     echo RHETSIM_X86_SMOKE_VDA_OK
 else
@@ -562,6 +580,31 @@ expect_hetero() {
     expect_marker "$log" "RHETSIM_X86_SMOKE_HETERO_INNER_STATUS=0"
 }
 
+expect_inner_marker() {
+    local log="$1" marker="$2"
+    if [ ! -f "$log" ] || ! grep -qF "$marker" "$log"; then
+        [ -f "$log" ] && tail -n 100 "$log" >&2 || true
+        die "missing inner-OS marker '$marker' in $log"
+    fi
+}
+
+expect_inner_pattern() {
+    local log="$1" pattern="$2"
+    if [ ! -f "$log" ] || ! grep -qE "$pattern" "$log"; then
+        [ -f "$log" ] && tail -n 100 "$log" >&2 || true
+        die "missing inner-OS pattern '$pattern' in $log"
+    fi
+}
+
+expect_inner_os() {
+    local log="$1"
+    expect_inner_marker "$log" "OpenSBI"
+    expect_inner_marker "$log" "Linux version"
+    expect_inner_pattern "$log" "smp: Brought up .*[ ,]4 CPUs?"
+    expect_inner_marker "$log" "RHETSIM_INIT_BEGIN"
+    expect_inner_marker "$log" "RHETSIM_INIT_OK"
+}
+
 expect_rng() {
     local log="$1"
     if [ "$HAVE_RNG" -eq 1 ]; then
@@ -618,6 +661,67 @@ if [ "$HAVE_HETERO" -eq 1 ]; then
     fi
 else
     log "SKIP: heterogeneous boot (guest driver package unavailable)"
+fi
+
+HAVE_INNER_OS=0
+if [ -n "$INNER_OS_DIR" ]; then
+    INNER_OS_DIR="$(readlink -f "$INNER_OS_DIR")"
+    for f in fw_jump.bin Image inner.dtb initramfs.cpio; do
+        require_file "$INNER_OS_DIR/$f"
+    done
+    HAVE_INNER_OS=1
+elif [ "$BUILD_INNER_OS" -eq 1 ]; then
+    log "building the inner OpenSBI/Linux bundle"
+    INNER_OS_DIR="$("$ROOT/scripts/build-inner-os.sh" | tail -n1)"
+    require_dir "$INNER_OS_DIR"
+    HAVE_INNER_OS=1
+else
+    log "SKIP: inner OS boot (use --inner-os <dir> or --build-inner-os)"
+fi
+
+if [ "$HAVE_INNER_OS" -eq 1 ]; then
+    log "booting inner OpenSBI/Linux ($INNER_OS_DIR)"
+    INNER_LOG="$WORK/inner-os-uart.log"
+    rm -f "$INNER_LOG"
+    run_quick_boot inner-os "$IMG" "$BOOT_INPUT_INNER_OS" \
+        "$CMDLINE rhetsim.inner_os=1" \
+        --riscv-soc --inner-os "$INNER_OS_DIR" --inner-uart-log "$INNER_LOG"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INNER_OS_WAIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INNER_OS_DONE"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+    expect_inner_os "$INNER_LOG"
+
+    log "booting inner OpenSBI/Linux from a manifest"
+    MANIFEST_INNER_OS="$WORK/inner-os-manifest.toml"
+    cat > "$MANIFEST_INNER_OS" <<EOF
+name = "x86-smoke-inner-os"
+
+[[units]]
+id = "cpu0"
+kind = "rhetsim-cpu-x86"
+backend = "kvm"
+
+[units.config]
+memory_size = 536870912
+payload = "$KERNEL"
+cmdline = "$CMDLINE rhetsim.inner_os=1"
+virtio_blk = ["$IMG"]
+virtio_console = true
+virtio_rng = true
+riscv_soc = true
+riscv_soc_inner_os = "$INNER_OS_DIR"
+riscv_soc_inner_uart_log = "$WORK/inner-os-manifest-uart.log"
+console = true
+EOF
+    rm -f "$WORK/inner-os-manifest-uart.log"
+    boot_with_input inner-os-manifest "$BOOT_INPUT_INNER_OS" \
+        "$SIM" "$MANIFEST_INNER_OS" -nographic --time 200000000000
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INNER_OS_WAIT"
+    expect_marker "$LAST_LOG" "RHETSIM_X86_SMOKE_INNER_OS_DONE"
+    expect_marker "$LAST_LOG" "reboot: Power down"
+    expect_inner_os "$WORK/inner-os-manifest-uart.log"
 fi
 
 if [ -n "$HTTP_PORT" ]; then

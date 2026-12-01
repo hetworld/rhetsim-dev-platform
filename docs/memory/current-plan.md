@@ -3,10 +3,11 @@
 ## Snapshot (2026-12-01)
 
 - rhetsim `dev` = `ea405f8` (pushed; M5-A commits `5de78da`, `ea405f8`
-  merged from `hetero-m5-inner`). Dev-platform local `main` has the matching
-  build/smoke/docs/pin commits; `env/versions.toml` pins `ea405f8` and the
-  dev-platform commits are being published with this change. The `x86-kvm`
-  task branch is merged into local `dev` and kept.
+  merged from `hetero-m5-inner`). M5-B is `7391aca` on local branch
+  `hetero-m5-os`, not yet merged/pushed. Dev-platform local `main` has the
+  matching build/smoke/docs/pin commits; `env/versions.toml` still pins
+  `ea405f8` until M5-B is published. The `x86-kvm` task branch is merged into
+  local `dev` and kept.
 - The x86 KVM line is through the heterogeneous PCIe RISC-V SoC M5-A: the
   machine boots a 4-hart bare-metal SoC behind a PCIe root port, with the
   M1-M3 shared window/ring/MSI-X ABI unchanged plus a DMA engine, a
@@ -15,8 +16,11 @@
   job queues with PLIC doorbells, CHECKSUM64/COPY64 and a shared DMA/job
   completion vector. `./run.sh test x86` covers quick/manifest, libslirp
   user-net, PCIe topology, INTx, reboot, multi-disk, qcow2 (incl.
-  compressed) and the hetero ring/driver/DMA/inner suite in 11 boots; the
-  suite passes with `X86_SMOKE_REQUIRE_DRIVER=1`.
+  compressed), the hetero ring/driver/DMA/inner suite, and two M5-B
+  inner-OpenSBI/Linux boots in 13 boots; the suite passes with
+  `X86_SMOKE_REQUIRE_DRIVER=1`. M5-B uses a 64 MiB inner DRAM, CLINT/UART/
+  64-source PLIC, MTTCG, a reserved shared window and a `0xff000` DMA range;
+  the OpenSBI/Linux bundle is built by `scripts/build-inner-os.sh`.
 - Host prerequisites added this cycle: `libslirp-dev` + `libglib2.0-dev`
   for the simulator build, gcc-12 (or `HETERO_CC`), host kernel headers for
   `hetero_pci.ko`, and the RV64 cross compiler for `firmware/build.sh`.
@@ -26,11 +30,12 @@
   with `dev`; the M5-A task branch stays local after its fast-forward merge
   into `dev`.
 
-## Follow-up plan (after hetero M5-A)
+## Follow-up plan (after hetero M5-B)
 
-1. **M5-B: inner OS direction**. OpenSBI plus a RISC-V OS/RTOS inside the
-   endpoint, then virtio/vDPA over PCIe; also consider multiple in-flight
-   DMA/job queues, per-queue completion vectors, and transform opcodes.
+1. **M5-C: virtio/vDPA over PCIe**. The inner OS boot/console path is done;
+   an inner-owned virtqueue still needs a host-memory aperture or proxy.
+   Also consider multiple in-flight DMA/job queues, per-queue completion
+   vectors, and transform opcodes.
 2. **x86 parallel small items**: NoCloud full cloud-init boot with the real
    Alma image and a seed disk (validates systemd/NetworkManager over
    libslirp); a libslirp `--net-forward` hostfwd flag plus a host-to-guest

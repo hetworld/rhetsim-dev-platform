@@ -28,6 +28,9 @@ jobs:
     timeout-minutes: 60
     env:
       X86_SMOKE_REQUIRE_DRIVER: "1"
+      # Opt-in OpenSBI/Linux inner-OS boot (needs the RISC-V cross toolchain
+      # and dtc on the runner). Set the repository variable to enable it.
+      X86_SMOKE_BUILD_INNER_OS: ${{ vars.X86_SMOKE_INNER_OS_ENABLED == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -44,6 +47,12 @@ jobs:
               echo "kernel headers for $(uname -r) are required for hetero_pci.ko" >&2
               exit 1
           }
+
+      - name: Check inner OS toolchain
+        if: vars.X86_SMOKE_INNER_OS_ENABLED == 'true'
+        run: |
+          command -v riscv64-linux-gnu-gcc
+          command -v dtc
 
       # The simulator links libslirp for user-mode networking. The runner
       # administrator must install libslirp-dev and libglib2.0-dev once.

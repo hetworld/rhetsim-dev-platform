@@ -28,6 +28,8 @@ for f in \
     scripts/build-bench.sh \
     scripts/build-bench-initramfs.sh \
     scripts/build-hetero-driver.sh \
+    scripts/build-inner-os.sh \
+    tools/inner-os/inner.dts \
     scripts/tests/x86-smoke.sh \
     .claude/skills/bootstrap/SKILL.md \
     .claude/skills/build/SKILL.md \
