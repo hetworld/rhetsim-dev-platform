@@ -107,7 +107,9 @@ else
     fi
     FIRMWARE="${RHETSIM_FIRMWARE:-$ws/bin/fw_jump.bin}"
     KERNEL="${RHETSIM_KERNEL:-$ws/bin/Image}"
-    INITRD="${RHETSIM_INITRD:-$ws/bin/initramfs.cpio}"
+    # An explicitly empty RHETSIM_INITRD boots without an initrd (for
+    # distribution kernels with built-in virtio/ext4 that mount the root disk).
+    INITRD="${RHETSIM_INITRD-$ws/bin/initramfs.cpio}"
     DTB="${RHETSIM_DTB:-$ws/bin/$dtb_name}"
 
     # Refuse to boot a stale platform selection; explicit overrides are allowed.
@@ -117,9 +119,10 @@ else
         die "instance '$INSTANCE' was built for profile '$built_profile' but config selects '$profile'; run ./run.sh build $INSTANCE"
     fi
 
-    for f in "$BIN" "$MANIFEST" "$FIRMWARE" "$KERNEL" "$INITRD" "$DTB"; do
+    for f in "$BIN" "$MANIFEST" "$FIRMWARE" "$KERNEL" "$DTB"; do
         require_file "$f"
     done
+    [ -z "$INITRD" ] || require_file "$INITRD"
     [ -x "$BIN" ] || die "simulator is not executable: $BIN"
 fi
 
@@ -148,7 +151,8 @@ done
 if [ "$machine_type" = "x86-kvm" ]; then
     cmd=("$BIN" "$MANIFEST" -nographic --time "$(instance_run_time_ns "$INSTANCE")")
 else
-    cmd=("$BIN" "$MANIFEST" --firmware "$FIRMWARE" --kernel "$KERNEL" --initrd "$INITRD" --dtb "$DTB")
+    cmd=("$BIN" "$MANIFEST" --firmware "$FIRMWARE" --kernel "$KERNEL" --dtb "$DTB")
+    [ -z "$INITRD" ] || cmd+=(--initrd "$INITRD")
     if [ "$batch" -eq 1 ]; then
         has_uart=0 has_logfile=0 has_trace=0 has_tracefile=0
         for a in "${PASSTHROUGH[@]}"; do
