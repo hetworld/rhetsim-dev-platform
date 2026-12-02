@@ -34,9 +34,13 @@ memory   = "2G"
 
 The simulator supplies the Q35 LPC (ACPI PM base), CMOS memory-size registers,
 prefetchable 64-bit virtio BARs and the modern virtio PCI subsystem IDs, so
-OVMF's Virtio10 driver binds the virtio-blk disk and boots the ESP. The guest
-console is COM1 (`ttyS0`) and host stdin feeds the UART, so the systemd getty
-and the firmware UI are interactive. The AlmaLinux cloud image has no default
+OVMF's Virtio10 driver binds the virtio-blk disk and boots the ESP. It also
+exposes QEMU's fw_cfg interface with `etc/acpi/tables` and
+`etc/table-loader`; OVMF installs the FADT, DSDT, MADT and MCFG, so Linux gets
+the ACPI PM timer, SMP topology, PCIe ECAM and standard S5 poweroff/reset
+instead of falling back to legacy probing. The guest console is COM1 (`ttyS0`)
+and host stdin feeds the UART, so the systemd getty and the firmware UI are
+interactive. The AlmaLinux cloud image has no default
 password; use a cloud-init seed or an injected SSH key if you need to log in.
 
 The OVMF image under `workspace/shared/firmware/ovmf/` is built from EDK2
@@ -79,18 +83,21 @@ grep RHETSIM_INSTANCE workspace/instances/x86-kvm/logs/latest/uart.log
 
 ## Poweroff and reboot
 
-x86 guests use the QEMU-compatible PM/reset interfaces: `poweroff` writes
-PM1a_CNT (`0x604`, S5 + SLP_EN), `reboot` uses the FADT reset register
-(`0xCF9`) or the keyboard controller (`0x64`/`0xFE`). The manifest runner
-treats a guest reset as a machine reboot: it rebuilds the platform (new KVM
-VM, firmware/kernel, devices) and continues, up to `[run] max_reboots`
-(default `"3"` in this instance); a poweroff ends the run with exit 0.
-`--max-reboots N` on the command line overrides the configured value.
+x86 guests use the QEMU-compatible PM/reset interfaces. Platform and
+direct-kernel boots pass the ACPI tables in `boot_params`; firmware boots
+publish the same tables through fw_cfg, and OVMF's ACPI platform driver
+installs them for the OS. Linux then powers off by writing S5 + SLP_EN to
+PM1a_CNT (`0x604`) and reboots through the FADT reset register (`0xCF9`) or
+the keyboard controller (`0x64`/`0xFE`); OVMF's own `ResetSystem` uses the
+same ports for firmware-initiated resets. The manifest runner treats a guest
+reset as a machine reboot: it rebuilds the platform (new KVM VM,
+firmware/kernel, devices) and continues, up to `[run] max_reboots` (default
+`"3"` in this instance); a poweroff ends the run with exit 0. `--max-reboots
+N` on the command line overrides the configured value.
 
-On the UEFI path, systemd's `poweroff`/`reboot` reach the same ports through
-OVMF's EFI runtime `ResetSystem`. P0 rebuilds the VM from the firmware file,
-so OVMF/UEFI variables are reset on each reboot; preserving the pflash
-variable store across reboots is a follow-up.
+The reboot currently rebuilds the VM from the firmware file, so OVMF/UEFI
+variables are reset on each reboot; preserving the pflash variable store
+across reboots is a follow-up.
 
 ## Platform artifacts and kernel
 

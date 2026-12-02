@@ -18,8 +18,10 @@ driver M3 `2bef7d7`, SoC DMA M4 `9e24483`/`7def98e`, SoC four-hart inner
 dataplane M5-A `5de78da`/`ea405f8`, inner OpenSBI/Linux M5-B `7391aca`,
 merged into `dev` and pushed, endpoint virtio-blk M5-C `46c14d6`, M5-D inner
 virtio service `b539f67`, virtio-iommu M5-E1 `2f4c654` and host vDPA M5-E2
-`5780c12`, all merged into `dev` and pushed; the dev-platform pin is
-`b2a1092`); the `x86-kvm` task branch is merged into `dev`. Quick mode is
+`5780c12`, all merged into `dev` and pushed; OVMF/UEFI boot `581d2cf`,
+manifest-mode reboot loop `fb57edb`, fw_cfg ACPI injection `f36e9cd`, and
+the dev-platform pin is `f36e9cd`); the `x86-kvm` task branch is merged into
+`dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -82,7 +84,22 @@ virtio service `b539f67`, virtio-iommu M5-E1 `2f4c654` and host vDPA M5-E2
 - ACPI reset is reported separately from poweroff. Quick mode rebuilds the VM
   and reloads the bzImage up to `--max-reboots N` (default 0 ends the run),
   keeping the console stdin queue and UART sink; devices and disk files are
-  recreated. Manifest mode still ends the run on reset.
+  recreated. Manifest mode rebuilds the platform on a guest reset up to
+  `--max-reboots` (the instance sets `[run] max_reboots = "3"`); a poweroff
+  ends the run with exit 0.
+- UEFI firmware boot (`--firmware`, manifest `firmware`): the flash image is
+  mapped at 4 GiB, the vCPU starts at the architectural reset vector and the
+  disk's own GRUB/kernel boots. The emulation adds the Q35 LPC at 00:1f.0
+  (`8086:2918`, PMBASE 0x600), CMOS memory-size registers 0x34/0x35, COM1
+  input, and QEMU-compatible virtio PCI details (prefetchable 64-bit BARs,
+  subsystem vendor 0x1AF4 / ID 0x40+device type, zeroed unimplemented config
+  space). Firmware boots also expose fw_cfg (`0x510` selector, `0x511` data)
+  with `etc/acpi/tables` and `etc/table-loader`; OVMF's ACPI platform driver
+  allocates the tables, patches the linker/loader pointers and checksums and
+  installs FADT/DSDT/MADT/MCFG, so Linux uses the PM timer at 0x608, SMP
+  topology, ECAM and ACPI S5/reset. Verified with OVMF -> GRUB -> AlmaLinux
+  9.9 systemd login, cloud-init `poweroff` (exit 0) and `reboot` (reset
+  honored, second boot).
 
 ## Non-obvious fixes worth remembering
 
@@ -95,6 +112,29 @@ virtio service `b539f67`, virtio-iommu M5-E1 `2f4c654` and host vDPA M5-E2
   MCFG entry was added, overlapping the FADT at 0xe00c0 and panicking the
   kernel at boot. Keep the layout spread out: FADT 0xe0100, MADT 0xe0240,
   DSDT 0xe0c00, FACS 0xe0d00, MCFG 0xe0e00.
+- OVMF needs the Q35 LPC at 00:1f.0 with PMBASE 0x600 and ACPI_CNTL 0x10;
+  without it the firmware spins in PCI config probing. Virtio 64-bit BARs must
+  be prefetchable (type bits 0xC) so OVMF assigns them above 4 GiB, the virtio
+  functions need subsystem vendor 0x1AF4 and subsystem ID 0x40+device type for
+  the Virtio10 driver to bind, and unimplemented PCI config bytes must read 0
+  (0xFF makes 0xFFFF look like an extended capability and parsing fails).
+- fw_cfg integers are big-endian on the wire: signature directory count, file
+  size and selector, and the revision. A little-endian directory makes OVMF
+  read the count as 0x02000000 and issue millions of REP INSB reads. Directory
+  entries are 64 bytes (size, select, reserved, 56-byte name); file selectors
+  start at 0x20 after the built-ins (signature 0, revision 1, directory 0x19).
+- The QEMU ACPI linker/loader uses 128-byte commands: Allocate (type 1, zone,
+  alignment), AddPointer (type 2, pointer file/offset/size and pointee file)
+  and AddChecksum (type 3). OVMF allocates `etc/acpi/tables` in
+  EfiACPIMemoryNVS, resolves the relative offsets in the XSDT entries and FADT
+  X_DSDT, fixes checksums and installs the tables; checksum fields must start
+  zeroed.
+- EDK2 `edk2-stable202611` builds OVMF with `-t GCC` (GCC5 was removed),
+  `PYTHON_COMMAND=python3`, and user-local nasm/iasl/uuid-dev. The release
+  OVMF.fd is a shared uncommitted artifact under
+  `workspace/shared/firmware/ovmf/`.
+- A firmware reboot rebuilds the VM from the same flash image; the pflash
+  variable store is not preserved yet, so UEFI variables reset on each boot.
 - The 64-bit PCI window is a QWordMemory descriptor in the PCI0 `_CRS`;
   without it Linux keeps 64-bit BARs below 4G. The ECAM range also needs an
   E820 reserved entry ("reserved as E820 entry" in dmesg).

@@ -184,8 +184,11 @@ vector. It materializes a manifest under
 optionally adds a virtio-pci NIC from `[net] backend`. The firmware path also
 provides the Q35 LPC/PM base, CMOS memory-size registers, prefetchable 64-bit
 virtio BARs and the modern virtio subsystem IDs that OVMF's Virtio10 driver
-needs; the disk's own GRUB/kernel then boots. `--platform` selects the built
-BusyBox scenarios instead.
+needs; the disk's own GRUB/kernel then boots. Firmware boots also get a
+minimal QEMU fw_cfg carrying the ACPI tables and the table linker/loader
+script, so OVMF installs FADT/DSDT/MADT/MCFG and Linux uses the ACPI PM
+timer, SMP topology, PCIe ECAM and the standard S5/reset paths.
+`--platform` selects the built BusyBox scenarios instead.
 
 ```bash
 ./run.sh create x86-kvm
