@@ -62,6 +62,25 @@ login; networking is manual (`eth0` at `10.0.2.15/24`, gateway `10.0.2.2`).
 `[distro]` paths are host-local and are not build inputs; after editing them
 run `./run.sh update x86-kvm`.
 
+## Virtio-IOMMU
+
+`[distro] iommu = "true"` (the default) exposes a virtio-iommu PCI function
+(`1af4:1057`) and a VIOT ACPI table. The boot disk is attached before the
+IOMMU, so it stays outside the VIOT range — OVMF does not drive the IOMMU and
+must keep using physical addresses. `virtio-rng` and `virtio-net` are attached
+after it with `VIRTIO_F_ACCESS_PLATFORM`; Linux gives each device its own
+IOMMU group and domain, and the simulator translates IOVAs per VIOT endpoint
+(`endpoint_start + (bus - start_bus) << 8 + devfn`). In the guest:
+
+```bash
+lspci -nn | grep 1057              # 02:00.0 Virtio 1.0 IOMMU
+ls /sys/kernel/iommu_groups/*/devices   # rng and net, not the boot disk
+```
+
+Set `iommu = "false"` (or remove the key) to boot without it. Custom manifests
+use `virtio_iommu = true`; bzImage boots also need `acpi = true` because the
+VIOT is how Linux discovers the IOMMU.
+
 ## Built platform (`--platform`)
 
 The definition ships three manifests under `scenarios/`; all are copied to

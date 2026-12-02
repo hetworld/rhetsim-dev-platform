@@ -127,6 +127,7 @@ if [ "$machine_type" = "x86-kvm" ]; then
         distro_initrd="$(instance_distro_get "$INSTANCE" initrd)"
         distro_firmware="$(instance_distro_get "$INSTANCE" firmware)"
         distro_memory="$(instance_distro_get "$INSTANCE" memory 2G)"
+        distro_iommu="$(instance_distro_get "$INSTANCE" iommu)"
         distro_append="$(instance_distro_get "$INSTANCE" append "console=ttyS0 console=hvc0 root=/dev/vda rw init=/bin/bash")"
         distro_net="$(instance_net_backend "$INSTANCE")"
         [ -n "$distro_image" ] || die "boot=distro requires [distro] image"
@@ -295,12 +296,13 @@ ln -sfn "$RUN_ID" "$ws/logs/latest"
 if [ "$machine_type" = "x86-kvm" ] && [ -z "$MANIFEST" ]; then
     MANIFEST="$session/manifest.toml"
     python3 - "$MANIFEST" "$distro_kernel" "$distro_initrd" "$distro_image" \
-        "$distro_firmware" "$distro_memory" "$distro_append" "$distro_net" <<'PY'
+        "$distro_firmware" "$distro_memory" "$distro_append" "$distro_net" \
+        "$distro_iommu" <<'PY'
 import json
 import re
 import sys
 
-path, kernel, initrd, image, firmware, memory, append, net = sys.argv[1:]
+path, kernel, initrd, image, firmware, memory, append, net, iommu = sys.argv[1:]
 match = re.fullmatch(r"\s*(\d+)\s*([KMG]?)i?B?\s*", memory, re.IGNORECASE)
 if not match:
     raise SystemExit(f"invalid [distro] memory size: {memory!r}")
@@ -339,6 +341,8 @@ else:
         lines.append(f"initrd = {json.dumps(initrd)}")
 lines.append(f"virtio_blk = [{json.dumps(image)}]")
 lines.append("virtio_rng = true")
+if iommu.strip().lower() in ("1", "true", "yes", "on"):
+    lines.append("virtio_iommu = true")
 if not firmware:
     # The built platform shell relocates to hvc0; UEFI guests use COM1.
     lines.append("virtio_console = true")

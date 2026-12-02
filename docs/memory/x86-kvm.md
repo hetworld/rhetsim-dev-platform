@@ -21,7 +21,8 @@ virtio service `b539f67`, virtio-iommu M5-E1 `2f4c654` and host vDPA M5-E2
 `5780c12`, all merged into `dev` and pushed; OVMF/UEFI boot `581d2cf`,
 manifest-mode reboot loop `fb57edb`, fw_cfg ACPI injection `f36e9cd`,
 console resize filter `33932a3`, leading screen-clear filter `99a2d66`,
-and the dev-platform pin is `99a2d66`);
+virtio-pci unmapped-vector fix `0bf0e3a`, configurable virtio-iommu
+`99d7b3b`, and the dev-platform pin is `99d7b3b`);
 the `x86-kvm` task branch is merged into `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
@@ -101,6 +102,13 @@ the `x86-kvm` task branch is merged into `dev`. Quick mode is
   topology, ECAM and ACPI S5/reset. Verified with OVMF -> GRUB -> AlmaLinux
   9.9 systemd login, cloud-init `poweroff` (exit 0) and `reboot` (reset
   honored, second boot).
+- An optional generic virtio-iommu (`virtio_iommu = true`; `[distro] iommu`
+  for x86-kvm) adds a `1af4:1057` function and a VIOT table via boot_params
+  or fw_cfg. The boot disk is attached before the IOMMU and stays outside the
+  VIOT range; virtio-rng/net are attached after it with ACCESS_PLATFORM and
+  translated per endpoint/domain. Verified with OVMF: VIOT installed, rng and
+  net in separate IOMMU groups, DHCP/ping and `/dev/hwrng` work, and the boot
+  disk is not in any group.
 
 ## Non-obvious fixes worth remembering
 
@@ -146,6 +154,23 @@ the `x86-kvm` task branch is merged into `dev`. Quick mode is
   `flush_console`, CLI quick-mode streams); later clear/cursor/colour
   sequences pass through. The raw UART log has no blank lines; the blank
   area is purely terminal rendering.
+- VIOT endpoint IDs are not sequential per device: Linux derives
+  `endpoint_start + ((bus - start_bus) << 8) + devfn`. With the IOMMU on bus 2
+  and rng/net on buses 3/4 the ATTACH requests use 0 and 256; the device model
+  must use the same formula or the second device's IOVAs have no domain.
+- Linux gives each device behind the IOMMU its own group and domain. IOVA
+  translation must filter by the endpoint's attached domain; one global map
+  lets another device's mapping satisfy the lookup (seen as `/dev/hwrng`
+  returning zeros and virtio-net never probing until ATTACH endpoint->domain
+  tracking was added).
+- A queue whose driver did not request an MSI-X vector programs
+  `VIRTIO_MSI_NO_VECTOR` (0xffff). Never fall back to MSI-X table entry 0:
+  that is the config vector, and every request completion becomes a
+  "virtio_iommu: config changed" message (the virtio-iommu request queue is
+  polled, so it has no queue vector).
+- OVMF does not drive virtio-iommu. Attach the boot disk before the IOMMU and
+  start the VIOT PCI range at the IOMMU's bus + 1; otherwise firmware disk
+  access is translated and boot fails.
 - The 64-bit PCI window is a QWordMemory descriptor in the PCI0 `_CRS`;
   without it Linux keeps 64-bit BARs below 4G. The ECAM range also needs an
   E820 reserved entry ("reserved as E820 entry" in dmesg).

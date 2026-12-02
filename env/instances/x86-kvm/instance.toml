@@ -33,6 +33,10 @@ firmware = "/home/leo/leo/workspace/rhetsim-dev-platform/workspace/shared/firmwa
 kernel = "/home/leo/leo/file/img/almalinux-boot/vmlinuz-5.14.0-741.22.1.el9_9.x86_64"
 initrd = "/home/leo/leo/file/img/almalinux-boot/initramfs-5.14.0-741.22.1.el9_9.x86_64.img"
 memory = "2G"
+# Expose a virtio-iommu. The boot disk stays outside the VIOT range because
+# OVMF does not drive the IOMMU; virtio-rng and virtio-net are attached behind
+# it and use ACCESS_PLATFORM DMA.
+iommu = "true"
 append = "root=UUID=a5b96a44-a273-44af-9517-d2e57b4e87ad rw console=ttyS0,115200n8 console=hvc0 rd.driver.pre=virtio_console init=/bin/bash selinux=0 no_timer_check biosdevname=0 net.ifnames=0"
 
 # The x86 distro manifest always attaches a virtio-pci NIC; `transport` is a

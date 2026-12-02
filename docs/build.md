@@ -188,6 +188,9 @@ needs; the disk's own GRUB/kernel then boots. Firmware boots also get a
 minimal QEMU fw_cfg carrying the ACPI tables and the table linker/loader
 script, so OVMF installs FADT/DSDT/MADT/MCFG and Linux uses the ACPI PM
 timer, SMP topology, PCIe ECAM and the standard S5/reset paths.
+`[distro] iommu = "true"` adds a virtio-iommu and a VIOT entry: the boot disk
+is attached before the IOMMU and stays outside its range (OVMF), while
+virtio-rng/net use `ACCESS_PLATFORM` and per-endpoint domain translation.
 `--platform` selects the built BusyBox scenarios instead.
 
 ```bash
