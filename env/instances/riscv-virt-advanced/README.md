@@ -33,8 +33,8 @@ them with `[run] boot = "distro"`:
 boot = "distro"
 
 [distro]
-image = "/mnt/hgfs/share/ubuntu-22.04-server-cloudimg-riscv64.img"
-kernel = "/tmp/ubuntu2204-inspect/vmlinuz"
+image = "/home/leo/leo/file/img/ubuntu-22.04-server-cloudimg-riscv64.img"
+kernel = "/home/leo/leo/file/img/ubuntu2204-boot/vmlinuz"
 memory = "2G"
 fdt_addr = "0x90000000"
 append = "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash"
