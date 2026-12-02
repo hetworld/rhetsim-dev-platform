@@ -1,4 +1,4 @@
-name = "x86-hetero-soc"
+name = "x86-kvm-dpu"
 description = "x86 KVM host with the heterogeneous RISC-V PCIe endpoint (M5 scenarios)"
 
 # The x86 KVM backend does not use OpenSBI/Image/DTB; the instance build

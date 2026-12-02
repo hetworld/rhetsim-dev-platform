@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=scripts/lib/common.sh
 source "$ROOT/scripts/lib/common.sh"
 
-INSTANCE="x86-hetero-soc"
+INSTANCE="x86-kvm-dpu"
 NO_BUILD=0
 TIMEOUT="${HETERO_SOC_TIMEOUT:-300}"
 SCENARIOS="virtio inner vdpa"

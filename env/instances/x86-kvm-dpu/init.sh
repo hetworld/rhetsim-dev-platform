@@ -67,10 +67,10 @@ shell)
     fi
     /bin/busybox --install -s /bin 2>/dev/null
     export PATH=/bin:/sbin:/usr/bin:/usr/sbin
-    echo "x86-hetero-soc shell ($(uname -r))"
+    echo "x86-kvm-dpu shell ($(uname -r))"
     echo "endpoint: $(find_endpoint)"
     if [ -x /bin/dash ]; then
-        export PS1='x86-hetero-soc # '
+        export PS1='x86-kvm-dpu # '
         exec /bin/dash -i
     fi
     exec /bin/busybox sh

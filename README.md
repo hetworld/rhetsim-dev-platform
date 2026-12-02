@@ -12,7 +12,7 @@ initramfs, run isolated instances, and package SDK bundles for
 > existing `rhet/` tree with `./run.sh build <instance> --reuse-existing`.
 >
 > **Current focus: full-system heterogeneous SoC validation.** The
-> `x86-hetero-soc` instance boots an x86 KVM host with a 4-hart RISC-V PCIe
+> `x86-kvm-dpu` instance boots an x86 KVM host with a 4-hart RISC-V PCIe
 > endpoint (inner OpenSBI/Linux, virtio-blk, virtio-iommu/VIOT and host vDPA).
 > SDK/release (P3/P4) is the next workstream.
 
@@ -61,19 +61,19 @@ instance is `riscv-virt`.
 A full-system heterogeneous instance is also available:
 
 ```bash
-./run.sh create x86-hetero-soc
-./run.sh build x86-hetero-soc
-./run.sh start x86-hetero-soc          # tmux: outer x86 Linux | inner RISC-V UART
-./run.sh test hetero-soc x86-hetero-soc
+./run.sh create x86-kvm-dpu
+./run.sh build x86-kvm-dpu
+./run.sh start x86-kvm-dpu          # tmux: outer x86 Linux | inner RISC-V UART
+./run.sh test hetero-soc x86-kvm-dpu
 ```
 
-`x86-hetero-soc` starts one full system with two consoles: the outer x86 Linux
+`x86-kvm-dpu` starts one full system with two consoles: the outer x86 Linux
 shell in the left pane and the inner RISC-V Linux UART in the right pane, with
 keyboard input forwarded to the inner console. Switch panes with
 `C-b Left/Right`. The default `shell` scenario uses the M5-E2 topology and can
 exercise the virtio, inner-service and vDPA flows from a single boot;
 `start --scenario virtio|inner|vdpa|shell` selects one topology explicitly. See
-[env/instances/x86-hetero-soc/README.md](env/instances/x86-hetero-soc/README.md).
+[env/instances/x86-kvm-dpu/README.md](env/instances/x86-kvm-dpu/README.md).
 
 ## Instance model
 
@@ -126,7 +126,7 @@ workspace/instances/<name>/
   heterogeneous endpoint behind virtio-iommu; `--vdpa` hands it to the host
   vDPA subsystem (requires an M5-D bundle via `--m5d`/`--build-m5d`, the host
   vDPA modules, `/usr/sbin/vdpa` and `X86_SMOKE_VDPA=1`).
-- `./run.sh test hetero-soc [name]` builds the `x86-hetero-soc` instance and
+- `./run.sh test hetero-soc [name]` builds the `x86-kvm-dpu` instance and
   runs the full-system `virtio`, `inner` and `vdpa` scenarios in batch mode,
   checking the outer `/dev/vdb` data path and the inner service markers.
 - `./run.sh bench --runs 3` measures the Linux boot wall time and prints JIT

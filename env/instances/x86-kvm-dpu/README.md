@@ -1,20 +1,20 @@
-# x86-hetero-soc
+# x86-kvm-dpu
 
 Full-system x86 KVM host with the heterogeneous RISC-V PCIe endpoint. The
-definition lives here; `./run.sh create x86-hetero-soc` materializes the
-instance under `workspace/instances/x86-hetero-soc/`, where all build
+definition lives here; `./run.sh create x86-kvm-dpu` materializes the
+instance under `workspace/instances/x86-kvm-dpu/`, where all build
 artifacts, run logs and session state live.
 
 ```bash
-./run.sh create x86-hetero-soc
-./run.sh build x86-hetero-soc
-./run.sh start x86-hetero-soc                 # tmux split, interactive full system
-./run.sh test hetero-soc x86-hetero-soc       # all full-system scenarios
+./run.sh create x86-kvm-dpu
+./run.sh build x86-kvm-dpu
+./run.sh start x86-kvm-dpu                 # tmux split, interactive full system
+./run.sh test hetero-soc x86-kvm-dpu       # all full-system scenarios
 ```
 
 ## Default start: one full system, two terminals
 
-`./run.sh start x86-hetero-soc` opens a tmux session with:
+`./run.sh start x86-kvm-dpu` opens a tmux session with:
 
 - left pane: the outer x86 Linux console (COM1 kernel log + virtio-console
   shell);

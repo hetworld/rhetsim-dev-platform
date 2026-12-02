@@ -1,4 +1,4 @@
-name = "x86-hetero-soc-baremetal"
+name = "x86-kvm-dpu-baremetal"
 
 [[units]]
 id = "cpu0"

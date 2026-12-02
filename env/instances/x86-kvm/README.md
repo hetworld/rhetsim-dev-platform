@@ -3,7 +3,7 @@
 Plain x86 KVM Linux VM. It boots a distribution qcow2 through OVMF (UEFI) by
 default; the built BusyBox platform (host bzImage + a minimal ext4 rootfs +
 virtio devices) is available with `--platform`. It is the host-only
-counterpart of `x86-hetero-soc` — there is no RISC-V PCIe endpoint, inner OS
+counterpart of `x86-kvm-dpu` — there is no RISC-V PCIe endpoint, inner OS
 bundle or split-console tmux view.
 
 ```bash

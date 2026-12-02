@@ -10,10 +10,10 @@
   Dev-platform `main` is pushed and pins `b2a1092`. The `x86-kvm`,
   `hetero-m5-os`, `hetero-m5-virtio`, `hetero-m5d-inner-virtio`,
   `hetero-m5e-iommu` and `hetero-m5e-vdpa` task branches are kept.
-- `env/instances/x86-hetero-soc/` is the full-system heterogeneous-SoC
-  instance: `./run.sh create/build x86-hetero-soc`, `start` opens a tmux
+- `env/instances/x86-kvm-dpu/` is the full-system heterogeneous-SoC
+  instance: `./run.sh create/build x86-kvm-dpu`, `start` opens a tmux
   split with the outer Linux console and the keyboard-enabled inner
-  RISC-V UART, and `./run.sh test hetero-soc x86-hetero-soc` runs the
+  RISC-V UART, and `./run.sh test hetero-soc x86-kvm-dpu` runs the
   `virtio`, `inner` and `vdpa` scenarios. The M5-A bare-metal scenario is
   manual-only. Design archive: [[hetero-soc-instance]]; original plan:
   [[m5e-vdpa-iommu]].

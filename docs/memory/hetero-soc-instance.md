@@ -1,11 +1,11 @@
 ---
 name: hetero-soc-instance
-description: "x86-hetero-soc dev-platform instance: design, scenarios, tmux two-console UX, inner UART keyboard input, validation and commit map"
+description: "x86-kvm-dpu dev-platform instance: design, scenarios, tmux two-console UX, inner UART keyboard input, validation and commit map"
 metadata:
   type: project
 ---
 
-# x86-hetero-soc dev-platform instance
+# x86-kvm-dpu dev-platform instance
 
 Status (2026-12-01): implemented, verified and pushed.
 
@@ -22,9 +22,9 @@ The heterogeneous SoC used to be launched by hand: a cached host bzImage,
 a smoke-only ext4 rootfs, and a long list of `--riscv-soc-*` flags. The
 instance makes it a reproducible platform object:
 
-- `env/instances/x86-hetero-soc/` is the committed definition;
-- `./run.sh create x86-hetero-soc` materializes it under
-  `workspace/instances/x86-hetero-soc/` (config, `src/rhetsim` worktree,
+- `env/instances/x86-kvm-dpu/` is the committed definition;
+- `./run.sh create x86-kvm-dpu` materializes it under
+  `workspace/instances/x86-kvm-dpu/` (config, `src/rhetsim` worktree,
   `bin/`, `logs/`, `run/`);
 - `./run.sh build` produces the simulator, host bzImage, BusyBox ext4
   rootfs, M5-D inner bundle and scenario manifests;
@@ -33,11 +33,11 @@ instance makes it a reproducible platform object:
 ## Commands
 
 ```bash
-./run.sh create x86-hetero-soc
-./run.sh build  x86-hetero-soc
-./run.sh start  x86-hetero-soc                 # tmux split, interactive
-./run.sh start  x86-hetero-soc --scenario vdpa # one automated scenario
-./run.sh test   hetero-soc x86-hetero-soc      # virtio/inner/vdpa regression
+./run.sh create x86-kvm-dpu
+./run.sh build  x86-kvm-dpu
+./run.sh start  x86-kvm-dpu                 # tmux split, interactive
+./run.sh start  x86-kvm-dpu --scenario vdpa # one automated scenario
+./run.sh test   hetero-soc x86-kvm-dpu      # virtio/inner/vdpa regression
 ```
 
 `--scenario` selects `shell`, `virtio`, `inner`, `vdpa` or `baremetal`;
@@ -93,7 +93,7 @@ not part of the suite because it is not a full-system environment.
 
 ## Files
 
-- `env/instances/x86-hetero-soc/instance.toml` (`[machine] type =
+- `env/instances/x86-kvm-dpu/instance.toml` (`[machine] type =
   "x86-kvm"`), `init.sh`, `scenarios/*.toml`, `README.md`;
 - `scripts/build-x86-instance.sh`, `scripts/build-x86-rootfs.sh`,
   `scripts/lib/x86.sh` (host bzImage resolution), `scripts/lib/tmux.sh`;

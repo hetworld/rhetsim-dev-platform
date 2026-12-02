@@ -6,7 +6,7 @@ and pushed; the plan's "virtio-iommu device type 40 / PCI ID 1af4:1068"
 was wrong and was implemented as virtio type 23 / `1af4:1057`. Linux
 delivers IOMMU requests as an out descriptor plus a writable status tail,
 which the device handles as a split chain. A follow-up added the
-`x86-hetero-soc` dev-platform instance and inner-UART keyboard input
+`x86-kvm-dpu` dev-platform instance and inner-UART keyboard input
 (`b2a1092`, dev-platform `221718f`); see
 [[hetero-soc-instance]].
 

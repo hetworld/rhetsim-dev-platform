@@ -141,21 +141,21 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
 
 ### x86 heterogeneous SoC instance
 
-`env/instances/x86-hetero-soc/` defines a full-system x86 KVM host with the
+`env/instances/x86-kvm-dpu/` defines a full-system x86 KVM host with the
 heterogeneous RISC-V PCIe endpoint. `[machine] type = "x86-kvm"` selects the
 x86 build/run path and `[machine] variant = "hetero"` enables the endpoint
 staging: the build resolves the running host bzImage, builds a BusyBox ext4
 rootfs with the hetero driver and vDPA staging when available, builds the M5-D
 inner OS bundle, and copies the scenario manifests into `bin/scenarios/`. The
-definition is materialized under `workspace/instances/x86-hetero-soc/` like any
+definition is materialized under `workspace/instances/x86-kvm-dpu/` like any
 other instance.
 
 ```bash
-./run.sh create x86-hetero-soc
-./run.sh build  x86-hetero-soc
-./run.sh start  x86-hetero-soc                 # tmux: outer Linux | inner RISC-V UART
-./run.sh start  x86-hetero-soc --scenario vdpa # one scenario, automated
-./run.sh test hetero-soc x86-hetero-soc        # virtio, inner and vdpa scenarios
+./run.sh create x86-kvm-dpu
+./run.sh build  x86-kvm-dpu
+./run.sh start  x86-kvm-dpu                 # tmux: outer Linux | inner RISC-V UART
+./run.sh start  x86-kvm-dpu --scenario vdpa # one scenario, automated
+./run.sh test hetero-soc x86-kvm-dpu        # virtio, inner and vdpa scenarios
 ```
 
 `start` without `--scenario` boots the interactive `shell` scenario: the

@@ -75,7 +75,7 @@ fi
 "$tmux_bin" select-pane -t "$session:0.1" -T "inner RISC-V"
 "$tmux_bin" set-option -t "$session" pane-border-status top
 "$tmux_bin" set-option -t "$session" status on
-"$tmux_bin" set-option -t "$session" status-left " [x86-hetero-soc] "
+"$tmux_bin" set-option -t "$session" status-left " [x86-kvm-dpu] "
 "$tmux_bin" set-option -t "$session" status-right \
     " C-b Left/Right: switch | C-b q: numbers | C-b d: detach | right pane: inner keyboard "
 "$tmux_bin" set-option -t "$session" status-right-length 110

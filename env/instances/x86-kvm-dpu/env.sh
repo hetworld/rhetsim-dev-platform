@@ -1,5 +1,5 @@
 # Per-instance environment, sourced by scripts/instance-run.sh.
-export RHETSIM_INSTANCE="x86-hetero-soc"
+export RHETSIM_INSTANCE="x86-kvm-dpu"
 
 # Uncomment to force a specific host bzImage for the x86 KVM backend:
 # export RHETSIM_X86_KERNEL="/boot/vmlinuz-$(uname -r)"

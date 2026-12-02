@@ -444,21 +444,21 @@ translation:
   inner OS bundle (`--inner-os`), so the smoke uses the M5-D bundle.
   Without the flag, M5-A/B/C/D and M5-E1 behavior is unchanged.
 
-## Dev-platform instance (x86-hetero-soc)
+## Dev-platform instance (x86-kvm-dpu)
 
 The full-system environment is a first-class dev-platform instance
 (design archive: [[hetero-soc-instance]]):
 
 ```bash
-./run.sh create x86-hetero-soc
-./run.sh build  x86-hetero-soc
-./run.sh start  x86-hetero-soc                 # tmux split, interactive full system
-./run.sh test hetero-soc x86-hetero-soc        # virtio, inner and vdpa scenarios
+./run.sh create x86-kvm-dpu
+./run.sh build  x86-kvm-dpu
+./run.sh start  x86-kvm-dpu                 # tmux split, interactive full system
+./run.sh test hetero-soc x86-kvm-dpu        # virtio, inner and vdpa scenarios
 ```
 
-`env/instances/x86-hetero-soc/` is the committed definition (`[machine]
+`env/instances/x86-kvm-dpu/` is the committed definition (`[machine]
 type = "x86-kvm"`, `init.sh`, scenario manifests); `./run.sh create`
-materializes it under `workspace/instances/x86-hetero-soc/`. The build
+materializes it under `workspace/instances/x86-kvm-dpu/`. The build
 resolves the running host bzImage (or `RHETSIM_X86_KERNEL`), builds a
 BusyBox ext4 rootfs with the hetero driver and vDPA modules/tool staged when
 available, builds the M5-D inner OS bundle, and copies the scenario manifests

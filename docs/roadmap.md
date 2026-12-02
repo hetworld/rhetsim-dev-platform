@@ -1,6 +1,6 @@
 # Roadmap
 
-> Current focus: full-system heterogeneous SoC validation — the `x86-hetero-soc`
+> Current focus: full-system heterogeneous SoC validation — the `x86-kvm-dpu`
 > instance boots the M5-E2 topology (inner OpenSBI/Linux, endpoint virtio-blk,
 > virtio-iommu/VIOT and host vDPA) in one tmux session, with keyboard input to
 > the inner UART. JIT/SMP MTTCG remains an active optimization track; the SDK is
@@ -16,7 +16,7 @@
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 | P6 | Done | QEMU-style quick CLI + generated device trees |
 | P7 | In progress | JIT/SMP performance: tiering, fast TLB, WFI, TB cache merge, MTTCG and 4/8-hart support done; page-level invalidation attempted (not merged) |
-| P8 | Done | x86 KVM backend and heterogeneous RISC-V PCIe SoC (M5-A–E2); `x86-hetero-soc` full-system instance |
+| P8 | Done | x86 KVM backend and heterogeneous RISC-V PCIe SoC (M5-A–E2); `x86-kvm-dpu` full-system instance |
 
 ## P0 — skeleton (done)
 
@@ -220,7 +220,7 @@ separate from the M5 SoC/Board/Machine topology milestone in P5.
   vDPA device and consume it through `virtio_vdpa` + `virtio_blk` (`/dev/vdb`).
 - [x] Inner UART keyboard input via a host FIFO, so the inner Linux console is
   interactive next to the outer console.
-- [x] `x86-hetero-soc` instance: one build serves `virtio`, `inner`, `vdpa` and
+- [x] `x86-kvm-dpu` instance: one build serves `virtio`, `inner`, `vdpa` and
   `shell` scenarios; `start` opens a tmux split with the outer x86 console and
   the inner RISC-V UART, and `test hetero-soc` runs the full-system gates.
 - [x] CI: install `libslirp-dev`/glib/`pkg-config` for the user-net backend and

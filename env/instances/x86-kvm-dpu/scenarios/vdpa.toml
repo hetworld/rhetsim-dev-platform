@@ -1,4 +1,4 @@
-name = "x86-hetero-soc-shell"
+name = "x86-kvm-dpu-vdpa"
 
 [[units]]
 id = "cpu0"
@@ -6,7 +6,7 @@ kind = "rhetsim-cpu-x86"
 backend = "kvm"
 
 [units.config]
-cmdline = "console=ttyS0 earlycon=uart8250,io,0x3f8,115200n8 nokaslr root=/dev/vda rw rootwait rootfstype=ext4 init=/init rhetsim.scenario=shell"
+cmdline = "console=ttyS0 earlycon=uart8250,io,0x3f8,115200n8 nokaslr root=/dev/vda rw rootwait rootfstype=ext4 init=/init rhetsim.scenario=vdpa"
 memory_size = 536870912
 payload = "../vmlinuz"
 virtio_blk = ["../rootfs.img"]
