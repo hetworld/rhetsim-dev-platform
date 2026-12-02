@@ -56,7 +56,7 @@ for scenario in $SCENARIOS; do
     log "scenario $scenario"
     set +e
     RHETSIM_NO_TMUX=1 timeout "$TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
-        --scenario "$scenario" --batch >/dev/null 2>&1
+        --platform --scenario "$scenario" --batch >/dev/null 2>&1
     rc=$?
     set -e
     runlog="$ws/logs/latest/uart.log"

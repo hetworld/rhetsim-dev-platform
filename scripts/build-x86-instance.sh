@@ -112,4 +112,4 @@ PY
 
 scenario_list="$(IFS='|'; echo "${scenarios[*]}")"
 log "instance '$INSTANCE' built under $ws/bin"
-log "start: ./run.sh start $INSTANCE --scenario <$scenario_list>"
+log "start: ./run.sh start $INSTANCE --platform --scenario <$scenario_list>"
