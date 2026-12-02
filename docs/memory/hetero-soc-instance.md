@@ -7,12 +7,15 @@ metadata:
 
 # x86-kvm-dpu dev-platform instance
 
-Status (2026-12-01): implemented, verified and pushed.
+Status (2026-12-02): distro boot on the x86 side plus the self-built inner
+Linux; verified locally.
 
-- rhetsim `dev` = `origin/dev` = `b2a1092`; pin = `b2a1092`.
-- dev-platform `origin/main` = `221718f`.
-- Scenario suite `virtio`, `inner`, `vdpa` passes; M5-A baremetal is
-  manual-only by design.
+- rhetsim `dev` = `6cfeb90`; pin = `6cfeb90`.
+- The instance defaults to `[run] boot = "distro"`: AlmaLinux through OVMF on
+  the x86 side and the M5-D inner Linux on the RISC-V side. The original
+  BusyBox scenarios remain available with `--platform --scenario <name>`.
+- Scenario suite `virtio`, `inner`, `vdpa` passes in platform mode; M5-A
+  baremetal is manual-only by design.
 - Design archived here; device/protocol details stay in
   [[hetero-riscv-soc]] and [[x86-kvm]].
 
@@ -35,14 +38,42 @@ instance makes it a reproducible platform object:
 ```bash
 ./run.sh create x86-kvm-dpu
 ./run.sh build  x86-kvm-dpu
-./run.sh start  x86-kvm-dpu                 # tmux split, interactive
-./run.sh start  x86-kvm-dpu --scenario vdpa # one automated scenario
-./run.sh test   hetero-soc x86-kvm-dpu      # virtio/inner/vdpa regression
+./run.sh start  x86-kvm-dpu                        # AlmaLinux + DPU
+./run.sh start  x86-kvm-dpu --platform --scenario vdpa # built scenario
+./run.sh test   hetero-soc x86-kvm-dpu             # platform regression
 ```
 
-`--scenario` selects `shell`, `virtio`, `inner`, `vdpa` or `baremetal`;
-`--batch` disables tmux and writes the console to
-`logs/<run-id>/uart.log`.
+## Distribution boot with the DPU (2026-12-02)
+
+`[run] boot = "distro"` makes the outer side boot the AlmaLinux qcow2 through
+OVMF (the same image/seed as x86-kvm), while the RISC-V endpoint loads the
+self-built inner Linux bundle with the M5-D service:
+
+```toml
+[distro]
+image = "/home/leo/leo/file/img/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
+firmware = ".../workspace/shared/firmware/ovmf/OVMF.fd"
+memory = "2G"
+dpu_inner_os = "m5d"   # bin/inner-os/m5d, built by ./run.sh build
+dpu_virtio = "inner"   # M5-D inner service
+```
+
+`instance-run.sh` emits `riscv_soc`, `riscv_soc_inner_os`,
+`riscv_soc_inner_uart_log/input` and `riscv_soc_virtio_inner` into the
+generated manifest. `x86_manifest.rs` now shares the `riscv_soc*` parsing and
+attach path between bzImage and firmware boots (rhetsim `6cfeb90`); with
+`riscv_soc_iommu` the firmware path republishes the fw_cfg ACPI tables with a
+VIOT entry. The boot disk is attached before the endpoint, so the DPU stays
+outside any IOMMU scope.
+
+Verified with the cleaned split view: outer AlmaLinux 9.9 login; `04:00.0`
+`1b36:5256` co-processor; `04:00.1` `1af4:1042` virtio-blk; `/dev/vdb`
+16 MiB with reads succeeding; inner log `M5D_SERVICE_READY` plus
+`M5D_SERVICE_CMD` for each request. Occasional readahead I/O errors on vdb
+sectors 144/376 were observed; the requested data path succeeds.
+
+`--platform` (or `--scenario <name>`) keeps the original built scenarios.
+`--batch` disables tmux and writes the console to `logs/<run-id>/uart.log`.
 
 ## Two-console tmux UX
 
@@ -111,6 +142,8 @@ not part of the suite because it is not a full-system environment.
 - Inner UART keyboard input: `b2a1092`.
 - Instance: `ca926db`; dash/tmux UX: `86d2ba7`, `27b6c90`; keyboard
   forwarding + pin: `221718f`.
+- Distro + DPU firmware attach: `6cfeb90`; platform distro/tmux plumbing:
+  the 2026-12-02 x86-kvm-dpu feature commit.
 - Full 21-boot x86 smoke with `--iommu --vdpa --m5d` passed; repo smoke
   and RISC-V `test boot` still pass.
 

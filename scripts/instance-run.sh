@@ -128,6 +128,8 @@ if [ "$machine_type" = "x86-kvm" ]; then
         distro_firmware="$(instance_distro_get "$INSTANCE" firmware)"
         distro_memory="$(instance_distro_get "$INSTANCE" memory 2G)"
         distro_iommu="$(instance_distro_get "$INSTANCE" iommu)"
+        distro_dpu_inner_os="$(instance_distro_get "$INSTANCE" dpu_inner_os)"
+        distro_dpu_virtio="$(instance_distro_get "$INSTANCE" dpu_virtio inner)"
         distro_append="$(instance_distro_get "$INSTANCE" append "console=ttyS0 console=hvc0 root=/dev/vda rw init=/bin/bash")"
         distro_net="$(instance_net_backend "$INSTANCE")"
         [ -n "$distro_image" ] || die "boot=distro requires [distro] image"
@@ -139,6 +141,29 @@ if [ "$machine_type" = "x86-kvm" ]; then
                 die "boot=distro requires [distro] kernel or [distro] firmware"
             require_file "$distro_kernel"
             [ -z "$distro_initrd" ] || require_file "$distro_initrd"
+        fi
+        dpu_inner_os=""
+        dpu_uart_log=""
+        dpu_uart_input=""
+        if [ -n "$distro_dpu_inner_os" ]; then
+            case "$distro_dpu_inner_os" in
+                /*) dpu_inner_os="$distro_dpu_inner_os" ;;
+                *) dpu_inner_os="$ws/bin/inner-os/$distro_dpu_inner_os" ;;
+            esac
+            [ -d "$dpu_inner_os" ] ||
+                die "DPU inner OS bundle not found: $dpu_inner_os (run ./run.sh build $INSTANCE)"
+            case "$distro_dpu_virtio" in
+                ""|inner|blk|virtio_blk|none) ;;
+                *) die "invalid [distro] dpu_virtio '$distro_dpu_virtio' (expected inner, blk or none)" ;;
+            esac
+            dpu_uart_log="$ws/logs/inner-uart.log"
+            dpu_uart_input="$ws/run/inner-uart.in"
+            mkdir -p "$ws/logs" "$ws/run"
+            touch "$dpu_uart_log"
+            if [ ! -p "$dpu_uart_input" ]; then
+                rm -f "$dpu_uart_input"
+                mkfifo "$dpu_uart_input"
+            fi
         fi
     fi
     require_file "$BIN"
@@ -297,12 +322,14 @@ if [ "$machine_type" = "x86-kvm" ] && [ -z "$MANIFEST" ]; then
     MANIFEST="$session/manifest.toml"
     python3 - "$MANIFEST" "$distro_kernel" "$distro_initrd" "$distro_image" \
         "$distro_firmware" "$distro_memory" "$distro_append" "$distro_net" \
-        "$distro_iommu" <<'PY'
+        "$distro_iommu" "$dpu_inner_os" "$distro_dpu_virtio" "$dpu_uart_log" \
+        "$dpu_uart_input" <<'PY'
 import json
 import re
 import sys
 
-path, kernel, initrd, image, firmware, memory, append, net, iommu = sys.argv[1:]
+(path, kernel, initrd, image, firmware, memory, append, net, iommu, dpu_inner_os,
+ dpu_virtio, dpu_uart_log, dpu_uart_input) = sys.argv[1:]
 match = re.fullmatch(r"\s*(\d+)\s*([KMG]?)i?B?\s*", memory, re.IGNORECASE)
 if not match:
     raise SystemExit(f"invalid [distro] memory size: {memory!r}")
@@ -348,6 +375,22 @@ if not firmware:
     lines.append("virtio_console = true")
 if net:
     lines.extend(["virtio_net = true", f"net_backend = {json.dumps(net)}"])
+if dpu_inner_os:
+    lines.extend(
+        [
+            "riscv_soc = true",
+            f"riscv_soc_inner_os = {json.dumps(dpu_inner_os)}",
+            f"riscv_soc_inner_uart_log = {json.dumps(dpu_uart_log)}",
+            f"riscv_soc_inner_uart_input = {json.dumps(dpu_uart_input)}",
+        ]
+    )
+    dpu_mode = dpu_virtio.strip().lower()
+    if dpu_mode == "inner":
+        lines.append("riscv_soc_virtio_inner = true")
+    elif dpu_mode in ("blk", "virtio_blk"):
+        lines.append("riscv_soc_virtio_blk = true")
+    elif dpu_mode not in ("", "none"):
+        raise SystemExit(f"invalid [distro] dpu_virtio: {dpu_virtio!r}")
 lines.extend(["console = true", ""])
 with open(path, "w", encoding="utf-8") as handle:
     handle.write("\n".join(lines))

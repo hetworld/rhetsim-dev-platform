@@ -31,6 +31,21 @@ for arg in "$@"; do
 done
 scenario="${scenario:-$(instance_run_scenario "$INSTANCE")}"
 manifest="$ws/bin/scenarios/$scenario.toml"
+boot_mode="$(instance_run_boot "$INSTANCE")"
+platform_args=0
+for arg in "$@"; do
+    case "$arg" in
+        --platform|--scenario|--scenario=*) platform_args=1 ;;
+    esac
+done
+use_inner=0
+if [ "$platform_args" -eq 1 ]; then
+    if [ -f "$manifest" ] && grep -q 'riscv_soc_inner_uart_input' "$manifest"; then
+        use_inner=1
+    fi
+elif [ "$boot_mode" = "distro" ] && [ -n "$(instance_distro_get "$INSTANCE" dpu_inner_os)" ]; then
+    use_inner=1
+fi
 
 inner_log="$ws/logs/inner-uart.log"
 inner_in="$ws/run/inner-uart.in"
@@ -63,7 +78,7 @@ for arg in "$@"; do
     left+=" $(quote "$arg")"
 done
 left+="; $(quote "$tmux_bin") kill-session -t $(quote "$session") 2>/dev/null || true"
-if [ -f "$manifest" ] && grep -q 'riscv_soc_inner_uart_input' "$manifest"; then
+if [ "$use_inner" -eq 1 ]; then
     right="stty -echo -icanon -isig min 1 time 0 2>/dev/null; exec python3 $(quote "$ROOT/scripts/x86-inner-uart-relay.py") $(quote "$inner_in") $(quote "$inner_log")"
 else
     right="stty -echo 2>/dev/null; printf 'scenario %s has no inner UART\\r\\n' $(quote "$scenario"); tail -n +1 -F $(quote "$inner_log")"

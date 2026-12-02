@@ -12,5 +12,29 @@ variant = "hetero"
 worktrees = ["rhetsim"]
 
 [run]
+# `distro` boots the AlmaLinux [distro] image through OVMF on the x86 side and
+# attaches the RISC-V DPU with the self-built inner Linux. `--platform`/
+# `--scenario` selects the built BusyBox scenarios instead.
+boot = "distro"
 scenario = "shell"
 time_ns = "3600000000000"
+
+# Host-local runtime inputs, read at start (not build inputs). The AlmaLinux
+# qcow2 is shared with x86-kvm; its COW overlay already has the cloud-init
+# credentials (almalinux/rhetsim). `firmware` selects the OVMF boot; kernel and
+# initrd are the direct-kernel fallback used when firmware is empty.
+[distro]
+image = "/home/leo/leo/file/img/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
+firmware = "/home/leo/leo/workspace/rhetsim-dev-platform/workspace/shared/firmware/ovmf/OVMF.fd"
+kernel = "/home/leo/leo/file/img/almalinux-boot/vmlinuz-5.14.0-741.22.1.el9_9.x86_64"
+initrd = "/home/leo/leo/file/img/almalinux-boot/initramfs-5.14.0-741.22.1.el9_9.x86_64.img"
+memory = "2G"
+append = "root=UUID=a5b96a44-a273-44af-9517-d2e57b4e87ad rw console=ttyS0,115200n8 console=hvc0 rd.driver.pre=virtio_console init=/bin/bash selinux=0 no_timer_check biosdevname=0 net.ifnames=0"
+# DPU: the self-built inner Linux installed under bin/inner-os/. M5-D mode
+# serves the outer's virtio-blk from the inner Linux (`inner`); `blk` selects
+# the M5-C endpoint SRAM device instead, `none` disables the extra function.
+dpu_inner_os = "m5d"
+dpu_virtio = "inner"
+
+[net]
+backend = "user"

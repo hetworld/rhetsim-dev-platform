@@ -153,18 +153,24 @@ other instance.
 ```bash
 ./run.sh create x86-kvm-dpu
 ./run.sh build  x86-kvm-dpu
-./run.sh start  x86-kvm-dpu                 # tmux: outer Linux | inner RISC-V UART
-./run.sh start  x86-kvm-dpu --scenario vdpa # one scenario, automated
-./run.sh test hetero-soc x86-kvm-dpu        # virtio, inner and vdpa scenarios
+./run.sh start  x86-kvm-dpu                        # AlmaLinux + RISC-V DPU, tmux split
+./run.sh start  x86-kvm-dpu --platform --scenario vdpa # one built scenario, automated
+./run.sh test hetero-soc x86-kvm-dpu               # virtio, inner and vdpa scenarios
 ```
 
-`start` without `--scenario` boots the interactive `shell` scenario: the
-outer pane is the host console, the right pane tails the inner UART, and the
-endpoint is available as `/dev/vdb` through virtio-pci and the inner service;
-the user can switch it to `vp_vdpa` from the shell. `--batch` disables tmux
-and writes the console to `logs/<run-id>/uart.log`. System tmux is used when
-present; `scripts/install-tmux-local.sh` extracts a user-local copy without
-root. The M5-A bare-metal scenario is kept for manual use but is not part of
+`start` without flags boots the `[distro]` AlmaLinux image through OVMF with
+the RISC-V DPU attached (`dpu_inner_os = "m5d"`, `dpu_virtio = "inner"`): the
+left tmux pane is the AlmaLinux console and the right pane the inner UART.
+The endpoint appears as `1b36:5256` plus the M5-D virtio-blk function
+(`1af4:1042`, `/dev/vdb`, 16 MiB), served by the self-built inner Linux. The
+distro manifest generator emits `riscv_soc`, `riscv_soc_inner_os`,
+`riscv_soc_inner_uart_log/input` and `riscv_soc_virtio_inner`; the firmware
+path attaches the endpoint after loading OVMF. Use `--platform --scenario
+<name>` for the built BusyBox scenarios (`shell`, `virtio`, `inner`, `vdpa`,
+`baremetal`); `--batch` disables tmux and writes the console to
+`logs/<run-id>/uart.log`. System tmux is used when present;
+`scripts/install-tmux-local.sh` extracts a user-local copy without root. The
+M5-A bare-metal scenario is kept for manual use but is not part of
 `test hetero-soc`, which covers full-system scenarios only.
 
 ### x86 KVM instance
