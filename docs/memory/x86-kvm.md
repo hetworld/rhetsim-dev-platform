@@ -19,9 +19,9 @@ dataplane M5-A `5de78da`/`ea405f8`, inner OpenSBI/Linux M5-B `7391aca`,
 merged into `dev` and pushed, endpoint virtio-blk M5-C `46c14d6`, M5-D inner
 virtio service `b539f67`, virtio-iommu M5-E1 `2f4c654` and host vDPA M5-E2
 `5780c12`, all merged into `dev` and pushed; OVMF/UEFI boot `581d2cf`,
-manifest-mode reboot loop `fb57edb`, fw_cfg ACPI injection `f36e9cd`, and
-the dev-platform pin is `f36e9cd`); the `x86-kvm` task branch is merged into
-`dev`. Quick mode is
+manifest-mode reboot loop `fb57edb`, fw_cfg ACPI injection `f36e9cd`,
+console resize filter `33932a3`, and the dev-platform pin is `33932a3`);
+the `x86-kvm` task branch is merged into `dev`. Quick mode is
 `-machine x86-kvm`; manifest units use `kind = "rhetsim-cpu-x86"`,
 `backend = "kvm"`.
 
@@ -135,6 +135,14 @@ the dev-platform pin is `f36e9cd`); the `x86-kvm` task branch is merged into
   `workspace/shared/firmware/ovmf/`.
 - A firmware reboot rebuilds the VM from the same flash image; the pflash
   variable store is not preserved yet, so UEFI variables reset on each boot.
+- OVMF initialises its serial terminal with an xterm text-area resize request
+  (`ESC [ 8 ; rows ; cols t`, observed as 56x240). Terminals that honour it
+  leave a large blank region in the scrollback before `BdsDxe`, which looks
+  like a boot hang. `ConsoleFilter` drops only that sequence from every
+  console mirror path (manifest `run_smp`, single-vCPU `flush_console`, CLI
+  quick-mode streams), handles requests split across UART writes, and leaves
+  clear-screen/colour/cursor sequences intact. The raw UART log has no blank
+  lines; the blank area is purely terminal rendering.
 - The 64-bit PCI window is a QWordMemory descriptor in the PCI0 `_CRS`;
   without it Linux keeps 64-bit BARs below 4G. The ECAM range also needs an
   E820 reserved entry ("reserved as E820 entry" in dmesg).
