@@ -16,8 +16,8 @@ done < <(find "$ROOT/scripts" "$ROOT/sdk/scripts" "$ROOT/tools" -name '*.sh' -ty
 for f in \
     CLAUDE.md Makefile run.sh .gitignore \
     env/versions.toml env/sdk.toml env/host-deps.toml \
-    env/instances/riscv-virt-2hart/instance.toml \
-    env/instances/riscv-virt-2hart/platform.toml \
+    env/instances/riscv-virt/instance.toml \
+    env/instances/riscv-virt/platform.toml \
     env/configs/linux/fragments/smp-8hart.config \
     scripts/build-smp-kernel.sh \
     scripts/tests/smp-boot.sh \
@@ -49,7 +49,7 @@ if ! python3 "$ROOT/scripts/lib/versions.py" list | grep -q '^rhetsim|'; then
 fi
 
 if [ "$(python3 "$ROOT/scripts/lib/instance.py" \
-    --file "$ROOT/env/instances/riscv-virt-2hart/instance.toml" \
+    --file "$ROOT/env/instances/riscv-virt/instance.toml" \
     platform profile)" != "custom" ]; then
     echo "instance.toml: platform profile not parsed"
     fail=1

@@ -144,7 +144,7 @@ M5-D 已把 virtio-blk 数据面移入 M5-B 内层 Linux，但仍使用宿主内
 ## 验证
 
 ```bash
-SIM=/home/leo/leo/workspace/rhetsim-dev-platform/workspace/instances/riscv-virt-2hart/src/rhetsim
+SIM=/home/leo/leo/workspace/rhetsim-dev-platform/workspace/instances/riscv-virt/src/rhetsim
 cd "$SIM"
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings

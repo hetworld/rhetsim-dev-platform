@@ -1,4 +1,4 @@
-name = "riscv-virt-2hart"
+name = "riscv-virt"
 description = "RV64IMA, 2 harts, Linux 6.1 + BusyBox initramfs"
 
 [components]

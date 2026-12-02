@@ -60,25 +60,25 @@ jobs:
         run: ./run.sh verify-lock
 
       - name: Create instance
-        run: ./run.sh create riscv-virt-2hart
+        run: ./run.sh create riscv-virt
 
       - name: Build platform
-        run: ./run.sh build riscv-virt-2hart
+        run: ./run.sh build riscv-virt
 
       - name: Build SMP benchmark kernel
-        run: scripts/build-smp-kernel.sh --instance riscv-virt-2hart
+        run: scripts/build-smp-kernel.sh --instance riscv-virt
 
       - name: Simulator tests (including MTTCG atomics)
         run: ./run.sh test sim
 
       - name: 4-hart SMP boot gate
         run: |
-          ./run.sh test smp riscv-virt-2hart --harts 4 --runs 2
-          ./run.sh test smp riscv-virt-2hart --harts 4 --runs 2 --mttcg --mttcg-mode fast
-          ./run.sh test smp riscv-virt-2hart --harts 4 --runs 1 --mttcg --mttcg-mode safe --check-dtb-guard
+          ./run.sh test smp riscv-virt --harts 4 --runs 2
+          ./run.sh test smp riscv-virt --harts 4 --runs 2 --mttcg --mttcg-mode fast
+          ./run.sh test smp riscv-virt --harts 4 --runs 1 --mttcg --mttcg-mode safe --check-dtb-guard
 
       - name: MTTCG boot matrix (custom, U74, C908 base/full, advanced)
-        run: BOOT_MATRIX_MTTCG=1 ./run.sh test boot-matrix riscv-virt-2hart --no-shell
+        run: BOOT_MATRIX_MTTCG=1 ./run.sh test boot-matrix riscv-virt --no-shell
         env:
           BOOT_TIMEOUT: "240"
 
@@ -98,7 +98,7 @@ jobs:
         with:
           name: mttcg-logs
           path: |
-            workspace/instances/riscv-virt-2hart/logs/matrix-*
-            workspace/instances/riscv-virt-2hart/logs/smp-*
-            workspace/instances/riscv-virt-2hart/logs/bench-int/*
+            workspace/instances/riscv-virt/logs/matrix-*
+            workspace/instances/riscv-virt/logs/smp-*
+            workspace/instances/riscv-virt/logs/bench-int/*
           if-no-files-found: warn

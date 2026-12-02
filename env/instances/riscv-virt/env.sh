@@ -1,5 +1,5 @@
 # Per-instance environment, sourced by scripts/instance-run.sh.
-export RHETSIM_INSTANCE="riscv-virt-2hart"
+export RHETSIM_INSTANCE="riscv-virt"
 
 # Uncomment to collect JIT statistics from the simulator:
 # export RHETSIM_JIT_STATS=1

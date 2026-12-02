@@ -12,7 +12,7 @@ version identifies the bundle, not the component versions.
 ## Package
 
 ```bash
-./run.sh sdk riscv-virt-2hart --version 0.1.0
+./run.sh sdk riscv-virt --version 0.1.0
 ```
 
 Output:

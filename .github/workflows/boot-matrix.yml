@@ -62,19 +62,19 @@ jobs:
         run: ./run.sh verify-lock
 
       - name: Create instance
-        run: ./run.sh create riscv-virt-2hart
+        run: ./run.sh create riscv-virt
 
       - name: Build platform
-        run: ./run.sh build riscv-virt-2hart
+        run: ./run.sh build riscv-virt
 
       - name: ISA compliance (riscv-tests)
-        run: ./run.sh test isa riscv-virt-2hart
+        run: ./run.sh test isa riscv-virt
 
       - name: Spike instruction difftest
-        run: ./run.sh test difftest riscv-virt-2hart
+        run: ./run.sh test difftest riscv-virt
 
       - name: Boot matrix (custom, U74, C908 base/full)
-        run: ./run.sh test boot-matrix riscv-virt-2hart
+        run: ./run.sh test boot-matrix riscv-virt
         env:
           BOOT_TIMEOUT: "240"
 
@@ -83,5 +83,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: boot-matrix-logs
-          path: workspace/instances/riscv-virt-2hart/logs/matrix-*
+          path: workspace/instances/riscv-virt/logs/matrix-*
           if-no-files-found: warn

@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-INSTANCE ?= riscv-virt-2hart
+INSTANCE ?= riscv-virt
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 
 export ROOT

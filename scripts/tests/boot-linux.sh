@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do
         --) shift; PASSTHROUGH=("$@"); break ;;
         --help|-h)
             echo "usage: $0 [--instance NAME] [--timeout SEC] [--steps N] [-- simulator args...]"
-            echo "  e.g. $0 riscv-virt-2hart -- --no-jit"
+            echo "  e.g. $0 riscv-virt -- --no-jit"
             exit 0
             ;;
         *) die "unknown argument: $1 (use -- before simulator args)" ;;

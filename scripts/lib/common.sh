@@ -37,7 +37,7 @@ INSTANCES_DIR="$WORKSPACE_DIR/instances"
 SHARED_DIR="$WORKSPACE_DIR/shared"
 LOCKS_DIR="$WORKSPACE_DIR/locks"
 DIST_DIR="$WORKSPACE_DIR/dist"
-DEFAULT_INSTANCE="${DEFAULT_INSTANCE:-riscv-virt-2hart}"
+DEFAULT_INSTANCE="${DEFAULT_INSTANCE:-riscv-virt}"
 
 log()  { printf '\033[1;34m[%s]\033[0m %s\n' "${0##*/}" "$*" >&2; }
 warn() { printf '\033[1;33m[%s]\033[0m %s\n' "${0##*/}" "$*" >&2; }

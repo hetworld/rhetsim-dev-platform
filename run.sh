@@ -35,13 +35,13 @@ Commands:
 Examples:
   ./run.sh fetch
   ./run.sh verify-lock
-  ./run.sh create riscv-virt-2hart
-  ./run.sh build riscv-virt-2hart --reuse-existing /path/to/rhet
-  ./run.sh start riscv-virt-2hart --batch --steps 200000000
-  ./run.sh test boot riscv-virt-2hart
+  ./run.sh create riscv-virt
+  ./run.sh build riscv-virt --reuse-existing /path/to/rhet
+  ./run.sh start riscv-virt --batch --steps 200000000
+  ./run.sh test boot riscv-virt
   ./run.sh test sim
   ./run.sh bench --runs 3
-  ./run.sh sdk riscv-virt-2hart --version 0.1.0
+  ./run.sh sdk riscv-virt --version 0.1.0
   ./run.sh pin rhetsim dev --from-local /path/to/rhetsim
 EOF
 }

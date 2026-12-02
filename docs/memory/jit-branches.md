@@ -26,7 +26,7 @@ pin is `9a6aa08` and its `main` is `7a2e4d2`, pushed (kernel NR_CPUS=64,
 Inspect without disturbing `dev`:
 
 ```bash
-cd workspace/instances/riscv-virt-2hart/src/rhetsim
+cd workspace/instances/riscv-virt/src/rhetsim
 git log dev..jit-page-invalidation
 git diff dev...jit-page-invalidation
 # to try it: git switch jit-page-invalidation; ...; git switch dev

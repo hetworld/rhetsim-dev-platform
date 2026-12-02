@@ -28,8 +28,8 @@ requested.
 ./run.sh bench --compute --iterations 50000 --runs 5 [--mttcg]         # one guest loop
 ./run.sh bench --compute-smp --iterations 50000 --runs 5 [--mttcg]     # two concurrent loops
 ./run.sh bench --intbench --harts 1,2,4,8 --runs 5 --iterations 200000 --mttcg
-./run.sh test smp riscv-virt-2hart --harts 4 --runs 5 [--check-dtb-guard]
-./run.sh test smp riscv-virt-2hart --harts 8 --mttcg --mttcg-mode fast
+./run.sh test smp riscv-virt --harts 4 --runs 5 [--check-dtb-guard]
+./run.sh test smp riscv-virt --harts 8 --mttcg --mttcg-mode fast
 BOOT_MATRIX_MTTCG=1 ./run.sh test boot-matrix --no-shell               # five-profile MTTCG matrix
 ```
 

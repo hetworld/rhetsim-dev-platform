@@ -64,9 +64,9 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
 ## Instance lifecycle
 
 ```bash
-./run.sh create riscv-virt-2hart
-./run.sh build  riscv-virt-2hart
-./run.sh start  riscv-virt-2hart
+./run.sh create riscv-virt
+./run.sh build  riscv-virt
+./run.sh start  riscv-virt
 ```
 
 - `create` copies `env/instances/<name>/` into
@@ -127,7 +127,7 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
 - During migration, skip a full rebuild by linking an existing `rhet/` tree:
 
   ```bash
-  ./run.sh build riscv-virt-2hart \
+  ./run.sh build riscv-virt \
       --reuse-existing /home/leo/leo/workspace/rhet
   ```
 
@@ -218,13 +218,13 @@ Simulator validation:
 
 ```bash
 ./run.sh test sim                              # cargo test --workspace in src/rhetsim
-./run.sh test boot riscv-virt-2hart -- --no-jit # boot test with simulator flags
-./run.sh test boot-matrix riscv-virt-2hart     # custom, U74, C908 base/full
-./run.sh test isa riscv-virt-2hart             # riscv-tests through JIT + interpreter
-./run.sh test difftest riscv-virt-2hart        # instruction-level diff against Spike
-./run.sh test smp riscv-virt-2hart --harts 4   # quick-mode 4-hart boot (shared max-hart kernel)
-./run.sh test smp riscv-virt-2hart --harts 8 --mttcg --mttcg-mode fast
-./run.sh test smp riscv-virt-2hart --harts 4 --sockets 2 --mttcg --mttcg-mode fast
+./run.sh test boot riscv-virt -- --no-jit # boot test with simulator flags
+./run.sh test boot-matrix riscv-virt     # custom, U74, C908 base/full
+./run.sh test isa riscv-virt             # riscv-tests through JIT + interpreter
+./run.sh test difftest riscv-virt        # instruction-level diff against Spike
+./run.sh test smp riscv-virt --harts 4   # quick-mode 4-hart boot (shared max-hart kernel)
+./run.sh test smp riscv-virt --harts 8 --mttcg --mttcg-mode fast
+./run.sh test smp riscv-virt --harts 4 --sockets 2 --mttcg --mttcg-mode fast
 ./run.sh test x86                              # x86 KVM smoke boot (needs /dev/kvm)
 ./run.sh bench --runs 3                        # boot wall time + JIT counters
 ./run.sh bench --compute --runs 3              # guest compute workload (add --no-jit to compare)
@@ -469,8 +469,8 @@ Optional maintainer tools (not part of `./run.sh build`):
 ## Cleaning
 
 ```bash
-./run.sh clean riscv-virt-2hart          # remove bin/logs/run
-./run.sh clean riscv-virt-2hart --all    # remove the whole workspace
-./run.sh destroy riscv-virt-2hart --yes  # remove workspace + worktrees
+./run.sh clean riscv-virt          # remove bin/logs/run
+./run.sh clean riscv-virt --all    # remove the whole workspace
+./run.sh destroy riscv-virt --yes  # remove workspace + worktrees
 ./run.sh gc --days 7                     # dry-run shared cache GC
 ```

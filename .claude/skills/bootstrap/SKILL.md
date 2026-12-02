@@ -21,23 +21,23 @@ description: Set up the RhetSim dev-platform host, fetch pinned component source
 
 3. Create an instance:
    ```bash
-   ./run.sh create riscv-virt-2hart
+   ./run.sh create riscv-virt
    ```
    This materializes `workspace/instances/<name>/config` and, when `repos/rhetsim`
    exists, a git worktree under `src/rhetsim`.
 
 4. Build or link the boot stack:
    ```bash
-   ./run.sh build riscv-virt-2hart
+   ./run.sh build riscv-virt
    ```
    During migration, link an existing `rhet/` tree instead:
    ```bash
-   ./run.sh build riscv-virt-2hart --reuse-existing /home/leo/leo/workspace/rhet
+   ./run.sh build riscv-virt --reuse-existing /home/leo/leo/workspace/rhet
    ```
 
 5. Verify:
    ```bash
-   ./run.sh test boot riscv-virt-2hart
+   ./run.sh test boot riscv-virt
    ```
    Pass criteria: `Linux version` and `RHETSIM_INIT_OK` in the UART log.
 

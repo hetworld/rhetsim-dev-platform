@@ -39,24 +39,24 @@ definitions into artifacts under `workspace/`. Nothing under `repos/` or
 ./run.sh check-host
 ./run.sh fetch
 ./run.sh verify-lock
-./run.sh create riscv-virt-2hart
-./run.sh build riscv-virt-2hart
-./run.sh start riscv-virt-2hart
+./run.sh create riscv-virt
+./run.sh build riscv-virt
+./run.sh start riscv-virt
 ```
 
 During migration, reuse an existing build tree instead of rebuilding everything:
 
 ```bash
-./run.sh create riscv-virt-2hart
-./run.sh build riscv-virt-2hart --reuse-existing /home/leo/leo/workspace/rhet
-./run.sh start riscv-virt-2hart --batch
+./run.sh create riscv-virt
+./run.sh build riscv-virt --reuse-existing /home/leo/leo/workspace/rhet
+./run.sh start riscv-virt --batch
 ```
 
 `--reuse-existing` consumes the old tree as-is (including an embedded-initramfs
 kernel); use `./run.sh build` for the external-initrd layout.
 
 `./run.sh help` lists all commands. `make` targets are thin aliases. The default
-instance is `riscv-virt-2hart`.
+instance is `riscv-virt`.
 
 A full-system heterogeneous instance is also available:
 
