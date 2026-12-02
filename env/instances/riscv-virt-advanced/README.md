@@ -68,7 +68,9 @@ How the pieces map onto the instance lifecycle:
   `initrd` for a distribution initrd (cloud images also need a NoCloud seed
   disk for login credentials).
 - Raw images are written in place; qcow2 images stay read-only and guest writes
-  go to a persistent `<image>.cow` overlay next to them.
+  go to a per-instance `workspace/instances/riscv-virt-advanced/images/<image>.cow`
+  overlay created next to a symlink to the base image (an overlay already
+  beside the base is copied once on first use).
 - `[distro]` paths are host-local and are not build inputs. After editing them
   run `./run.sh update riscv-virt-advanced`; rebuild when `fdt_addr` changes so
   `bin/fw_jump.distro.bin` matches.

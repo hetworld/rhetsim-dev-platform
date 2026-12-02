@@ -50,6 +50,11 @@ the `x86-kvm` task branch is merged into `dev`. Quick mode is
   `<image>.cow` overlay (sector bitmap plus sparse data, persisted on flush
   and drop). Raw writes persist in place; compressed qcow2 clusters are
   inflated on read, so distribution cloud images boot without conversion.
+  The platform stages a per-instance symlink at
+  `workspace/instances/<name>/images/<image>`; the simulator appends `.cow`
+  to that path, so each instance gets its own writable layer and a shared
+  base image can back several instances. The overlay beside the shared base
+  is copied once (sparse) as a seed on first use.
 - virtio-blk disks are repeatable: quick mode accepts repeated
   `--virtio-blk` flags and manifest `virtio_blk` accepts a string or an array.
   Each image becomes a separate virtio-pci function in argument order

@@ -197,6 +197,10 @@ timer, SMP topology, PCIe ECAM and the standard S5/reset paths.
 `[distro] iommu = "true"` adds a virtio-iommu and a VIOT entry: the boot disk
 is attached before the IOMMU and stays outside its range (OVMF), while
 virtio-rng/net use `ACCESS_PLATFORM` and per-endpoint domain translation.
+Distribution images are staged as a per-instance symlink under
+`workspace/instances/<name>/images/`, so the COW overlay lives with the
+instance and a shared base image can back several instances at once; an
+existing `<image>.cow` beside the base is copied once on first use.
 `--platform` selects the built BusyBox scenarios instead.
 
 ```bash

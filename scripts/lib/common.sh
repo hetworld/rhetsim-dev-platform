@@ -98,6 +98,32 @@ instance_net_backend() { instance_config_get "$1" net backend ""; }
 instance_net_transport() { instance_config_get "$1" net transport mmio; }
 instance_distro_get() { instance_config_get "$1" distro "$2" "${3:-}"; }
 instance_distro_transport() { instance_config_get "$1" distro transport mmio; }
+
+# Stage a qcow2 distribution image in the instance workspace so the simulator's
+# COW overlay (`<path>.cow`) lives per instance instead of beside the shared
+# base image. The base is symlinked; an overlay already next to the base is
+# copied once (sparse) to preserve guest state such as cloud-init credentials.
+# Raw images are returned unchanged: the simulator writes them in place.
+instance_stage_distro_image() {
+    local ws="$1" image="$2" magic base link
+    [ -f "$image" ] || die "distribution image not found: $image"
+    magic="$(od -An -tx1 -N4 "$image" 2>/dev/null | tr -d ' \n')"
+    if [ "$magic" != "514649fb" ]; then # qcow2 magic: QFI\xfb
+        printf '%s\n' "$image"
+        return 0
+    fi
+    image="$(readlink -f "$image")"
+    base="$(basename "$image")"
+    mkdir -p "$ws/images"
+    link="$ws/images/$base"
+    if [ "$(readlink "$link" 2>/dev/null || true)" != "$image" ]; then
+        ln -sfn "$image" "$link"
+    fi
+    if [ ! -e "$link.cow" ] && [ -f "$image.cow" ]; then
+        cp --sparse=always "$image.cow" "$link.cow"
+    fi
+    printf '%s\n' "$link"
+}
 instance_platform_profile() { instance_config_get "$1" platform profile custom; }
 instance_platform_manifest_name() { instance_config_get "$1" platform manifest platform.toml; }
 instance_platform_dtb_name() { instance_config_get "$1" platform dtb riscv-virt.dtb; }

@@ -134,6 +134,7 @@ if [ "$machine_type" = "x86-kvm" ]; then
         distro_net="$(instance_net_backend "$INSTANCE")"
         [ -n "$distro_image" ] || die "boot=distro requires [distro] image"
         require_file "$distro_image"
+        distro_image="$(instance_stage_distro_image "$ws" "$distro_image")"
         if [ -n "$distro_firmware" ]; then
             require_file "$distro_firmware"
         else
@@ -242,6 +243,7 @@ else
         esac
         [ -n "$distro_image" ] || die "instance '$INSTANCE' selects boot=distro but [distro] image is empty"
         [ -n "$distro_kernel" ] || die "instance '$INSTANCE' selects boot=distro but [distro] kernel is empty"
+        distro_image="$(instance_stage_distro_image "$ws" "$distro_image")"
 
         FIRMWARE="${RHETSIM_FIRMWARE:-$ws/bin/fw_jump.distro.bin}"
         KERNEL="${RHETSIM_KERNEL:-$distro_kernel}"

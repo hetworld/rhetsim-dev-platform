@@ -60,10 +60,12 @@ dpu_virtio = "inner"
 ```
 
 The outer disk is attached before the RISC-V endpoint, so the DPU stays
-outside any IOMMU scope. The qcow2 writes go to the persistent
-`<image>.cow` overlay; the cloud-init password (`rhetsim`) is already set
-there. Set `firmware = ""` to boot the extracted kernel/initrd directly
-instead (kernel, initrd and `append` are in the definition).
+outside any IOMMU scope. The qcow2 writes go to a persistent
+`workspace/instances/x86-kvm-dpu/images/<image>.cow` overlay created next to a
+symlink to the read-only base image (the shared overlay beside the base is
+copied once on first use, preserving the cloud-init password `rhetsim`). Set
+`firmware = ""` to boot the extracted kernel/initrd directly instead (kernel,
+initrd and `append` are in the definition).
 
 `dpu_inner_os` is a name under `bin/inner-os/` or an absolute path. The
 simulator loads the bundle (OpenSBI + self-built Linux + initramfs),

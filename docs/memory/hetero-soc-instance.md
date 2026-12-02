@@ -74,6 +74,9 @@ sectors 144/376 were observed; the requested data path succeeds.
 
 `--platform` (or `--scenario <name>`) keeps the original built scenarios.
 `--batch` disables tmux and writes the console to `logs/<run-id>/uart.log`.
+The distro image is staged as a symlink under `images/`, so the COW overlay
+is per instance even when `x86-kvm` and `x86-kvm-dpu` share the AlmaLinux
+base; the shared overlay beside the base is copied once as a seed.
 
 ## Two-console tmux UX
 

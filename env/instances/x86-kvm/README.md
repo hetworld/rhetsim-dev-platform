@@ -50,8 +50,10 @@ The OVMF image under `workspace/shared/firmware/ovmf/` is built from EDK2
 At start the run materializes `run/sessions/<run-id>/manifest.toml` with the
 `[distro]` firmware (or kernel/initrd), attaches the qcow2 as virtio-blk, and
 optionally adds a virtio-pci NIC when `[net] backend` is set (`user` uses
-slirp's user-mode network). qcow2 writes go to a persistent `<image>.cow`
-overlay next to the image; raw images are written in place.
+slirp's user-mode network). qcow2 writes go to a persistent
+`workspace/instances/x86-kvm/images/<image>.cow` overlay created next to a
+symlink to the read-only base image; the overlay already beside the base is
+copied once on first use. Raw images are written in place.
 
 For a **direct-kernel** boot, set `firmware = ""`: start then uses the
 extracted `kernel`/`initrd` and `append`, which keeps the image's root UUID,
