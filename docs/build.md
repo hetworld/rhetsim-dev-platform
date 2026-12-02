@@ -198,9 +198,12 @@ BusyBox scenarios instead.
 The OVMF image lives in `workspace/shared/firmware/ovmf/` (built from EDK2
 `edk2-stable202611`, `OvmfPkg/OvmfPkgX64.dsc`, `RELEASE`, `GCC`; shared and
 uncommitted). Set `[distro] firmware = ""` to boot the extracted kernel and
-initramfs directly instead. The `shell` platform scenario runs an interactive
-BusyBox shell on the virtio console; `boot` checks `/dev/vda` and `/dev/hvc0`,
-prints `RHETSIM_INSTANCE_STATUS=0|1`, and powers off. Kernel resolution for
+initramfs directly instead. Guest resets rebuild the platform up to
+`[run] max_reboots` (or `--max-reboots`); a poweroff ends the run with exit 0.
+The `shell` platform scenario runs an interactive BusyBox shell on the virtio
+console; `boot` checks `/dev/vda` and `/dev/hvc0`, prints
+`RHETSIM_INSTANCE_STATUS=0|1`, and powers off; `reboot` exercises the reset
+loop. Kernel resolution for
 the platform build follows `scripts/lib/x86.sh`: `RHETSIM_X86_KERNEL`, then
 `/boot/vmlinuz-$(uname -r)`, then the cached linux-image package. See
 [env/instances/x86-kvm/README.md](../env/instances/x86-kvm/README.md).

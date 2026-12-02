@@ -361,6 +361,16 @@ done
 
 if [ "$machine_type" = "x86-kvm" ]; then
     cmd=("$BIN" "$MANIFEST" -nographic --time "$(instance_run_time_ns "$INSTANCE")")
+    max_reboots="$(instance_run_max_reboots "$INSTANCE")"
+    if [ -n "$max_reboots" ]; then
+        has_reboots=0
+        for a in "${PASSTHROUGH[@]}"; do
+            case "$a" in
+                --max-reboots|--max-reboots=*) has_reboots=1 ;;
+            esac
+        done
+        [ "$has_reboots" -eq 1 ] || cmd+=(--max-reboots "$max_reboots")
+    fi
 else
     cmd=("$BIN" "$MANIFEST" --firmware "$FIRMWARE" --kernel "$KERNEL" --dtb "$DTB")
     [ -z "$INITRD" ] || cmd+=(--initrd "$INITRD")

@@ -60,7 +60,7 @@ run `./run.sh update x86-kvm`.
 
 ## Built platform (`--platform`)
 
-The definition ships two manifests under `scenarios/`; both are copied to
+The definition ships three manifests under `scenarios/`; all are copied to
 `workspace/instances/x86-kvm/bin/scenarios/` at build time.
 
 - `shell` (default platform scenario): mounts `/proc`, `/sys` and `/dev`, then
@@ -69,11 +69,28 @@ The definition ships two manifests under `scenarios/`; both are copied to
 - `boot`: prints `RHETSIM_INSTANCE_BOOT`, checks for `/dev/vda` and
   `/dev/hvc0`, prints `RHETSIM_INSTANCE_STATUS=0|1`, and powers off through
   ACPI. With `--batch` the console lands in `logs/<run-id>/uart.log`.
+- `reboot`: prints `RHETSIM_INSTANCE_REBOOT` and calls `reboot -f`; the
+  manifest runner rebuilds the machine up to `[run] max_reboots` times.
 
 ```bash
 ./run.sh start x86-kvm --platform --scenario boot --batch
 grep RHETSIM_INSTANCE workspace/instances/x86-kvm/logs/latest/uart.log
 ```
+
+## Poweroff and reboot
+
+x86 guests use the QEMU-compatible PM/reset interfaces: `poweroff` writes
+PM1a_CNT (`0x604`, S5 + SLP_EN), `reboot` uses the FADT reset register
+(`0xCF9`) or the keyboard controller (`0x64`/`0xFE`). The manifest runner
+treats a guest reset as a machine reboot: it rebuilds the platform (new KVM
+VM, firmware/kernel, devices) and continues, up to `[run] max_reboots`
+(default `"3"` in this instance); a poweroff ends the run with exit 0.
+`--max-reboots N` on the command line overrides the configured value.
+
+On the UEFI path, systemd's `poweroff`/`reboot` reach the same ports through
+OVMF's EFI runtime `ResetSystem`. P0 rebuilds the VM from the firmware file,
+so OVMF/UEFI variables are reset on each reboot; preserving the pflash
+variable store across reboots is a follow-up.
 
 ## Platform artifacts and kernel
 
@@ -107,3 +124,6 @@ Edit the manifests (memory, `vcpus`, additional `virtio_blk` disks,
 
 `/dev/kvm` must be readable and writable; the build fails at boot time if the
 host exposes no KVM.
+
+`[run] max_reboots` and `--max-reboots` control how many guest resets are
+honored before the run stops.

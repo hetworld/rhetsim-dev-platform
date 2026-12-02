@@ -62,6 +62,12 @@ boot)
     fi
     finish "$status"
     ;;
+reboot)
+    echo RHETSIM_INSTANCE_REBOOT
+    /bin/busybox sync
+    /bin/busybox reboot -f
+    exit 0
+    ;;
 *)
     echo "unknown scenario '$scenario'; starting a shell"
     exec /bin/busybox sh
