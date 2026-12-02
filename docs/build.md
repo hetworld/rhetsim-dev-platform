@@ -177,23 +177,31 @@ split view (`[machine] tmux = "false"`), so `start` attaches the simulator
 directly to the terminal.
 
 The instance defaults to `[run] boot = "distro"`: `start` reads `[distro]
-image/kernel/initrd/memory/append`, materializes a manifest under
+image/kernel/initrd/memory/append`, or—when `[distro] firmware` is set—maps
+that UEFI flash image (OVMF.fd) at 4 GiB and starts the vCPU at the x86 reset
+vector. It materializes a manifest under
 `run/sessions/<run-id>/manifest.toml`, attaches the image as virtio-blk and
-optionally adds a virtio-pci NIC from `[net] backend`. `--platform` selects
-the built BusyBox scenarios instead.
+optionally adds a virtio-pci NIC from `[net] backend`. The firmware path also
+provides the Q35 LPC/PM base, CMOS memory-size registers, prefetchable 64-bit
+virtio BARs and the modern virtio subsystem IDs that OVMF's Virtio10 driver
+needs; the disk's own GRUB/kernel then boots. `--platform` selects the built
+BusyBox scenarios instead.
 
 ```bash
 ./run.sh create x86-kvm
 ./run.sh build  x86-kvm
-./run.sh start  x86-kvm                                  # [distro] qcow2
+./run.sh start  x86-kvm                                  # [distro] qcow2 via OVMF
 ./run.sh start  x86-kvm --platform                       # interactive BusyBox shell
 ./run.sh start  x86-kvm --platform --scenario boot --batch
 ```
 
-The `shell` scenario runs an interactive BusyBox shell on the virtio console;
-`boot` checks `/dev/vda` and `/dev/hvc0`, prints
-`RHETSIM_INSTANCE_STATUS=0|1`, and powers off. Kernel resolution for the
-platform build follows `scripts/lib/x86.sh`: `RHETSIM_X86_KERNEL`, then
+The OVMF image lives in `workspace/shared/firmware/ovmf/` (built from EDK2
+`edk2-stable202611`, `OvmfPkg/OvmfPkgX64.dsc`, `RELEASE`, `GCC`; shared and
+uncommitted). Set `[distro] firmware = ""` to boot the extracted kernel and
+initramfs directly instead. The `shell` platform scenario runs an interactive
+BusyBox shell on the virtio console; `boot` checks `/dev/vda` and `/dev/hvc0`,
+prints `RHETSIM_INSTANCE_STATUS=0|1`, and powers off. Kernel resolution for
+the platform build follows `scripts/lib/x86.sh`: `RHETSIM_X86_KERNEL`, then
 `/boot/vmlinuz-$(uname -r)`, then the cached linux-image package. See
 [env/instances/x86-kvm/README.md](../env/instances/x86-kvm/README.md).
 

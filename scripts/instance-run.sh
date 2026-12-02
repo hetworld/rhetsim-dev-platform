@@ -41,8 +41,9 @@ The boot mode comes from config/instance.toml ([run] boot, default "platform");
 [distro] image/kernel/initrd/memory/fdt_addr/append unless a simulator flag or
 RHETSIM_* override replaces them, and build materializes the matching OpenSBI
 variant as bin/fw_jump.distro.bin. The x86 distro path materializes a run
-manifest from [distro] image/kernel/initrd/memory/append; RHETSIM_MANIFEST
-replaces that manifest entirely.
+manifest from [distro] image/kernel/initrd/memory/append, or boots a UEFI
+firmware image when [distro] firmware is set (the disk then supplies its own
+bootloader); RHETSIM_MANIFEST replaces that manifest entirely.
 
 The platform profile comes from config/instance.toml ([platform] profile) and
 build materializes its manifest and DTB in bin/. Artifacts come from
@@ -124,14 +125,20 @@ if [ "$machine_type" = "x86-kvm" ]; then
         distro_image="$(instance_distro_get "$INSTANCE" image)"
         distro_kernel="$(instance_distro_get "$INSTANCE" kernel)"
         distro_initrd="$(instance_distro_get "$INSTANCE" initrd)"
+        distro_firmware="$(instance_distro_get "$INSTANCE" firmware)"
         distro_memory="$(instance_distro_get "$INSTANCE" memory 2G)"
         distro_append="$(instance_distro_get "$INSTANCE" append "console=ttyS0 console=hvc0 root=/dev/vda rw init=/bin/bash")"
         distro_net="$(instance_net_backend "$INSTANCE")"
         [ -n "$distro_image" ] || die "boot=distro requires [distro] image"
-        [ -n "$distro_kernel" ] || die "boot=distro requires [distro] kernel"
         require_file "$distro_image"
-        require_file "$distro_kernel"
-        [ -z "$distro_initrd" ] || require_file "$distro_initrd"
+        if [ -n "$distro_firmware" ]; then
+            require_file "$distro_firmware"
+        else
+            [ -n "$distro_kernel" ] ||
+                die "boot=distro requires [distro] kernel or [distro] firmware"
+            require_file "$distro_kernel"
+            [ -z "$distro_initrd" ] || require_file "$distro_initrd"
+        fi
     fi
     require_file "$BIN"
     [ -z "$MANIFEST" ] || require_file "$MANIFEST"
@@ -197,6 +204,7 @@ else
         distro_image="$(instance_distro_get "$INSTANCE" image)"
         distro_kernel="$(instance_distro_get "$INSTANCE" kernel)"
         distro_initrd="$(instance_distro_get "$INSTANCE" initrd)"
+        distro_firmware="$(instance_distro_get "$INSTANCE" firmware)"
         distro_memory="$(instance_distro_get "$INSTANCE" memory 2G)"
         distro_fdt_addr="$(instance_distro_get "$INSTANCE" fdt_addr 0x90000000)"
         distro_append="$(instance_distro_get "$INSTANCE" append "console=ttyS0 earlycon=sbi root=/dev/vda1 rw rootwait init=/bin/bash")"
@@ -287,12 +295,12 @@ ln -sfn "$RUN_ID" "$ws/logs/latest"
 if [ "$machine_type" = "x86-kvm" ] && [ -z "$MANIFEST" ]; then
     MANIFEST="$session/manifest.toml"
     python3 - "$MANIFEST" "$distro_kernel" "$distro_initrd" "$distro_image" \
-        "$distro_memory" "$distro_append" "$distro_net" <<'PY'
+        "$distro_firmware" "$distro_memory" "$distro_append" "$distro_net" <<'PY'
 import json
 import re
 import sys
 
-path, kernel, initrd, image, memory, append, net = sys.argv[1:]
+path, kernel, initrd, image, firmware, memory, append, net = sys.argv[1:]
 match = re.fullmatch(r"\s*(\d+)\s*([KMG]?)i?B?\s*", memory, re.IGNORECASE)
 if not match:
     raise SystemExit(f"invalid [distro] memory size: {memory!r}")
@@ -310,14 +318,30 @@ lines = [
     'backend = "kvm"',
     "",
     "[units.config]",
-    f"cmdline = {json.dumps(append)}",
     f"memory_size = {memory_size}",
-    f"payload = {json.dumps(kernel)}",
 ]
-if initrd:
-    lines.append(f"initrd = {json.dumps(initrd)}")
+if firmware:
+    lines.extend(
+        [
+            f"firmware = {json.dumps(firmware)}",
+            # Firmware boot makes many I/O exits; the run budget bounds it.
+            "max_exits = 0",
+        ]
+    )
+else:
+    lines.extend(
+        [
+            f"cmdline = {json.dumps(append)}",
+            f"payload = {json.dumps(kernel)}",
+        ]
+    )
+    if initrd:
+        lines.append(f"initrd = {json.dumps(initrd)}")
 lines.append(f"virtio_blk = [{json.dumps(image)}]")
-lines.extend(["virtio_console = true", "virtio_rng = true"])
+lines.append("virtio_rng = true")
+if not firmware:
+    # The built platform shell relocates to hvc0; UEFI guests use COM1.
+    lines.append("virtio_console = true")
 if net:
     lines.extend(["virtio_net = true", f"net_backend = {json.dumps(net)}"])
 lines.extend(["console = true", ""])

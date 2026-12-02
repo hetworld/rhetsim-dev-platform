@@ -20,13 +20,15 @@ boot = "distro"
 scenario = "shell"
 time_ns = "3600000000000"
 
-# Host-local runtime inputs, read at start (not build inputs). The kernel and
-# initramfs were extracted from the image's /boot partition; `append` keeps the
-# image's root UUID, moves the console to virtio-console for host input, and
-# boots a recovery shell as PID 1. Remove init=/bin/bash for a normal
-# systemd/cloud-init boot (the image then needs a cloud-init seed for login).
+# Host-local runtime inputs, read at start (not build inputs).
+#
+# With `firmware` set, the disk boots through that UEFI flash image (OVMF) and
+# supplies its own kernel/initrd; `append` is unused and the guest console is
+# COM1. With `firmware` empty, the extracted kernel/initramfs boot the image
+# directly with `append` and the shell runs on hvc0.
 [distro]
 image = "/home/leo/leo/file/img/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
+firmware = "/home/leo/leo/workspace/rhetsim-dev-platform/workspace/shared/firmware/ovmf/OVMF.fd"
 kernel = "/home/leo/leo/file/img/almalinux-boot/vmlinuz-5.14.0-741.22.1.el9_9.x86_64"
 initrd = "/home/leo/leo/file/img/almalinux-boot/initramfs-5.14.0-741.22.1.el9_9.x86_64.img"
 memory = "2G"

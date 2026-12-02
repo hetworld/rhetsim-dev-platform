@@ -1,15 +1,15 @@
 # x86-kvm
 
-Plain x86 KVM Linux VM. It boots a distribution qcow2 by default; the built
-BusyBox platform (host bzImage + a minimal ext4 rootfs + virtio devices) is
-available with `--platform`. It is the host-only counterpart of
-`x86-hetero-soc` — there is no RISC-V PCIe endpoint, inner OS bundle or
-split-console tmux view.
+Plain x86 KVM Linux VM. It boots a distribution qcow2 through OVMF (UEFI) by
+default; the built BusyBox platform (host bzImage + a minimal ext4 rootfs +
+virtio devices) is available with `--platform`. It is the host-only
+counterpart of `x86-hetero-soc` — there is no RISC-V PCIe endpoint, inner OS
+bundle or split-console tmux view.
 
 ```bash
 ./run.sh create x86-kvm
 ./run.sh build  x86-kvm
-./run.sh start  x86-kvm                           # [distro] qcow2 (AlmaLinux)
+./run.sh start  x86-kvm                           # [distro] qcow2 via OVMF
 ./run.sh start  x86-kvm --platform                # built BusyBox shell
 ./run.sh start  x86-kvm --platform --scenario boot --batch
 ```
@@ -20,50 +20,43 @@ opening the heterogeneous-instance split view.
 
 ## Distribution boot ([distro])
 
-`[run] boot = "distro"` makes `./run.sh start x86-kvm` boot the host-local
-inputs declared in `[distro]`:
+`[run] boot = "distro"` makes `./run.sh start x86-kvm` read the host-local
+inputs in `[distro]`. With `firmware` set (the default), the simulator maps the
+UEFI flash image at 4 GiB, starts the vCPU at the x86 reset vector, and the
+disk's own GRUB/kernel boots:
 
 ```toml
-[run]
-boot = "distro"
-
 [distro]
-image  = "/home/leo/leo/file/img/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
-kernel = "/home/leo/leo/file/img/almalinux-boot/vmlinuz-5.14.0-741.22.1.el9_9.x86_64"
-initrd = "/home/leo/leo/file/img/almalinux-boot/initramfs-5.14.0-741.22.1.el9_9.x86_64.img"
-memory = "2G"
-append = "root=UUID=a5b96a44-a273-44af-9517-d2e57b4e87ad rw console=ttyS0,115200n8 console=hvc0 rd.driver.pre=virtio_console init=/bin/bash selinux=0 ..."
+image    = "/home/leo/leo/file/img/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
+firmware = "/home/leo/leo/workspace/rhetsim-dev-platform/workspace/shared/firmware/ovmf/OVMF.fd"
+memory   = "2G"
 ```
 
-At start the run materializes a manifest under
-`run/sessions/<run-id>/manifest.toml` with the `[distro]` kernel, initrd,
-memory and cmdline, attaches the qcow2 as virtio-blk, and optionally adds a
-virtio-pci NIC when `[net] backend` is set (`user` uses slirp's user-mode
-network). qcow2 writes go to a persistent `<image>.cow` overlay next to the
-image; raw images are written in place.
+The simulator supplies the Q35 LPC (ACPI PM base), CMOS memory-size registers,
+prefetchable 64-bit virtio BARs and the modern virtio PCI subsystem IDs, so
+OVMF's Virtio10 driver binds the virtio-blk disk and boots the ESP. The guest
+console is COM1 (`ttyS0`) and host stdin feeds the UART, so the systemd getty
+and the firmware UI are interactive. The AlmaLinux cloud image has no default
+password; use a cloud-init seed or an injected SSH key if you need to log in.
 
-The AlmaLinux `/boot` and root filesystems are XFS, so the kernel and
-initramfs are not readable from the host without root. They were copied out of
-a temporary QEMU/NoCloud boot of the image into
-`/home/leo/leo/file/img/almalinux-boot/`. The cmdline keeps the image's
-`root=UUID`, adds `console=hvc0` (the simulator wires host stdin/stdout to the
-virtio console; COM1 output is display-only) and boots `/bin/bash` as PID 1.
-Guest input therefore arrives through `hvc0`.
+The OVMF image under `workspace/shared/firmware/ovmf/` is built from EDK2
+`edk2-stable202611` (`OvmfPkg/OvmfPkgX64.dsc`, `RELEASE`, `GCC`); its
+`manifest.txt` records the build. It is a shared artifact and is not committed.
 
-With `init=/bin/bash` there is no systemd, cloud-init or login. Networking is
-manual; the NIC is `eth0` because the cmdline sets `net.ifnames=0`:
+At start the run materializes `run/sessions/<run-id>/manifest.toml` with the
+`[distro]` firmware (or kernel/initrd), attaches the qcow2 as virtio-blk, and
+optionally adds a virtio-pci NIC when `[net] backend` is set (`user` uses
+slirp's user-mode network). qcow2 writes go to a persistent `<image>.cow`
+overlay next to the image; raw images are written in place.
 
-```bash
-ip link set eth0 up
-ip addr add 10.0.2.15/24 dev eth0
-ip route add default via 10.0.2.2
-ping -c 1 10.0.2.2
-```
-
-Remove `init=/bin/bash` for a normal systemd boot; a cloud image then needs a
-NoCloud seed disk for login credentials/SSH keys. `[distro]` paths are
-host-local and are not read by `build`; after editing them run
-`./run.sh update x86-kvm`.
+For a **direct-kernel** boot, set `firmware = ""`: start then uses the
+extracted `kernel`/`initrd` and `append`, which keeps the image's root UUID,
+moves the console to `hvc0`, and boots `/bin/bash` as PID 1. The kernel and
+initramfs were copied out of the image's XFS `/boot` partition into
+`/home/leo/leo/file/img/almalinux-boot/`. In this mode there is no systemd or
+login; networking is manual (`eth0` at `10.0.2.15/24`, gateway `10.0.2.2`).
+`[distro]` paths are host-local and are not build inputs; after editing them
+run `./run.sh update x86-kvm`.
 
 ## Built platform (`--platform`)
 
@@ -99,8 +92,8 @@ grep RHETSIM_INSTANCE workspace/instances/x86-kvm/logs/latest/uart.log
 
 The platform guest gets a 512 MiB machine with a virtio-blk root disk,
 virtio-console and virtio-rng. Because it boots with `init=/init` and no
-systemd, use `poweroff -f` / `reboot -f` from the shell. In distro mode the
-same applies while `init=/bin/bash` is set.
+systemd, use `poweroff -f` / `reboot -f` from the shell. In direct-kernel
+distro mode the same applies while `init=/bin/bash` is set.
 
 ## Customizing
 
