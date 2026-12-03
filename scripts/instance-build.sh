@@ -64,13 +64,20 @@ manifest_name="$(instance_platform_manifest_name "$INSTANCE")"
 dtb_name="$(instance_platform_dtb_name "$INSTANCE")"
 if [ "$profile" = custom ]; then
     manifest_src="$ws/config/$manifest_name"
+    machine_manifest=""
 else
-    manifest_src="$(platform_reference_dir "$REUSE/rhetsim")/$(platform_stem "$profile").toml"
+    manifest_src=""
+    machine_manifest="$(platform_reference_manifest "$REUSE/rhetsim" "$profile")"
 fi
-dtb="$(platform_reference_dir "$REUSE/rhetsim")/$(platform_stem "$profile").dtb"
-for f in "$sim" "$fw" "$kernel" "$dtb" "$cpio" "$manifest_src"; do
+dtb="$(platform_reference_dtb "$REUSE/rhetsim" "$profile")"
+for f in "$sim" "$fw" "$kernel" "$dtb" "$cpio"; do
     require_file "$f"
 done
+if [ "$profile" = custom ]; then
+    require_file "$manifest_src"
+else
+    require_file "$machine_manifest"
+fi
 
 COPY_MODE=1
 if [ -n "$LINK_MODE" ] && [ "$LINK_MODE" -eq 1 ]; then
@@ -92,8 +99,12 @@ install_artifact "$fw" "$ws/bin/fw_jump.bin"
 install_artifact "$kernel" "$ws/bin/Image"
 install_artifact "$dtb" "$ws/bin/$dtb_name"
 install_artifact "$cpio" "$ws/bin/initramfs.cpio"
-# Always copy the manifest: config/ is replaced by `./run.sh update`.
-cp -f --remove-destination "$manifest_src" "$ws/bin/$manifest_name"
+# Always materialize the manifest: config/ is replaced by `./run.sh update`.
+if [ "$profile" = custom ]; then
+    cp -f --remove-destination "$manifest_src" "$ws/bin/$manifest_name"
+else
+    "$sim" "$machine_manifest" --flatten --manifest-out "$ws/bin/$manifest_name"
+fi
 
 python3 "$ROOT/scripts/lib/write_runtime_manifest.py" \
     --instance "$INSTANCE" \

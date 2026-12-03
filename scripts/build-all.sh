@@ -82,19 +82,26 @@ if [ ! -f "$cpio" ]; then
     } > "$resource_dir/manifest.txt"
 fi
 
-# Platform manifest and DTB follow the instance's selected profile. Both are
-# copied into the instance so runs do not depend on the simulator source tree.
+# Platform manifest and DTB follow the instance's selected profile. A
+# reference profile stages the layered machine as a flat manifest so runs do
+# not depend on the simulator source tree.
 profile="$(instance_platform_profile "$INSTANCE")"
 platform_stem "$profile" >/dev/null
 manifest_name="$(instance_platform_manifest_name "$INSTANCE")"
 dtb_name="$(instance_platform_dtb_name "$INSTANCE")"
 if [ "$profile" = custom ]; then
     manifest_src="$ws/config/$manifest_name"
+    machine_manifest=""
 else
-    manifest_src="$(platform_reference_dir "$rhetsim_src")/$(platform_stem "$profile").toml"
+    manifest_src=""
+    machine_manifest="$(platform_reference_manifest "$rhetsim_src" "$profile")"
 fi
-dtb_src="$(platform_reference_dir "$rhetsim_src")/$(platform_stem "$profile").dtb"
-require_file "$manifest_src"
+dtb_src="$(platform_reference_dtb "$rhetsim_src" "$profile")"
+if [ "$profile" = custom ]; then
+    require_file "$manifest_src"
+else
+    require_file "$machine_manifest"
+fi
 require_file "$dtb_src"
 log "platform profile: $profile (manifest=$manifest_name dtb=$dtb_name)"
 
@@ -115,8 +122,13 @@ if [ -n "$fw_distro" ]; then
 fi
 install_artifact "$kernel" "$ws/bin/Image"
 install_artifact "$cpio" "$ws/bin/initramfs.cpio"
-# The manifest and DTB are tiny; copy them so the instance is self-contained.
-cp -f --remove-destination "$manifest_src" "$ws/bin/$manifest_name"
+# The manifest and DTB are tiny; materialize them in the instance so runs do
+# not depend on the simulator source tree.
+if [ "$profile" = custom ]; then
+    cp -f --remove-destination "$manifest_src" "$ws/bin/$manifest_name"
+else
+    "$sim" "$machine_manifest" --flatten --manifest-out "$ws/bin/$manifest_name"
+fi
 cp -f --remove-destination "$dtb_src" "$ws/bin/$dtb_name"
 
 manifest_build_ids=(

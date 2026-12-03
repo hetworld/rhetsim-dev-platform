@@ -101,15 +101,16 @@ implemented standard extension (growing with new ones), and the transitional
 is used by the ISA/JIT/Spike tests and the five-profile boot matrix.
 
 M5 SoC / Board / Machine topology is complete on rhetsim `dev` (`77501d4`):
-machine files select one SoC and one board, and the loader merges both layers
-into the existing flat `Manifest` at load time. Same-id buses merge their
+machine files select a board, the board contains its SoC, and the loader merges
+the three layers into the existing flat `Manifest` at load time. Same-id buses
+merge their
 initiators, participants, targets and connections. The loader validates
 duplicate ids, dangling bus/IRQ references, memory-map overlaps, the SoC CPU
 profile and the board DTB `riscv,isa` string (with `g`/`b` alias expansion).
-Reference compositions `riscv-virt`, `advanced`, `k230` (C908) and
-`visionfive2` (U74) live under `platforms/reference/server/topology/`; flat
-manifests keep working unchanged. Also fixed `riscv-virt-advanced.toml` to
-boot its own DTB.
+Reference compositions `riscv-virt`, `riscv-virt-advanced`, `k230` (C908-full)
+and `visionfive2` (U74) live under `platforms/reference/{embedded,server}/`
+as machine directories; flat manifests keep working as the runtime format.
+Also fixed `riscv-virt-advanced.toml` to boot its own DTB.
 
 Quick CLI and DTB generation are complete on rhetsim `dev` (`f9cbfd9`):
 `rhetsim-cli -machine ...` builds a flat manifest from presets, generates a
@@ -183,7 +184,7 @@ the 4-hart quick-boot gate and report-only benches; the slice sweep
 1024.
 
 P2 dev-platform platform integration is also complete: an instance selects
-`[platform] profile = custom | advanced | u74 | c908 | c908-full` in
+`[platform] profile = custom | advanced | u74 | c908-full` in
 `instance.toml`; `build` materializes the profile manifest/DTB into `bin/` and
 `start` uses them by default (`RHETSIM_MANIFEST`/`RHETSIM_DTB` still override).
 `boot-matrix` resolves every profile through the same helpers, and SDK packaging

@@ -137,18 +137,38 @@ instance_built_profile() {
 print(json.load(open(sys.argv[1])).get("platform_profile", ""))' "$file" 2>/dev/null || true
 }
 
-# Reference platform files are riscv-virt-<profile>; the custom profile uses
-# the simulator's plain riscv-virt.toml/riscv-virt.dtb.
+# Reference SoC profile names are riscv-virt-<profile>; the custom profile
+# uses the simulator's plain riscv-virt DTB.
 platform_stem() {
     case "$1" in
         custom) printf 'riscv-virt' ;;
-        advanced|u74|c908|c908-full) printf 'riscv-virt-%s' "$1" ;;
-        *) die "unknown platform profile '$1' (expected custom, advanced, u74, c908 or c908-full)" ;;
+        advanced|u74|c908-full) printf 'riscv-virt-%s' "$1" ;;
+        *) die "unknown platform profile '$1' (expected custom, advanced, u74 or c908-full)" ;;
     esac
 }
 
-platform_reference_dir() {
-    printf '%s/platforms/reference/server' "${1:?simulator source required}"
+# Reference machine directory for a platform profile. Machines live under the
+# embedded/server/hetero reference classes; the custom profile still uses the
+# riscv-virt machine for its reference SoC DTB.
+platform_machine_dir() {
+    local src="$1" profile="$2"
+    case "$profile" in
+        custom) printf '%s/platforms/reference/embedded/riscv-virt' "$src" ;;
+        u74) printf '%s/platforms/reference/embedded/visionfive2' "$src" ;;
+        c908-full) printf '%s/platforms/reference/embedded/k230' "$src" ;;
+        advanced) printf '%s/platforms/reference/server/riscv-virt-advanced' "$src" ;;
+        *) die "unknown platform profile '$profile' (expected custom, advanced, u74 or c908-full)" ;;
+    esac
+}
+
+platform_reference_manifest() {
+    local src="$1" profile="$2"
+    printf '%s/machine.toml' "$(platform_machine_dir "$src" "$profile")"
+}
+
+platform_reference_dtb() {
+    local src="$1" profile="$2"
+    printf '%s/soc/%s.dtb' "$(platform_machine_dir "$src" "$profile")" "$(platform_stem "$profile")"
 }
 
 new_run_id() { date -u +%Y%m%dT%H%M%SZ; }

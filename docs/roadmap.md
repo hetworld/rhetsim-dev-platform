@@ -123,8 +123,8 @@
   Implemented on rhetsim `dev` (`77501d4`): the layered loader merges SoC and
   board units/buses into the flat `Manifest`, validates ids, references, memory
   overlaps, the CPU profile and the DTB `riscv,isa` string, and ships
-  `riscv-virt`, `advanced`, `k230` and `visionfive2` compositions under
-  `platforms/reference/server/topology/`. Flat manifests are unchanged. Also
+  `riscv-virt`, `riscv-virt-advanced`, `k230` and `visionfive2` machines
+  under `platforms/reference/{embedded,server}/`. Flat manifests are unchanged. Also
   fixed `riscv-virt-advanced.toml` to boot its own DTB. Verified with layered
   boots to `RHETSIM_INIT_OK` for all four compositions and the five-profile
   boot matrix; dev-platform pins `77501d4`.

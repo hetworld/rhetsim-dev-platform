@@ -11,7 +11,7 @@ source "$ROOT/scripts/lib/common.sh"
 INSTANCE="$DEFAULT_INSTANCE"
 TIMEOUT="${BOOT_TIMEOUT:-180}"
 STEPS="${BOOT_STEPS:-200000000}"
-PROFILES="custom u74 c908 c908-full advanced"
+PROFILES="custom u74 c908-full advanced"
 SHELL_CHECK=1
 UPDATE_GOLDEN=0
 MTTCG="${BOOT_MATRIX_MTTCG:-0}"
@@ -20,7 +20,7 @@ MTTCG_MODE="${BOOT_MATRIX_MTTCG_MODE:-}"
 usage() {
     cat <<EOF
 usage: $0 [instance] [--instance NAME] [--timeout SEC] [--steps N]
-          [--profiles "custom u74 c908 c908-full advanced"] [--no-shell] [--update-golden]
+          [--profiles "custom u74 c908-full advanced"] [--no-shell] [--update-golden]
           [--mttcg] [--mttcg-mode safe|fast]
   --mttcg: boot every profile with the opt-in MTTCG runtime
           (or set BOOT_MATRIX_MTTCG=1 / BOOT_MATRIX_MTTCG_MODE=safe|fast)
@@ -57,7 +57,7 @@ load_instance_env "$INSTANCE"
 # Reference platform manifests live with the simulator source: prefer the
 # instance worktree, then the shared component checkout.
 sim_src="$ws/src/rhetsim"
-[ -d "$sim_src/platforms/reference/server" ] || sim_src="$REPOS_DIR/rhetsim"
+[ -d "$sim_src/platforms/reference" ] || sim_src="$REPOS_DIR/rhetsim"
 
 golden_dir="$ENV_DIR/configs/golden/boot"
 mkdir -p "$golden_dir"
@@ -69,7 +69,7 @@ annotate_error() {
 profile_manifest() {
     case "$1" in
         custom) printf '%s/config/%s' "$ws" "$(instance_platform_manifest_name "$INSTANCE")" ;;
-        *) printf '%s/%s.toml' "$(platform_reference_dir "$sim_src")" "$(platform_stem "$1")" ;;
+        *) platform_reference_manifest "$sim_src" "$1" ;;
     esac
 }
 
@@ -77,7 +77,7 @@ profile_manifest() {
 # riscv-virt.dtb; bin/riscv-virt.dtb may hold whatever profile the instance
 # selected, so it must not be reused here.
 profile_dtb() {
-    printf '%s/%s.dtb' "$(platform_reference_dir "$sim_src")" "$(platform_stem "$1")"
+    platform_reference_dtb "$sim_src" "$1"
 }
 
 check_markers() {

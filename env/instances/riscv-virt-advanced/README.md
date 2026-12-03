@@ -19,9 +19,10 @@ The instance boots the distribution image declared in `[distro]` by default;
 ./run.sh test boot riscv-virt-advanced        # platform boot markers
 ```
 
-The platform manifest and DTB are copied from
-`platforms/reference/server/riscv-virt-advanced.{toml,dtb}` to
-`bin/platform.toml` and `bin/riscv-virt.dtb` at build time.
+At build time the simulator flattens
+`platforms/reference/server/riscv-virt-advanced/machine.toml` into
+`bin/platform.toml` and copies its SoC DTB
+(`soc/riscv-virt-advanced.dtb`) to `bin/riscv-virt.dtb`.
 
 ## Booting a distribution image
 

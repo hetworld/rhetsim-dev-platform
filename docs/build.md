@@ -74,11 +74,12 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   `src/` when `repos/rhetsim` is available.
 - An instance selects its CPU/platform profile with `[platform] profile` in
   `instance.toml`: `custom` (default, uses the instance's `platform.toml`),
-  `advanced` (the simulator's complete standard profile), `u74`, `c908` or
-  `c908-full` (reference files
-  `platforms/reference/server/riscv-virt-<profile>.{toml,dtb}` from the simulator
-  source). `build` copies the selected manifest to `bin/<manifest>` and the DTB
-  to `bin/<dtb>`; `start` uses those by default, and `RHETSIM_MANIFEST` /
+  `advanced` (the simulator's complete standard profile), `u74` or
+  `c908-full`. Reference profiles resolve to a machine directory in the
+  simulator source (`platforms/reference/embedded/riscv-virt`,
+  `embedded/visionfive2`, `embedded/k230`, or `server/riscv-virt-advanced`);
+  `build` flattens the machine to `bin/<manifest>` and copies its SoC DTB to
+  `bin/<dtb>`. `start` uses those by default, and `RHETSIM_MANIFEST` /
   `RHETSIM_DTB` still override. Change the profile with `./run.sh update` after
   editing the definition, then rebuild.
 - The boot target comes from `[run] boot` in `instance.toml`: `platform`
@@ -112,11 +113,11 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   its own root port (`00:04.0`, `00:08.0`, ...); the first uses INTx base
   PLIC 32, the second 36, and so on. The DTB describes no MSI controller, so
   guests use legacy INTx.
-- The simulator source also ships layered SoC / Board / Machine compositions
-  under `platforms/reference/server/topology/` (`riscv-virt`, `advanced`,
-  `k230`, `visionfive2`). Dev-platform builds still materialize the flat
-  profile manifest; a layered machine is resolved when its TOML is passed
-  directly to the simulator.
+- The simulator source ships layered SoC / Board / Machine machines under
+  `platforms/reference/{embedded,server}/` (`riscv-virt`, `visionfive2`,
+  `k230`, `riscv-virt-advanced`). Dev-platform builds flatten the selected
+  `machine.toml` into the instance manifest; a layered machine can also be
+  passed directly to the simulator.
 - For a QEMU-style boot, `rhetsim-cli -machine virt -m 64M -smp 2 -bios ...
   -kernel ... -initrd ... -nographic` builds the manifest from presets and
   generates the DTB; see the simulator's `docs/quick-mode.md`.
@@ -349,9 +350,9 @@ Spike lacks Sdtrig triggers, stores the instruction word in `mtval` for illegal
 instructions, honours writes that clear bits in `misa`, and its `time` CSR does
 not advance in the default configuration.
 
-`test boot-matrix` boots every CPU profile (`custom`, `u74`, `c908`,
-`c908-full`, `advanced`) with the reference manifest/DTB from the simulator
-source tree and checks each run for:
+`test boot-matrix` boots every CPU profile (`custom`, `u74`, `c908-full`,
+`advanced`) with the reference machine/DTB from the simulator source tree and
+checks each run for:
 
 - the `Linux version` and `RHETSIM_INIT_*` markers,
 - two-CPU `/proc/interrupts` snapshots whose PLIC and local-interrupt counts are
@@ -360,10 +361,12 @@ source tree and checks each run for:
   `env/configs/golden/boot/<profile>.txt`,
 - an interactive shell (`RHETSIM_SHELL_OK` and the `/proc/cpuinfo` ISA line).
 
-New reference profiles come from
-`platforms/reference/server/riscv-virt-<profile>.toml|dtb` in the instance
-worktree. The `custom` profile always runs the instance's own manifest with the
-reference `riscv-virt.dtb`, independent of the profile the instance selected.
+New reference profiles resolve to machine directories in the instance
+worktree: `embedded/riscv-virt`, `embedded/visionfive2` (u74),
+`embedded/k230` (c908-full) and `server/riscv-virt-advanced`, each with its
+SoC files under `soc/`. The `custom` profile always runs the instance's own
+manifest with the reference `riscv-virt` SoC DTB, independent of the profile
+the instance selected.
 Pass `--profiles "custom u74"` to narrow the matrix, `--no-shell` to
 skip the interactive check, and `--update-golden` to refresh signatures after an
 intentional boot change. CI runs the full matrix nightly and on pull requests that
