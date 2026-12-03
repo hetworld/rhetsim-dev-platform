@@ -6,7 +6,7 @@
 - [Initramfs setup](initramfs-setup.md) — BusyBox init.sh source path and kernel config/backup state
 - [Soft-float BusyBox toolchain](softfloat-busybox-toolchain.md) — rv64ima lp64 musl sysroot, patched specs/libgcc, build script
 - [Dev-platform architecture](dev-platform-architecture.md) — planned dev-platform vs software-dev-platform split, decisions, open questions
-- [Dev-platform layout](dev-platform-layout.md) — final repo layout, instance model, patch layering and build conventions
+- [Dev-platform layout](dev-platform-layout.md) — final repo layout (incl. the platform `software/` tree), instance model, patch layering and build conventions
 - [JIT performance tuning](jit-perf-tuning.md) — tiering 24.2s→3.1s, fast TLB, negative chaining/opt/tier-up/page-level experiments
 - [JIT experiment branches](jit-branches.md) — live page-level branch; lost chaining/opt/tier-up refs; merged task branches
 - [MTTCG](mttcg.md) — free-running hart threads, div work clock, safe/fast DRAM, 4/8-hart scaling, integer benchmark

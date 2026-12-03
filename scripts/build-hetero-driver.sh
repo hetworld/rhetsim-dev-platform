@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Build the heterogeneous RISC-V SoC guest driver package.
 #
-# The package lives in the rhetsim repository so its UAPI and the device model
-# are versioned together. This script copies the package into a
-# content-addressed cache and builds there; it never writes build outputs into
-# the rhetsim source tree.
+# The driver package lives in the platform software tree. Its UAPI header is
+# the ABI contract owned by the device model and is taken from the pinned
+# rhetsim checkout. This script copies the package into a content-addressed
+# cache, injects the header and builds there; it never writes build outputs
+# into `software/` or `repos/`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,7 +13,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/scripts/lib/common.sh"
 
 RHETSIM_SRC="${RHETSIM_SRC:-$REPOS_DIR/rhetsim}"
-SRC="$RHETSIM_SRC/software/hetero/guest"
+SRC="$ROOT/software/hetero/guest"
+UAPI="$RHETSIM_SRC/components/accel/rhetsim-accel-riscv-soc/uapi/hetero_uapi.h"
 HETERO_CC="${HETERO_CC:-$(command -v gcc-12 2>/dev/null || command -v gcc 2>/dev/null || true)}"
 KDIR="${KDIR:-/lib/modules/$(uname -r)/build}"
 EXAMPLE_ONLY=0
@@ -35,7 +37,7 @@ while [ $# -gt 0 ]; do
 done
 
 require_dir "$SRC"
-require_file "$SRC/hetero_uapi.h"
+require_file "$UAPI"
 require_file "$SRC/Makefile"
 require_file "$SRC/hetero_pci.c"
 require_file "$SRC/examples/hetero-test.c"
@@ -64,6 +66,7 @@ done < <(find "$SRC" -type f \
     -not -name '*.cmd' -not -name 'hetero-test' -not -name 'uapi_assert' \
     -not -name 'Module.symvers' -not -name 'modules.order' \
     -not -path '*/.tmp_versions/*' | sort)
+inputs+=("uapi/hetero_uapi.h:$(sha256_of "$UAPI")")
 if [ "$build_module" -eq 1 ]; then
     kdir_id="$(readlink -f "$KDIR")"
 else
@@ -90,6 +93,7 @@ fi
 rm -rf "$out_dir"
 mkdir -p "$src_dir"
 cp -a "$SRC"/. "$src_dir"/
+cp -f "$UAPI" "$src_dir/hetero_uapi.h"
 # A previous manual build in the source tree must not leak into the cache.
 rm -f "$src_dir/hetero-test" "$src_dir/uapi_assert" "$src_dir/hetero_pci.ko" \
     "$src_dir"/*.o "$src_dir"/*.mod "$src_dir"/*.mod.c "$src_dir"/*.cmd \

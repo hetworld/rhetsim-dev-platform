@@ -15,6 +15,9 @@ As of 2026-11-27 the repository `/home/leo/leo/workspace/rhetsim-dev-platform` u
   OpenSBI, Linux, instance, package, tests.
 - `tools/` — optional maintainer tooling: `toolchain/` (soft-float sysroot) and
   `initramfs/` (BusyBox rebuild). Not part of `./run.sh build`.
+- `software/` — guest and bare-metal software: `hetero/firmware/` (endpoint
+  firmware the simulator loads at runtime) and `hetero/guest/` (guest PCI
+  driver). The UAPI header stays in rhetsim with the device model.
 - `repos/` — canonical component clones (gitignored); instance `src/` entries are
   git worktrees of these.
 - `workspace/` — gitignored: `shared/{build,resources,toolchain,images}`, `dist/`,

@@ -161,8 +161,8 @@ X86_SMOKE_M5D_DIR="$M5D" X86_SMOKE_VDPA=1 \
   X86_SMOKE_REQUIRE_DRIVER=1 ./run.sh test x86 --sim <cli> --keep
 
 # 额外
-cd "$SIM/software/hetero/firmware" && ./build.sh --check
-./run.sh test smoke
+cd /home/leo/leo/workspace/rhetsim-dev-platform/software/hetero/firmware && ./build.sh --check
+cd /home/leo/leo/workspace/rhetsim-dev-platform && ./run.sh test smoke
 ```
 
 日志断言：

@@ -8,6 +8,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=scripts/lib/common.sh
 source "$ROOT/scripts/lib/common.sh"
 
+# Bare-metal endpoint firmware lives in the platform software tree.
+export RHETSIM_RISCV_SOC_FIRMWARE="${RHETSIM_RISCV_SOC_FIRMWARE:-$ROOT/software/hetero/firmware/hetero.bin}"
+
 KERNEL_ARG="${RHETSIM_X86_KERNEL:-}"
 SIM_ARG="${RHETSIM_X86_SIM:-}"
 RNG_MODULE="${RHETSIM_X86_RNG_MODULE:-}"
@@ -554,29 +557,24 @@ echo RHETSIM_X86_SMOKE_DONE
 INIT
 chmod 755 "$WORK/rootfs/init"
 
-# Build and stage the guest driver package from the rhetsim checkout. The
-# package owns the UAPI; the smoke test never embeds a second copy of it.
+# Build and stage the guest driver package from the platform software tree.
+# Its UAPI header comes from the pinned rhetsim checkout.
 HAVE_HETERO=0
 HAVE_HETERO_MOD=0
 HETERO_DIR=""
-HETERO_SRC="${RHETSIM_SRC:-}"
-if [ -z "$HETERO_SRC" ] && [ -d "$WORKSPACE_DIR/instances/$DEFAULT_INSTANCE/src/rhetsim/software/hetero/guest" ]; then
-    HETERO_SRC="$WORKSPACE_DIR/instances/$DEFAULT_INSTANCE/src/rhetsim"
-fi
-if [ -z "$HETERO_SRC" ]; then
-    HETERO_SRC="$REPOS_DIR/rhetsim"
-fi
-if [ ! -d "$HETERO_SRC/software/hetero/guest" ]; then
+HETERO_SRC="$ROOT/software/hetero/guest"
+if [ ! -d "$HETERO_SRC" ]; then
     if [ "$REQUIRE_DRIVER" -eq 1 ]; then
-        die "hetero driver package missing at $HETERO_SRC/software/hetero/guest"
+        die "hetero driver package missing at $HETERO_SRC"
     fi
-    log "SKIP: hetero driver package missing at $HETERO_SRC/software/hetero/guest"
+    log "SKIP: hetero driver package missing at $HETERO_SRC"
 else
     driver_args=()
     if [ "$REQUIRE_DRIVER" -eq 0 ]; then
         driver_args+=(--allow-missing-headers)
     fi
-    if HETERO_DIR="$(RHETSIM_SRC="$HETERO_SRC" "$ROOT/scripts/build-hetero-driver.sh" \
+    if HETERO_DIR="$(RHETSIM_SRC="${RHETSIM_SRC:-$REPOS_DIR/rhetsim}" \
+        "$ROOT/scripts/build-hetero-driver.sh" \
         "${driver_args[@]}" 2>"$WORK/hetero-build.log")"; then
         if [ -x "$HETERO_DIR/hetero-test" ]; then
             cp "$HETERO_DIR/hetero-test" "$WORK/rootfs/hetero-test"

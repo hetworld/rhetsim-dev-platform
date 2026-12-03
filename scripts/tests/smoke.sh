@@ -28,6 +28,10 @@ for f in \
     scripts/build-bench.sh \
     scripts/build-bench-initramfs.sh \
     scripts/build-hetero-driver.sh \
+    software/README.md \
+    software/hetero/firmware/hetero.bin \
+    software/hetero/guest/Makefile \
+    software/hetero/guest/hetero_pci.c \
     scripts/build-inner-os.sh \
     tools/inner-os/inner.dts \
     tools/inner-os/m5d-service.c \

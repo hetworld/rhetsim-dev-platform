@@ -317,7 +317,7 @@ quick boot also asserts `PCIe Root Port` and `PCIe Endpoint` in dmesg. A
 heterogeneous boot (`--riscv-soc`, quick and manifest) maps the RISC-V SoC
 BAR and asserts the four hart slots and the doorbell echo. The M5-B inner bundle is built by `scripts/build-inner-os.sh` and cached
 under `workspace/shared/inner-os/<id>`; the M5-A hetero guest
-driver is now built from rhetsim `software/hetero/guest/` through
+driver is now built from the dev-platform `software/hetero/guest/` through
 `scripts/build-hetero-driver.sh` (content-addressed under
 `workspace/shared/guest-drivers/<id>`), and the boot runs `ring`, `ioctl`,
 `dma`, `batch` and `inner`; a private image copy adds a hetero reboot boot

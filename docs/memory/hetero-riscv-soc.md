@@ -142,9 +142,11 @@ BAR0 +0x150:
   0, and WFI is woken by the PLIC context line. Four independent 16 KiB
   stacks live in the low 1 MiB (`0x800f_f000 - hart*0x4000`), outside the
   DMA-safe area.
-- `software/hetero/firmware/build.sh` compiles `hetero.c`/`start.S` with `link.ld` and
-  writes the committed `hetero.bin` (1712 bytes at M5-A); the Rust device
-  embeds it with `include_bytes!`. `build.sh --check` verifies the blob.
+- The dev-platform `software/hetero/firmware/build.sh` compiles
+  `hetero.c`/`start.S` with `link.ld` and writes the committed `hetero.bin`
+  (1712 bytes at M5-A); `build.sh --check` verifies the blob. The device model
+  loads the image at runtime (`--riscv-soc-firmware` /
+  `RHETSIM_RISCV_SOC_FIRMWARE`, manifest `riscv_soc_firmware`).
 
 ## Inner OpenSBI/Linux mode (M5-B)
 
@@ -218,11 +220,12 @@ must program the table before enabling MSI-X.
 
 ## Firmware
 
-`software/hetero/firmware/hetero.c` (with
-`start.S` and `link.ld`) is built by `software/hetero/firmware/build.sh`, converted with
-`objcopy -O binary` and committed as `hetero.bin`;
-`include_bytes!("../../../../software/hetero/firmware/hetero.bin")` embeds it. With the hart ID in
-a0 every hart initializes its queue metadata and PLIC context, sets
+The dev-platform `software/hetero/firmware/hetero.c` (with `start.S` and
+`link.ld`) is built by `software/hetero/firmware/build.sh`, converted with
+`objcopy -O binary` and committed as `hetero.bin`; the device model loads it
+at runtime from `RiscvSocOptions::firmware` (CLI `--riscv-soc-firmware`,
+`RHETSIM_RISCV_SOC_FIRMWARE`, or manifest `riscv_soc_firmware`). With the
+hart ID in a0 every hart initializes its queue metadata and PLIC context, sets
 `mie.MEIE`, clears `mstatus.MIE`, and publishes 1 at
 `shared + 0x10 + 8*hart`. Hart 0 waits for the other slots, writes
 `0x52534f44` ("RSOD") at `shared + 0`, and rings vector 0; harts 0-3 then
@@ -254,11 +257,12 @@ current tail; the ring test reads the counters instead of assuming zero.
 
 ## Guest driver package (M4/M5)
 
-The driver and UAPI live in rhetsim
-`software/hetero/guest/` so they version with the device:
+The driver lives in the dev-platform `software/hetero/guest/`; the UAPI
+header is the ABI contract and lives with the device model in rhetsim
+`components/accel/rhetsim-accel-riscv-soc/uapi/hetero_uapi.h`:
 
 ```text
-hetero_uapi.h          register/ring/DMA/queue/whitelist/ioctl ABI
+hetero_uapi.h          register/ring/DMA/queue/whitelist/ioctl ABI (rhetsim)
 hetero_pci.c           hetero_pci.ko, /dev/hetero
 examples/hetero-test.c ring|ioctl|dma|batch|inner
 tests/uapi_assert.c     compile-time ABI checks
@@ -266,9 +270,9 @@ Makefile, README.md
 ```
 
 `scripts/build-hetero-driver.sh` copies the package to
-`workspace/shared/guest-drivers/<id>/` and builds there; it never writes into
-the rhetsim tree. `RHETSIM_SRC`, `HETERO_CC` and `KDIR` override the source,
-compiler and kernel build tree. `--example-only`/`--allow-missing-headers`
+`workspace/shared/guest-drivers/<id>/`, injects the UAPI header from the
+pinned rhetsim checkout (`RHETSIM_SRC`) and builds there; it never writes into
+`repos/`. `HETERO_CC` and `KDIR` override the compiler and kernel build tree. `--example-only`/`--allow-missing-headers`
 build the user-space parts without the module; the default is fail-fast.
 
 UAPI (ioctl magic `'H'`):

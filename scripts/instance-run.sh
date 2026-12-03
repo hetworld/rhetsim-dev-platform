@@ -80,6 +80,9 @@ ws="$(instance_workspace "$INSTANCE")"
 load_instance_env "$INSTANCE"
 
 machine_type="$(instance_machine_type "$INSTANCE")"
+if [ "$machine_type" = "x86-kvm" ]; then
+    export RHETSIM_RISCV_SOC_FIRMWARE="${RHETSIM_RISCV_SOC_FIRMWARE:-$ROOT/software/hetero/firmware/hetero.bin}"
+fi
 if [ "$machine_type" = "x86-kvm" ] &&
     [ "$(instance_machine_tmux "$INSTANCE")" != "false" ] &&
     [ "${RHETSIM_NO_TMUX:-0}" != "1" ] && [ -t 1 ]; then

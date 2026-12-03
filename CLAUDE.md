@@ -15,6 +15,8 @@
 - `scripts/` — executable orchestration for the default platform build.
 - `tools/` — optional maintainer tooling (toolchain/initramfs rebuilds); not part
   of `./run.sh build`.
+- `software/` — guest and bare-metal software (endpoint firmware, guest PCI
+  driver); not part of the simulator.
 - `repos/` — fetched component sources and worktree parent (gitignored, never commit).
 - `workspace/` — instances and build artifacts (gitignored, never commit).
 - `sdk/` — SDK layout contract, consumer examples and SDK-side scripts.

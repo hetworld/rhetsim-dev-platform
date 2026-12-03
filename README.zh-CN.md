@@ -17,6 +17,7 @@
 env/        声明式环境定义（版本、配置、补丁、实例）
 scripts/    可执行编排（构建、实例、打包、测试）
 tools/      可选维护工具（工具链、initramfs 重建）
+software/   客户机/裸机软件（端点固件、客户机驱动）
 repos/      拉取的组件源码（gitignored；worktree 母体）
 workspace/  实例与构建产物（gitignored）
 sdk/        SDK 契约、示例和消费端脚本

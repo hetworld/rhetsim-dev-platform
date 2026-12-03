@@ -22,6 +22,7 @@ initramfs, run isolated instances, and package SDK bundles for
 env/        declarative environment definitions (versions, configs, patches, instances)
 scripts/    executable orchestration (build, instance, package, tests)
 tools/      optional maintainer tooling (toolchain, initramfs rebuild)
+software/   guest/bare-metal software (endpoint firmware, guest driver)
 repos/      fetched component sources (gitignored; worktree parent)
 workspace/  instances and build artifacts (gitignored)
 sdk/        SDK contract, examples and consumer scripts

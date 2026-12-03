@@ -12,6 +12,7 @@ run.sh      single command entry: fetch/create/build/start/sdk/test/...
 env/        declarative inputs: versions, configs, patches, instance definitions
 scripts/    executable orchestration: fetch, build, instance, package, tests
 tools/      optional maintainer tooling: toolchain and initramfs rebuilds
+software/   guest/bare-metal software: endpoint firmware and guest PCI driver
 repos/      canonical component clones and worktree parent (gitignored)
 workspace/  instances, shared build cache/resources, logs and release artifacts
 sdk/        SDK layout contract, consumer examples and SDK-side scripts
