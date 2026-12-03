@@ -1,4 +1,8 @@
-# Current plan and progress (2026-12-01)
+# Current plan and progress (2026-12-01, updated 2026-12-03)
+
+> 2026-12-03 update: rhetsim pin is `6cfeb90`; the instances were renamed to
+> `riscv-virt` and `x86-kvm-dpu`. The platform roadmap is archived in
+> [[simulator-platform-roadmap]].
 
 ## Snapshot (2026-12-01)
 
