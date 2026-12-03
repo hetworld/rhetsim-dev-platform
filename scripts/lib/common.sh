@@ -142,7 +142,8 @@ print(json.load(open(sys.argv[1])).get("platform_profile", ""))' "$file" 2>/dev/
 platform_stem() {
     case "$1" in
         custom) printf 'riscv-virt' ;;
-        advanced|u74|c908-full) printf 'riscv-virt-%s' "$1" ;;
+        advanced) printf 'riscv-virt-advanced' ;;
+        u74|c908-full) printf '%s' "$1" ;;
         *) die "unknown platform profile '$1' (expected custom, advanced, u74 or c908-full)" ;;
     esac
 }

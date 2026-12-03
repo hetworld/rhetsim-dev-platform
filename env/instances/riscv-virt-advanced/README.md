@@ -14,10 +14,14 @@ The instance boots the distribution image declared in `[distro]` by default;
 ```bash
 ./run.sh create riscv-virt-advanced
 ./run.sh build riscv-virt-advanced
-./run.sh start riscv-virt-advanced            # distribution image
-./run.sh start riscv-virt-advanced --platform # built platform Image + initramfs
-./run.sh test boot riscv-virt-advanced        # platform boot markers
+./run.sh start riscv-virt-advanced --steps 4000000000  # distribution image
+./run.sh start riscv-virt-advanced --platform          # built platform Image + initramfs
+./run.sh test boot riscv-virt-advanced                 # platform boot markers
 ```
+
+The distribution kernel needs a larger step budget than the CLI default
+(100M); the command above uses 4B steps and reaches the root shell in about
+a minute. The platform boot test uses the default budget.
 
 At build time the simulator flattens
 `platforms/reference/server/riscv-virt-advanced/machine.toml` into
