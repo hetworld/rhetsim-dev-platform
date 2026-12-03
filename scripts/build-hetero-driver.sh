@@ -12,7 +12,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/scripts/lib/common.sh"
 
 RHETSIM_SRC="${RHETSIM_SRC:-$REPOS_DIR/rhetsim}"
-SRC="$RHETSIM_SRC/components/accel/rhetsim-accel-riscv-soc/guest"
+SRC="$RHETSIM_SRC/software/hetero/guest"
 HETERO_CC="${HETERO_CC:-$(command -v gcc-12 2>/dev/null || command -v gcc 2>/dev/null || true)}"
 KDIR="${KDIR:-/lib/modules/$(uname -r)/build}"
 EXAMPLE_ONLY=0

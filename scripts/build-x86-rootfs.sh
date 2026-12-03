@@ -74,7 +74,7 @@ fi
 
 if [ "$WITH_HETERO" -eq 1 ]; then
     hetero_src="${RHETSIM_SRC:-$REPOS_DIR/rhetsim}"
-    if [ -d "$hetero_src/components/accel/rhetsim-accel-riscv-soc/guest" ]; then
+    if [ -d "$hetero_src/software/hetero/guest" ]; then
         if driver_dir="$(RHETSIM_SRC="$hetero_src" "$ROOT/scripts/build-hetero-driver.sh" \
             --allow-missing-headers 2>/dev/null | tail -n1)" && [ -n "$driver_dir" ]; then
             cp -f "$driver_dir/hetero-test" "$root/hetero-test"
@@ -86,7 +86,7 @@ if [ "$WITH_HETERO" -eq 1 ]; then
             warn "hetero driver package could not be built; baremetal scenario will be limited"
         fi
     else
-        warn "hetero driver package not found at $hetero_src/components/accel/rhetsim-accel-riscv-soc/guest"
+        warn "hetero driver package not found at $hetero_src/software/hetero/guest"
     fi
 fi
 

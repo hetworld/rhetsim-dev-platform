@@ -560,17 +560,17 @@ HAVE_HETERO=0
 HAVE_HETERO_MOD=0
 HETERO_DIR=""
 HETERO_SRC="${RHETSIM_SRC:-}"
-if [ -z "$HETERO_SRC" ] && [ -d "$WORKSPACE_DIR/instances/$DEFAULT_INSTANCE/src/rhetsim/components/accel/rhetsim-accel-riscv-soc/guest" ]; then
+if [ -z "$HETERO_SRC" ] && [ -d "$WORKSPACE_DIR/instances/$DEFAULT_INSTANCE/src/rhetsim/software/hetero/guest" ]; then
     HETERO_SRC="$WORKSPACE_DIR/instances/$DEFAULT_INSTANCE/src/rhetsim"
 fi
 if [ -z "$HETERO_SRC" ]; then
     HETERO_SRC="$REPOS_DIR/rhetsim"
 fi
-if [ ! -d "$HETERO_SRC/components/accel/rhetsim-accel-riscv-soc/guest" ]; then
+if [ ! -d "$HETERO_SRC/software/hetero/guest" ]; then
     if [ "$REQUIRE_DRIVER" -eq 1 ]; then
-        die "hetero driver package missing at $HETERO_SRC/components/accel/rhetsim-accel-riscv-soc/guest"
+        die "hetero driver package missing at $HETERO_SRC/software/hetero/guest"
     fi
-    log "SKIP: hetero driver package missing at $HETERO_SRC/components/accel/rhetsim-accel-riscv-soc/guest"
+    log "SKIP: hetero driver package missing at $HETERO_SRC/software/hetero/guest"
 else
     driver_args=()
     if [ "$REQUIRE_DRIVER" -eq 0 ]; then

@@ -142,7 +142,7 @@ BAR0 +0x150:
   0, and WFI is woken by the PLIC context line. Four independent 16 KiB
   stacks live in the low 1 MiB (`0x800f_f000 - hart*0x4000`), outside the
   DMA-safe area.
-- `firmware/build.sh` compiles `hetero.c`/`start.S` with `link.ld` and
+- `software/hetero/firmware/build.sh` compiles `hetero.c`/`start.S` with `link.ld` and
   writes the committed `hetero.bin` (1712 bytes at M5-A); the Rust device
   embeds it with `include_bytes!`. `build.sh --check` verifies the blob.
 
@@ -218,10 +218,10 @@ must program the table before enabling MSI-X.
 
 ## Firmware
 
-`components/accel/rhetsim-accel-riscv-soc/firmware/hetero.c` (with
-`start.S` and `link.ld`) is built by `firmware/build.sh`, converted with
+`software/hetero/firmware/hetero.c` (with
+`start.S` and `link.ld`) is built by `software/hetero/firmware/build.sh`, converted with
 `objcopy -O binary` and committed as `hetero.bin`;
-`include_bytes!("../firmware/hetero.bin")` embeds it. With the hart ID in
+`include_bytes!("../../../../software/hetero/firmware/hetero.bin")` embeds it. With the hart ID in
 a0 every hart initializes its queue metadata and PLIC context, sets
 `mie.MEIE`, clears `mstatus.MIE`, and publishes 1 at
 `shared + 0x10 + 8*hart`. Hart 0 waits for the other slots, writes
@@ -255,7 +255,7 @@ current tail; the ring test reads the counters instead of assuming zero.
 ## Guest driver package (M4/M5)
 
 The driver and UAPI live in rhetsim
-`components/accel/rhetsim-accel-riscv-soc/guest/` so they version with the device:
+`software/hetero/guest/` so they version with the device:
 
 ```text
 hetero_uapi.h          register/ring/DMA/queue/whitelist/ioctl ABI

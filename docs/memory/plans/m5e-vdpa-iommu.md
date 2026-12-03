@@ -161,7 +161,7 @@ X86_SMOKE_M5D_DIR="$M5D" X86_SMOKE_VDPA=1 \
   X86_SMOKE_REQUIRE_DRIVER=1 ./run.sh test x86 --sim <cli> --keep
 
 # 额外
-cd "$SIM/components/accel/rhetsim-accel-riscv-soc/firmware" && ./build.sh --check
+cd "$SIM/software/hetero/firmware" && ./build.sh --check
 ./run.sh test smoke
 ```
 
