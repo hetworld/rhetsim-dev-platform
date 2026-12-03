@@ -30,6 +30,9 @@ docs/       architecture/build/SDK/release docs and docs/memory/
 .claude/    project skills and shared Claude settings
 ```
 
+Here `tools/` is optional maintainer tooling; the rhetsim repository's
+`tools/` holds the simulator's product entry points instead.
+
 `env/` is the only place where build inputs are defined. `scripts/` turns those
 definitions into artifacts under `workspace/`. Nothing under `repos/` or
 `workspace/` is ever committed.

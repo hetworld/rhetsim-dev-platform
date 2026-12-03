@@ -25,6 +25,8 @@ docs/       架构/构建/SDK/发布文档以及 docs/memory/ 知识库
 .claude/    项目 skill 和共享 Claude 配置
 ```
 
+这里的 `tools/` 是可选的维护工具；rhetsim 仓库的 `tools/` 是模拟器产品入口。
+
 构建输入只放在 `env/`；`scripts/` 把定义变成 `workspace/` 下的产物。`repos/` 和
 `workspace/` 永远不提交。
 
