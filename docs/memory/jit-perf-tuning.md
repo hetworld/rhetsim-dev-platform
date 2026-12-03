@@ -24,7 +24,7 @@ Current platform harness (2026-11-27): `./run.sh bench --runs 1` with the extern
 kernel measured 23.6s / 113.4M steps / ~4.8M steps/s; hart 0: `execs=9.1M compiles=132k
 invalidations=247`. The harness captures the stderr counters and reports steps/s per run.
 
-Changes live in `components/cpu/rhetsim-cpu-riscv/src/cpu.rs` and `jit.rs`, committed on `dev` as `68efa75` (2026-11-26, pushed). The `--no-jit` CLI flag was committed earlier in `8de7816`.
+Changes live in `components/cpu/rhetsim-cpu-riscv/src/cpu.rs` and the JIT (originally `components/cpu/rhetsim-cpu-riscv/src/jit.rs`, now `crates/rhetsim-tcg/src/frontends/riscv/jit.rs`), committed on `dev` as `68efa75` (2026-11-26, pushed). The `--no-jit` CLI flag was committed earlier in `8de7816`.
 
 2026-11-30 tiering (rhetsim `43c3b6c`): interpret a block start until it has
 been seen `RHETSIM_JIT_HOT` times (default 64), then compile it;
