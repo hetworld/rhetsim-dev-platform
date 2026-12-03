@@ -255,7 +255,7 @@ current tail; the ring test reads the counters instead of assuming zero.
 ## Guest driver package (M4/M5)
 
 The driver and UAPI live in rhetsim
-`tools/guest-drivers/hetero/` so they version with the device:
+`components/accel/rhetsim-accel-riscv-soc/guest/` so they version with the device:
 
 ```text
 hetero_uapi.h          register/ring/DMA/queue/whitelist/ioctl ABI
