@@ -18,3 +18,4 @@
 - [Hetero SoC instance](hetero-soc-instance.md) — x86-kvm-dpu instance: default AlmaLinux + RISC-V DPU distro boot with the self-built inner Linux and M5-D service, plus the built M5 scenarios, tmux outer/inner consoles, inner UART keyboard FIFO, validation and commit map
 - [M5-E plan archive](plans/m5e-vdpa-iommu.md) — original IOMMU/vDPA plan with outcome and corrections (type 23/1af4:1057, split request chain)
 - [Simulator platform roadmap](plans/simulator-platform-roadmap.md) — 2026-12-03: composable component contracts + fidelity levels + AI validation infrastructure; P0/P1/P2 backlog
+- [Pull latest means platform repo too](pull-latest-platform-repo.md) — fetch/pull rhetsim-dev-platform before ./run.sh fetch; remote may already contain the pin/rename
