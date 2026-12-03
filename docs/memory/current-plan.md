@@ -7,8 +7,9 @@
 >
 > The composable-component P0 has started: A1 (component descriptors) and A2
 > (generic Realizer assembly for the flat CLI path) landed in rhetsim
-> `75fa424`, and IRQ/PCIe bus wiring followed in `1074e4c`. Next: migrate the
-> RISC-V/x86 boot paths to the Realizer and adapt PLIC/GICv3 as sink handles.
+> `75fa424`; IRQ/PCIe bus wiring followed in `1074e4c`, the PLIC sink and the
+> reference `uart0`->`plic0` IRQ bus in `c98f904`. Next: GICv3 sink, A4 bus
+> injection (map addressable units), then migrate the RISC-V/x86 boot paths.
 >
 > 2026-12-03 update: the instances were renamed to `riscv-virt` and
 > `x86-kvm-dpu`. The platform roadmap is archived in
