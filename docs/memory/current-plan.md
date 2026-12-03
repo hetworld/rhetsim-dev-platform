@@ -1,7 +1,13 @@
-# Current plan and progress (2026-12-01, updated 2026-12-03)
+# Current plan and progress (2026-12-01, updated 2026-12-04)
 
-> 2026-12-03 update: rhetsim pin is `6cfeb90`; the instances were renamed to
-> `riscv-virt` and `x86-kvm-dpu`. The platform roadmap is archived in
+> 2026-12-04 update: released `v0.2.0` — rhetsim `16e0f4a`, platform `6faaabf`.
+> Validated: `riscv-virt`, `x86-kvm-dpu` (virtio/inner/vdpa), workspace tests,
+> x86 smoke, boot matrix, SMP; `riscv-virt-advanced` platform and distro boot
+> (`--steps 4000000000`). No SDK bundle in this release. Next is the
+> composable-component P0 (A1/A2) from [[simulator-platform-roadmap]].
+>
+> 2026-12-03 update: the instances were renamed to `riscv-virt` and
+> `x86-kvm-dpu`. The platform roadmap is archived in
 > [[simulator-platform-roadmap]].
 
 ## Snapshot (2026-12-01)
