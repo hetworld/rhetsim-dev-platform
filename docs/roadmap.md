@@ -139,7 +139,7 @@ device models from M1–M4.
   `-bios/-kernel/-initrd/-dtb/-append/-nographic`. The flat manifest is built
   from presets and a matching DTB is generated.
 - [x] New `rhetsim-fdt` crate (lossless FDT tree, DTS printer, `/chosen`
-  patcher) and `DtbBuilder` in `rhetsim-platform`.
+  patcher) and `DtbBuilder` in `rhetsim-dtb`.
 - [x] External-DTB validation (CPU count, memory size, initrd properties) and
   `-append` patching.
 - [x] Migration path: `--print-manifest`, `--print-dtb`, `--dtb-out`.
