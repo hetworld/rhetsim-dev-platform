@@ -252,6 +252,15 @@ unmerged.
 - 4-hart ST/fast 5/5 and safe 2/2; 8-hart ST/fast 3/3; the five-profile MTTCG
   matrix passes with `div`; 2/4-hart atomics pass.
 
+2026-12-04 TCG engine refactor (rhetsim `55a616d`): TB cache, tiering and
+dispatch moved into `rhetsim-tcg`'s `TcgEngine`; the RISC-V JIT is now a
+frontend behind `TcgFrontend`/`TcgHostBackend`. Compute benchmark
+(`./run.sh bench --compute --runs 3`): JIT median **1038 ms**, interpreter
+(`--no-jit`) median **8549 ms** (~8.2x). JIT stats: execs=54.15M,
+compiles=11.7k, compile=133.5 ms, fast_hits=53.67M, fast_misses=8.01M,
+hot=64, tier_skips=7.54M. This is within the pre-refactor 1.0-1.25 s
+run-to-run range; no measurable regression.
+
 Remaining ideas, roughly by value: a persistent-worker intbench to measure
 exact compute throughput across rounds; long TBs + chaining are blocked on the
 chain>=64 hang and had only ~4% upside at chain=16. MTTCG slice tuning is done
