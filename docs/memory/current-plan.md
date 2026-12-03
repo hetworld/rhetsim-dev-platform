@@ -3,8 +3,11 @@
 > 2026-12-04 update: released `v0.2.0` — rhetsim `16e0f4a`, platform `6faaabf`.
 > Validated: `riscv-virt`, `x86-kvm-dpu` (virtio/inner/vdpa), workspace tests,
 > x86 smoke, boot matrix, SMP; `riscv-virt-advanced` platform and distro boot
-> (`--steps 4000000000`). No SDK bundle in this release. Next is the
-> composable-component P0 (A1/A2) from [[simulator-platform-roadmap]].
+> (`--steps 4000000000`). No SDK bundle in this release.
+>
+> The composable-component P0 has started: A1 (component descriptors) and A2
+> (generic Realizer assembly for the flat CLI path) landed in rhetsim
+> `75fa424`; IRQ/PCIe wiring and migrating the RISC-V/x86 boot paths are next.
 >
 > 2026-12-03 update: the instances were renamed to `riscv-virt` and
 > `x86-kvm-dpu`. The platform roadmap is archived in
