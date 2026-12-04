@@ -11,6 +11,10 @@ metadata:
 > 状态：**草案**。P1 N1 的冻结目标；确认后版本号升为 v0.1 final，后续只加不改。
 > 形态：`riscv-virt` 上的 MMIO platform device；`k230` 为 NPU 参考板；
 > 固件从 Linux 侧开始，不做裸机/RTOS MCU 固件；P1 不做 PCIe NPU。
+>
+> 2026-12-05：平台设备/DT 与 KMD/UAPI 脚手架已落地
+> （`software/npu/uapi/npu_uapi.h`、`software/npu/kmd/npu.c`）。guest
+> `rv64imac_defconfig` 仍为 `CONFIG_MODULES=n`，KMD 尚未在 guest 加载。
 
 ## 1. 分层与假设
 

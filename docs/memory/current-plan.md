@@ -76,6 +76,10 @@
   - [x] E1 第一切片（`1277bb7`）：`MemoryModel`/`FenceKind`、`MemBus` fence、
     DMA 完成对 IRQ 可见性、store-buffer litmus；CPU 级 litmus 待后续
 - [ ] N1–N4 NPU 锚点：ABI/功能模型 → Linux 固件/KMD → UMD/runtime/GEMM → 性能模型
+  - [x] N2a 平台设备（`1db94e8`）：`riscv-virt` NPU MMIO/PLIC/DT、CLI 注册、
+    `RealizeCtx` MemBus 注入、Realizer GEMM 测试；启动通过
+  - [x] N2b KMD/UAPI 脚手架：`software/npu/{uapi,kmd}`，host 头文件编译通过；
+    待 module-enabled guest kernel + initramfs 加载路径
   - [x] N1 ABI 草案 [[npu-abi]]（v0.1，待评审）
   - [x] N1 功能模型（`3b5586e`）：MMIO 寄存器/队列/描述符、INT8 GEMM、
     softmax、completion/IRQ、错误路径；GEMM/softmax golden 与队列回绕测试通过
