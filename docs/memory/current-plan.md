@@ -27,7 +27,10 @@
 > fidelity-aware factories in `230888c`, and the GPGPU + DRAM vertical slice in
 > `fdeed13` (`MemoryTiming` latency/bandwidth/queue-depth, `DramTransaction`,
 > analytical SIMT GPGPU model; functional/balanced/accurate models produce the
-> same checksum with explainable durations). Next: C3 checker and E1 baseline.
+> same checksum with explainable durations), and C3/E1 in `7e589dc` (MemBus
+> checker with off/warn/fail modes, `--checker`; Spike baseline frozen at
+> 167/171 with four documented skips and asserted by the test). **P0 feature
+> work is complete**; remaining is the closeout validation/report.
 >
 > 2026-12-03 update: the instances were renamed to `riscv-virt` and
 > `x86-kvm-dpu`. The platform roadmap is archived in
@@ -50,8 +53,10 @@
 - [x] 纵切：GPGPU + DRAM（`fdeed13`）：`MemoryTiming` 延迟/带宽/队列深度、
   `DramTransaction`、GPGPU 分析式 SIMT 模型；功能/balanced/accurate 校验和
   一致，延迟分别为 14/103/110 ns（测试值）
-- [ ] C3 基础 checker
-- [ ] E1 difftest 基线（Spike 已完成；QEMU 待做）
+- [x] C3 基础 checker（`7e589dc`）：未映射/越界/对齐/只读规则，
+  `off|warn|fail` 模式与 `--checker` CLI；未启用时只多一次原子读
+- [x] E1 difftest 基线（`7e589dc`）：Spike 167/171 + 4 个跳过原因冻结并由测试断言；
+  QEMU difftest 待后续
 
 ## Snapshot (2026-12-01)
 

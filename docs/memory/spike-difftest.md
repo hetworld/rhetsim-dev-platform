@@ -22,8 +22,9 @@ ISA string: `rv64gc_zba_zbb_zbc_zbs_svnapot_smrnmi_zicclsm`.
 - `zicclsm`: Spike only executes misaligned data accesses in hardware with
   this extension.
 
-Result: 167/171 tests, 63,592 instructions. The four skips are documented
-implementation-defined differences:
+Result: 167/171 tests, 63,592 instructions. The test asserts the 171 total /
+167 ran / 4 skipped baseline, so a changed test set or skip list fails the
+gate. The four skips are documented implementation-defined differences:
 
 - `rv64mi-p-breakpoint`: Spike has no Sdtrig, so its `tcontrol` write traps.
 - `rv64mi-p-illegal`: illegal-instruction `mtval` is the instruction word in

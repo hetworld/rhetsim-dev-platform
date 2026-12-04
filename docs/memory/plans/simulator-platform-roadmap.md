@@ -94,7 +94,7 @@ hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
 
 ### C. AI 验证基础设施（商业目标）
 
-**状态（2026-12-04）**：未开始；C3 在 P0 范围。
+**状态（2026-12-04）**：C3 完成（`7e589dc`）；C1/C2/C4/C5/C6 待做。
 
 - C1 结构化观测 API：设备状态、MMIO/IRQ/DMA trace、条件断点、因果链。
 - C2 MCP server：agent 的 run/step/query/snapshot/fork。
@@ -116,8 +116,8 @@ hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
 
 ### E. 验证与性能
 
-**状态（2026-12-04）**：Spike 指令级 difftest 已完成；QEMU difftest/benchmark、
-确定性回放待做。
+**状态（2026-12-04）**：E1 完成（`7e589dc`，167/171 基线由测试断言）；
+QEMU difftest/benchmark、确定性回放待做。
 
 - E1 Spike/QEMU difftest：功能等价基线。
 - E2 Benchmark vs QEMU：启动、计算、MTTCG 对比。
@@ -127,7 +127,7 @@ hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
 
 - **P0（0–3 个月，进行中）**：A1/A2/A5、B1/B2/B3、一个纵切
   （GPGPU + DRAM）、C3 基础 checker、E1 基线。当前：A1/A2/A4/A5、
-  B1/B2/B3 和纵切完成；C3/E1 待做。
+  B1/B2/B3、纵切、C3/E1 全部完成；P0 功能工作完成，待收口验证。
   里程碑：同一槽位插两个积木（功能/性能），跑同一用例，功能结果一致、
   延迟可解释。执行细节、工作包与验收标准见 [[p0-dev-plan]]。
 - **P1（3–6 个月）**：RISC-V + NPU 全栈锚点、DPU PF/VF + SR-IOV、
