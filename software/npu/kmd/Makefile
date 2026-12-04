@@ -8,9 +8,11 @@ KDIR ?= /lib/modules/$(shell uname -r)/build
 obj-m := npu.o
 ccflags-y += -I$(src)/../uapi
 
-.PHONY: all clean
+.PHONY: all modules clean
 
-all:
+all: modules
+
+modules:
 	$(MAKE) -C $(KDIR) M=$(CURDIR) modules
 
 clean:

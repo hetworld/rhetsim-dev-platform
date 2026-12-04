@@ -82,6 +82,38 @@ if [ ! -f "$cpio" ]; then
     } > "$resource_dir/manifest.txt"
 fi
 
+# NPU KMD (P1 N2): overlay the module and its loader when the guest kernel
+# supports modules. Kernels without CONFIG_MODULES keep the base initramfs.
+kbuild="$(dirname "$kernel")/build"
+if [ -f "$kbuild/.config" ] && \
+    grep -q '^CONFIG_MODULES=y' "$kbuild/.config"; then
+    npu_dir="$("$ROOT/scripts/build-npu-driver.sh" --kernel-build "$kbuild" | tail -n1)"
+    npu_ko="$npu_dir/npu.ko"
+    npu_query="$npu_dir/npu-query"
+    require_file "$npu_ko"
+    require_file "$npu_query"
+    overlay_id="$(make_build_id "base=$resource_id" \
+        "npu=$(sha256_of "$npu_ko")" \
+        "query=$(sha256_of "$npu_query")" \
+        "script=$(sha256_of "$ROOT/scripts/build-npu-initramfs.sh")")"
+    overlay_dir="$SHARED_DIR/resources/initramfs/$overlay_id"
+    if [ ! -f "$overlay_dir/initramfs.cpio" ]; then
+        mkdir -p "$overlay_dir"
+        "$ROOT/scripts/build-npu-initramfs.sh" \
+            --base "$cpio" --module "$npu_ko" --query "$npu_query" \
+            --out "$overlay_dir/initramfs.cpio" >/dev/null
+        {
+            echo "component=rhetsim-initramfs"
+            echo "resource_id=$overlay_id"
+            echo "base_resource=$resource_id"
+            echo "npu_ko=$(sha256_of "$npu_ko")"
+            echo "mode=npu-overlay"
+        } > "$overlay_dir/manifest.txt"
+    fi
+    cpio="$overlay_dir/initramfs.cpio"
+    resource_id="$overlay_id"
+fi
+
 # Platform manifest and DTB follow the instance's selected profile. A
 # reference profile stages the layered machine as a flat manifest so runs do
 # not depend on the simulator source tree.

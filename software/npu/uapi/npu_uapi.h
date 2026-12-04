@@ -6,8 +6,15 @@
 #ifndef RHETSIM_NPU_UAPI_H
 #define RHETSIM_NPU_UAPI_H
 
+#ifdef __KERNEL__
 #include <linux/types.h>
 #include <linux/ioctl.h>
+#else
+#include <stdint.h>
+#include <sys/ioctl.h>
+typedef uint32_t __u32;
+typedef uint64_t __u64;
+#endif
 
 #define NPU_ABI_VERSION   0x00010000u
 #define NPU_DESCRIPTOR_SIZE 64u

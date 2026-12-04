@@ -27,6 +27,12 @@ id   = "uart0"
 kind = "rhetsim-io-uart"
 
 [[units]]
+id   = "npu0"
+kind = "rhetsim-accel-npu"
+[units.config]
+base = 0x10001000
+
+[[units]]
 id   = "rv-core0"
 kind = "rhetsim-cpu-riscv"
 [units.config]
@@ -44,7 +50,7 @@ cpu_type = "rhetsim-rv64imac"
 kind       = "mem"
 id         = "sys-bus"
 overlap    = false
-initiators = ["rv-core0", "rv-core1"]
+initiators = ["rv-core0", "rv-core1", "npu0"]
 
 [[buses.targets]]
 unit = "dram0"
@@ -59,6 +65,11 @@ unit = "plic0"
 base = 0x0c000000
 
 [[buses.targets]]
+unit = "npu0"
+base = 0x10001000
+size = 0x1000
+
+[[buses.targets]]
 unit = "uart0"
 base = 0x10000000
 
@@ -67,3 +78,13 @@ firmware = "../bin/fw_jump.bin"
 kernel = "../bin/Image"
 initrd = "../bin/initramfs.cpio"
 dtb = "../bin/riscv-virt.dtb"
+
+[[buses]]
+kind = "irq"
+id   = "plic-irq"
+
+[[buses.connections]]
+from = "npu0"
+to   = "plic0"
+port = "irq"
+irq  = 11

@@ -11,19 +11,17 @@ Platform-side fixtures for the NPU ABI v0.1
 ## Current status
 
 The NPU model and the `riscv-virt` platform device/DT node are integrated and
-validated in the simulator. The KMD is scaffolded but **not loadable yet**:
-the pinned `rv64imac` guest kernel is built with `CONFIG_MODULES=n`
-(`env/configs/linux/rv64imac_defconfig`), and the initramfs has no module
-loader path.
+validated in the simulator. The guest kernel for `riscv-virt` now enables
+`CONFIG_MODULES` + devtmpfs; `scripts/build-npu-driver.sh` builds `npu.ko` and
+`npu-query` (soft-float musl), and `scripts/build-npu-initramfs.sh` overlays
+them with a module-loading `/init`. `./run.sh test npu` boots the instance and
+asserts the KMD probe and `NPU_IOC_QUERY` (v0.1, caps `00004005`).
 
-## Next steps (N2)
+## Next steps (N3)
 
-1. Add a module-enabled guest kernel fragment (`CONFIG_MODULES=y`,
-   `CONFIG_MODULE_UNLOAD`, `CONFIG_MODULES_TREE_LOOKUP`) and a build variant.
-2. Build `npu.ko` against that kernel tree with the RISC-V toolchain.
-3. Stage `npu.ko` into the initramfs (or a rootfs) and add `insmod`/probe
-   coverage; verify `/dev/npu0`, `QUERY`, and the GEMM descriptor path.
-4. Add DMA buffer allocation (`NPU_IOC_ALLOC`/`mmap`) for N3 UMD buffers.
+1. Add DMA buffer allocation (`NPU_IOC_ALLOC`/`mmap`) to the KMD.
+2. Build the UMD/runtime and a GEMM/softmax test against the UAPI.
+3. Add a guest GEMM descriptor test and performance evidence.
 
 Build check on a host kernel tree (syntax only):
 
