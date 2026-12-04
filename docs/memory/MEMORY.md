@@ -23,5 +23,5 @@
 - [RVV + Xgpu ISA draft](plans/rvv-gpgpu-isa-draft.md) — v0.1 decisions: VLEN=256, private MMA for INT8/FP16/BF16 with FP32 accumulate, hart-array, custom-0/1/2/3 allocation; first-batch encoding table [draft]
 - [RISC-V 8S + DPU vision](plans/riscv-8s-dpu-vision.md) — 2026-12-04 方向备忘: 8-socket 同构隐式并行 + 集成 DPU (default virtio-net/blk), agent-inference niche, key constraints and RhetSim validation path [parked]
 - [Product & business strategy](plans/strategy.md) — 2026-12-02: positioning/QEMU boundary, open-core boundary, four-stage business and financing; parked, read on triggers [parked]
-- [AI chip platform vision](plans/ai-chip-platform-vision.md) — parked: AI-native pre-silicon chip development/verification platform; LLM front-end + simulator/evidence backend + scenario SDK; P0-P3 roadmap aligned with the P1 NPU anchor [parked]
+- [AI chip platform vision](plans/ai-chip-platform-vision.md) — parked: AI-native pre-silicon chip development/verification platform; LLM front-end + simulator/evidence backend + scenario SDK; P0-P3 roadmap aligned with the P1 NPU anchor; actual form: workspace/CI/scenario-SDK surfaces, private-deploy first [parked]
 - [Pull latest means platform repo too](pull-latest-platform-repo.md) — fetch/pull rhetsim-dev-platform before ./run.sh fetch; remote may already contain the pin/rename
