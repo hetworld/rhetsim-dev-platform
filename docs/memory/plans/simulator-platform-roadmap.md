@@ -77,7 +77,7 @@ hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
 
 ### B. 建模等级与性能模型（核心差异化）
 
-**状态（2026-12-04）**：B1 部分完成（枚举 L0–L4 + 描述符）；B2–B7 待做。
+**状态（2026-12-04）**：B1 完成（`ac6634b`），B2 完成（`0845df9`）；B3–B7 待做。
 
 - B1 `FidelityLevel` + Manifest 字段 + 运行时报告；`fast/balanced/accurate`
   预设。
@@ -124,7 +124,7 @@ hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
 
 - **P0（0–3 个月，进行中）**：A1/A2/A5、B1/B2/B3、一个纵切
   （GPGPU + DRAM）、C3 基础 checker、E1 基线。当前：A1/A2/A4/A5 完成，
-  B1 部分完成；其余待做。
+  B1/B2 完成；其余待做。
   里程碑：同一槽位插两个积木（功能/性能），跑同一用例，功能结果一致、
   延迟可解释。执行细节、工作包与验收标准见 [[p0-dev-plan]]。
 - **P1（3–6 个月）**：RISC-V + NPU 全栈锚点、DPU PF/VF + SR-IOV、
