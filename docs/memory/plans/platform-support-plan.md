@@ -64,12 +64,12 @@ metadata:
 | virtio-console / rng | ✅ | — | 已支持 |
 | virtio-nvme | ❌ | **新设计设备**；先写设计规范（队列/命名空间/中断/迁移） | P1 规范 / P2 实现 |
 | virtio-GPGPU | ❌ | 新设计；命令 ABI/队列/内存/中断待定 | P2（先规范） |
-| SR-IOV | 🟡 | D1 第一切片：PF SR-IOV cap、VF BAR sizing、VF config/路由、FLR、PF/VF mailbox、guest 创建 VF；per-VF IOMMU/中断重映射（D2）与 VF 数据面（D3）未做 | P1 |
+| SR-IOV | 🟡 | D1 + D2 第一切片：PF SR-IOV cap、VF BAR sizing、VF config/路由、FLR、PF/VF mailbox、guest 创建 VF、per-VF IOMMU/中断重映射与 VF DMA 隔离；VF 数据面（D3）未做 | P1 |
 | vfio-user | ❌ | 外部 VMM 接入、DMA map/unmap、IRQ、region | P2 |
 | vhost-user / vDPA | 🟡 | M5-E2 是模拟器内 host Linux vDPA；无外部 VMM 消费者 | P2 |
 | PCIe root complex / endpoint | ✅ | 多 function 已有；PF/VF 层次未建 | 已支持 |
-| 完整 IOMMU/SMMU | 🟡 | E3 第一切片：per-device domain、IOVA 权限/默认拒绝、checker 违例、FLR/域复位；virtio-iommu 已用统一模型；无 SMMU/ATS/PASID/两阶段翻译与 per-VF 绑定（D2） | P1 |
-| 中断重映射（MSI-X remap） | 🟡 | E3 第一切片：core `(device, vector)` remap 表 + 屏蔽/失效，SoC MSI-X remap/FLR；多 VF/多 VM 的端到端重映射待 D2/D3 | P1 |
+| 完整 IOMMU/SMMU | 🟡 | E3 第一切片 + D2：per-device/per-VF domain、IOVA 权限/默认拒绝、checker 违例、FLR/域复位、VF DMA 翻译；virtio-iommu 已用统一模型；无 SMMU/ATS/PASID/两阶段翻译 | P1 |
+| 中断重映射（MSI-X remap） | 🟡 | E3 + D2：core `(device, vector)` remap 表 + 屏蔽/失效，SoC PF/VF MSI-X remap/FLR；多 VM/端到端 VF 中断投递待 D3 | P1 |
 | PCI 热插拔 | ❌ | vfio-user/多租户需要 | P2 |
 
 ## 三、使能与验证能力（横向能力）

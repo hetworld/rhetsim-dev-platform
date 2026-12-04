@@ -101,6 +101,9 @@
   - [x] D1 第一切片（`a6a0adf`）：PF SR-IOV Extended Capability、VF config 路由、
     VF BAR sizing、FLR（失效 E3 remap）、PF/VF mailbox；guest `sriov_numvfs=1`
     创建 VF `0000:04:00.2`（device `0x5257`）；hetero 四场景通过
+  - [x] D2 第一切片（`8da9fbd`）：per-VF IOMMU domain（默认拒绝 + checker 违例）、
+    VF DMA 翻译隔离、per-VF MSI-X remap；VF FLR 只清理自身 domain/remap，
+    PF FLR 复位所有 VF；hetero 四场景与 NPU 门禁通过
 - [ ] P1 证据层与收口：checker v1、benchmark v0、全量验证与 P1 报告
 
 ## Snapshot (2026-12-01)

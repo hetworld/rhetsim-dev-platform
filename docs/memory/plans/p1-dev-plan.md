@@ -193,6 +193,11 @@ E 使能层（6 周）
 
 ### D2 per-VF IOMMU + 中断重映射（2 周）
 
+> 状态（2026-12-05）：**第一切片完成**（`8da9fbd`）。每个 VF 私有 IOMMU
+> domain（默认拒绝、checker 违例）、`submit_vf_dma` 翻译路径、
+> `program_vf_irq`/`raise_vf_msi` per-VF remap；VF FLR 只清理自己的 domain/
+> remap，PF FLR 复位所有 VF。VF MMIO 数据面留到 D3。详见 [[d2-vf-iommu]]。
+
 - 复用 E3：每 VF 一个 domain，VF DMA 隔离；
 - MSI-X 重映射到正确 VF/vector；FLR 清理；
 - **验收**：VF DMA 越权被拦截；中断只到目标 VF；checker 报告违例。
