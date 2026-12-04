@@ -1,12 +1,12 @@
 ---
 name: p1-dev-plan
 description: P1 开发计划（草案）：RISC-V+NPU 全栈锚点、DPU PF/VF+SR-IOV、使能层与证据层
-status: draft
+status: active
 metadata:
   type: project
 ---
 
-# P1 开发计划（草案，2026-12-04）
+# P1 开发计划（2026-12-04，决策已确认）
 
 **目标**：从 P0 的“积木可换”推进到**一个真实场景闭环**：
 
@@ -20,13 +20,15 @@ metadata:
 P1 出口标准与平台矩阵见 [[platform-support-plan]]；技术背景见
 [[simulator-platform-roadmap]]；当前状态见 [[current-plan]]。
 
-> 状态：**草案，待确认**。以下 7 个开放决策确认后转为 active。
+> 状态：**active**（2026-12-04 决策确认）。执行顺序按 E → N / D → P，
+> N1 的 ABI 可以在 E1 期间并行启动。
 
 ## P1 范围与非目标
 
 **做**：
 
-- 一个 NPU 功能模型 + ABI + 固件/驱动/UMD/runtime + 一个算子；
+- 一个 NPU 功能模型 + ABI + Linux 固件/驱动/UMD/runtime + INT8 GEMM；
+  NPU 先作为 `riscv-virt` 的 MMIO platform device，`k230` 是 NPU 参考板；
 - 一个 DPU PF/VF + SR-IOV 数据面 demo（单 PF、少量 VF、宿主/容器消费者）；
 - 支撑两个 demo 的内存序、统一时间、IOMMU/中断重映射；
 - checker/benchmark/性能模型与证据报告；
@@ -85,7 +87,9 @@ E 使能层（6 周）
 
 ### N1 NPU ABI + 功能模型（3 周）
 
-- 新组件 `components/accel/rhetsim-accel-npu`：
+- 新组件 `components/accel/rhetsim-accel-npu`，先作为 `riscv-virt` 的
+  MMIO platform device；`k230`（C908-full）是 NPU 参考板，后续把同一
+  ABI/设备树节点接入 k230 composition；P1 不做 PCIe NPU。
   - MMIO 寄存器：控制、状态、队列基址/深度、中断；
   - 命令环/描述符：kernel 描述、输入/输出地址、形状、dtype、完成状态；
   - 本地 SRAM + DMA + MAC 阵列（INT8 GEMM；FP16 可选）；
@@ -95,9 +99,11 @@ E 使能层（6 周）
   DMA/IRQ/错误路径通过。
 - 触点：新 crate、`platforms/reference/embedded/riscv-virt`（DT 节点）。
 
-### N2 NPU 固件 + Linux KMD（3 周）
+### N2 NPU Linux 固件 + KMD（3 周）
 
-- 固件：队列初始化、doorbell、完成回收（bare-metal 或 RTOS，先简单）；
+- 固件从 Linux 侧开始：不做裸机/RTOS MCU 固件；先定义 Linux firmware/KMD
+  接口（队列初始化、doorbell、完成回收、固件加载/版本），在 Linux 下实现
+  最小 firmware 服务；
 - KMD：platform driver、probe、ioctl（submit/wait）、mmap（SRAM/DMA）、IRQ、
   sysfs/debugfs 状态；
 - 设备树节点与 `compatible` 字符串；
@@ -215,20 +221,17 @@ P1 checker/benchmark → N4/D4/P2 验收
    或把 D 线推到 P1 后段。
 5. **scope 蔓延**：RVV/GPGPU/8S/云/LLM 全部 parked；每加一项都要重排 P1。
 
-## 开放决策（确认后转 active）
+## 已确认决策（2026-12-04）
 
-1. **NPU 形态**：先做 `riscv-virt` 上的 MMIO platform device（推荐），
-   还是直接 PCIe endpoint？PCIe 更接近产品，但会把 IOMMU/驱动复杂度提前。
-2. **锚点算子**：INT8 GEMM（推荐）+ softmax 第二，还是直接做一个小模型
-   （如 tiny MLP）？
-3. **NPU 固件**：bare-metal/RTOS 先做，还是一开始就 Linux firmware？
-4. **DPU VF 消费者**：宿主用户态/容器（推荐，P1 范围），还是直通 VM
-   （需要嵌套虚拟化，P2）？
-5. **D3 先做 virtio-net 还是 virtio-blk**？建议 net（数据面易观测）。
-6. **内存序范围**：只做总线级 TSO/RVWMO + DMA/IRQ 可见性（推荐），
-   还是做缓存一致性模型？
-7. **证据格式**：JSON + Markdown 报告（推荐）是否足够，还是需要
-   benchmark 排行榜/外部格式？
+| 决策 | 结论 |
+|---|---|
+| NPU 形态 | `riscv-virt` 上的 MMIO platform device；`k230` 为 NPU 参考板，后续接入同一 ABI；P1 不做 PCIe NPU |
+| 锚点算子 | INT8 GEMM + softmax |
+| NPU 固件 | 从 Linux 侧开始，不做裸机/RTOS MCU 固件 |
+| DPU VF 消费者 | 宿主用户态/容器；VF 直通 VM 推迟到 P2 |
+| D3 数据面 | 先做 virtio-net |
+| 内存序 | 总线级 TSO/RVWMO + DMA/IRQ 可见性，不做缓存一致性 |
+| 证据格式 | JSON + Markdown 报告 |
 
 ## 相关
 

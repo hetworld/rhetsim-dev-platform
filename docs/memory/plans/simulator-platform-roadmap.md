@@ -130,9 +130,9 @@ QEMU difftest/benchmark、确定性回放待做。
   B1/B2/B3、纵切、C3/E1 全部完成；P0 已完成并通过收口验证。
   里程碑：同一槽位插两个积木（功能/性能），跑同一用例，功能结果一致、
   延迟可解释。执行细节、工作包与验收标准见 [[p0-dev-plan]]。
-- **P1（3–6 个月，规划中）**：RISC-V + NPU 全栈锚点、DPU PF/VF + SR-IOV、
+- **P1（3–6 个月，进行中）**：RISC-V + NPU 全栈锚点、DPU PF/VF + SR-IOV、
   内存模型/统一时间、完整 IOMMU/中断重映射、验证/benchmark、性能模型；
-  执行草案见 [[p1-dev-plan]]，开放决策确认后转 active；
+  执行计划见 [[p1-dev-plan]]（决策已确认）；
   原 A3、B4/B5/B6、C1/C2/C4、D1/D2、TLM 按需并入。主线细节见
   [[platform-support-plan]]。
   里程碑：NPU 全栈 demo + DPU VF demo + 可演示的 AI 验证 + 第三方 SDK。

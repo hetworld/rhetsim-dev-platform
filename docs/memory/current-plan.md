@@ -65,14 +65,16 @@
   advanced 启动、四 profile boot matrix、x86 smoke、hetero-soc
   virtio/inner/vdpa、Spike 167/171、verify-lock 全部通过
 
-## P1（draft，2026-12-04）
+## P1（active，2026-12-04）
 
-> 规划见 [[p1-dev-plan]]；7 个开放决策确认后转为 active。P1 出口：
-> NPU 全栈 demo + DPU PF/VF demo + checker/benchmark + 可解释性能证据。
+> 规划见 [[p1-dev-plan]]；决策已确认：MMIO NPU（k230 参考板）、
+> INT8 GEMM + softmax、Linux 固件、宿主 VF、virtio-net、总线级内存序、
+> JSON/Markdown 证据。P1 出口：NPU 全栈 demo + DPU PF/VF demo +
+> checker/benchmark + 可解释性能证据。
 
 - [ ] E1/E2/E3 使能层：内存序、统一时间/因果、per-VF IOMMU/中断重映射
-- [ ] N1–N4 NPU 锚点：ABI/功能模型 → 固件/KMD → UMD/runtime/算子 → 性能模型
-- [ ] D1–D4 DPU PF/VF + SR-IOV：配置空间 → per-VF IOMMU → virtio 数据面 → benchmark
+- [ ] N1–N4 NPU 锚点：ABI/功能模型 → Linux 固件/KMD → UMD/runtime/GEMM → 性能模型
+- [ ] D1–D4 DPU PF/VF + SR-IOV：配置空间 → per-VF IOMMU → virtio-net 数据面 → benchmark
 - [ ] P1 证据层与收口：checker v1、benchmark v0、全量验证与 P1 报告
 
 ## Snapshot (2026-12-01)
