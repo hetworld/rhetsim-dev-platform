@@ -1,3 +1,11 @@
+---
+name: m5e-vdpa-iommu
+description: M5-E IOMMU/vDPA plan archive with outcome and corrections
+status: archived
+metadata:
+  type: project
+---
+
 # M5-E plan archive
 
 This is the original M5-E plan (IOMMU + vDPA), kept as the design archive.

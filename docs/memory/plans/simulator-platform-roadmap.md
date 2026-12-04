@@ -1,11 +1,15 @@
 ---
 name: simulator-platform-roadmap
 description: 2026-12-03 模拟器平台规划：积木组件 + 建模等级 + AI 验证基础设施
+status: active
 metadata:
   type: project
 ---
 
 # 模拟器平台规划（2026-12-03 存档）
+
+> 执行约定：只有 **P0** 是 active 执行队列；P1/P2 是 backlog，不排期。
+> 状态与当前进度见 [[current-plan]]。Last synced: 2026-12-04.
 
 ## 结论
 
@@ -13,10 +17,10 @@ RhetSim 的下一阶段不是"再加功能"，而是把已有的 25 个组件 cr
 **可任意拼装的积木**，并把性能模型做成**显式的保真等级**；最终服务于
 "AI 芯片软件与 AI 编程的可验证基础设施"这个定位，而不是做 QEMU 替代品。
 
-**基线（2026-12-03）**：rhetsim `dev` 锁定 `6cfeb90`（OVMF/fw_cfg ACPI、
+**计划基线（2026-12-03，历史）**：rhetsim `dev` 锁定 `6cfeb90`（OVMF/fw_cfg ACPI、
 可配置 virtio-iommu、firmware boot 挂 RISC-V DPU）；实例已改名
 `riscv-virt` 和 `x86-kvm-dpu`，两边重新构建，smoke、RISC-V boot、
-hetero-soc 三场景通过。
+hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
 
 ## 设计目标
 
@@ -37,7 +41,12 @@ hetero-soc 三场景通过。
    benchmark、RL 环境、专家轨迹；核心开源，性能模型/checker/云服务
    作为商业层。
 
-## 当前差距（非目标，供排期）
+## 当前差距（2026-12-03 快照；进度以 [[current-plan]] 为准）
+
+> 2026-12-04 复核：A1/A2/A4/A5 已推进（Realizer 装配、总线注入、组合
+> 测试），下列部分条目已过时；仍有效的至少包括 TimingModel/SyncBus 未
+> 接线、无事务/完成接口、GPGPU exec 语义、snapshot/restore/hotplug 未
+> 完成。
 
 - `Realizer::realize` 只实例化 Unit：`BusSet::new()`，不建总线、不调用
   `realize()`、不接 IRQ（`crates/rhetsim-manifest/src/realizer.rs`）。
@@ -53,6 +62,8 @@ hetero-soc 三场景通过。
 
 ### A. 组件契约与装配（平台底座）
 
+**状态（2026-12-04）**：A1/A2/A4/A5 已完成；A3/A6 待做。
+
 - A1 组件描述符 + 注册表：kind、版本、接口、能力、保真等级、配置 schema。
 - A2 Realizer 真正装配：按 Manifest 建 Mem/Irq/Sync/PCIe 总线，调用
   `realize()`，接中断；CLI 退化为客户端。
@@ -66,6 +77,8 @@ hetero-soc 三场景通过。
 
 ### B. 建模等级与性能模型（核心差异化）
 
+**状态（2026-12-04）**：B1 部分完成（枚举 L0–L4 + 描述符）；B2–B7 待做。
+
 - B1 `FidelityLevel` + Manifest 字段 + 运行时报告；`fast/balanced/accurate`
   预设。
 - B2 事务/完成接口：memory/DMA/IRQ 接入，功能/性能模型同一槽位互换。
@@ -78,6 +91,8 @@ hetero-soc 三场景通过。
 
 ### C. AI 验证基础设施（商业目标）
 
+**状态（2026-12-04）**：未开始；C3 在 P0 范围。
+
 - C1 结构化观测 API：设备状态、MMIO/IRQ/DMA trace、条件断点、因果链。
 - C2 MCP server：agent 的 run/step/query/snapshot/fork。
 - C3 Checker 框架：声明式规则、非法访问/时序违例、pedantic 模式。
@@ -86,6 +101,8 @@ hetero-soc 三场景通过。
 - C6 专家轨迹/数据授权：适配轨迹、调试轨迹、合同模板与脱敏释放规则。
 
 ### D. 工具链与生态
+
+**状态（2026-12-04）**：未开始。
 
 - D1 CLI 生命周期命令：list/describe/validate/graph/run/inspect/
   snapshot/serve/lock。
@@ -96,14 +113,18 @@ hetero-soc 三场景通过。
 
 ### E. 验证与性能
 
+**状态（2026-12-04）**：Spike 指令级 difftest 已完成；QEMU difftest/benchmark、
+确定性回放待做。
+
 - E1 Spike/QEMU difftest：功能等价基线。
 - E2 Benchmark vs QEMU：启动、计算、MTTCG 对比。
 - E3 确定性/回放测试：同输入同结果、快照兼容。
 
 ## 优先级
 
-- **P0（0–3 个月）**：A1/A2/A5、B1/B2/B3、一个纵切（GPGPU + DRAM）、
-  C3 基础 checker、E1 基线。
+- **P0（0–3 个月，进行中）**：A1/A2/A5、B1/B2/B3、一个纵切
+  （GPGPU + DRAM）、C3 基础 checker、E1 基线。当前：A1/A2/A4/A5 完成，
+  B1 部分完成；其余待做。
   里程碑：同一槽位插两个积木（功能/性能），跑同一用例，功能结果一致、
   延迟可解释。
 - **P1（3–6 个月）**：A3/A4、B4/B5/B6、C1/C2/C4、D1/D2、TLM 原型。

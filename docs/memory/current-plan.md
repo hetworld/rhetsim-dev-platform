@@ -1,5 +1,9 @@
 # Current plan and progress (2026-12-01, updated 2026-12-04)
 
+> Status: **active** — the only execution queue. The detailed backlog lives in
+> [[simulator-platform-roadmap]] (only P0 is active; P1/P2 are backlog).
+> Last synced: 2026-12-04.
+>
 > 2026-12-04 update: released `v0.2.0` — rhetsim `16e0f4a`, platform `6faaabf`.
 > Validated: `riscv-virt`, `x86-kvm-dpu` (virtio/inner/vdpa), workspace tests,
 > x86 smoke, boot matrix, SMP; `riscv-virt-advanced` platform and distro boot
@@ -11,11 +15,29 @@
 > reference `uart0`->`plic0` IRQ bus in `c98f904`, A4 addressable-unit bus
 > injection in `e86c15f`, the GICv3 sink in `bc1cfdd`, and the PCIe root-complex
 > provider in `dc6a15c`, and the A5 composition/lifecycle tests in `38cc63d`.
-> Next: B1 fidelity levels.
+> Next: B1 fidelity levels. Partial B1 at `38cc63d`: `FidelityLevel`
+> (L0 functional–L4 cycle-accurate) exists in `rhetsim-core`, and
+> `UnitDescriptor` carries a `fidelity` capability list defaulting to
+> `Functional`. Still missing: a Manifest selection field, runtime
+> actual-level/calibration reporting, `fast/balanced/accurate` presets,
+> and L5 RTL (planned, not in the enum).
 >
 > 2026-12-03 update: the instances were renamed to `riscv-virt` and
 > `x86-kvm-dpu`. The platform roadmap is archived in
 > [[simulator-platform-roadmap]].
+
+## Current queue（roadmap P0，2026-12-04）
+
+- [x] A1 组件描述符 + A2 Realizer 装配（`75fa424`）
+- [x] A4 通用总线注入（`e86c15f`）、A5 组合/生命周期测试（`38cc63d`）
+- [ ] B1 fidelity levels — 部分：枚举 L0–L4 + `UnitDescriptor.fidelity`
+  已落地；缺 Manifest 选择字段、运行时等级/校准报告、
+  `fast/balanced/accurate` 预设、L5 RTL
+- [ ] B2 事务/完成接口
+- [ ] B3 `TimingModel`/`SyncBus` 接线
+- [ ] 纵切：GPGPU + DRAM
+- [ ] C3 基础 checker
+- [ ] E1 difftest 基线（Spike 已完成；QEMU 待做）
 
 ## Snapshot (2026-12-01)
 
@@ -84,7 +106,9 @@
   publishes failing test names and panic lines to the job summary and
   annotations.
 
-## Follow-up plan (after hetero M5-B)
+## Follow-up plan (after hetero M5-B, historical)
+
+> Historical (2026-12-01): kept for traceability; not the current priority.
 
 1. **M5-E: full vDPA/IOMMU**. E1 (virtio-iommu + VIOT +
    `VIRTIO_F_ACCESS_PLATFORM` + IOVA translation) is `2f4c654`; E2
@@ -98,16 +122,17 @@
    smoke check; virtio-scsi (the disk-image crate is ready); CI close-out
    (`libslirp-dev`, `libglib2.0-dev`, gcc-12, kernel headers on the runner
    and `X86_SMOKE_ENABLED=true`).
-3. **P3 SDK/release** after the M5 interface stabilizes: SDK bundle
+3. **SDK/release** after the M5 interface stabilizes: SDK bundle
    (sysroot, kernel config/headers), `sdk/examples/hello`, release
-   manifest/checksums, then P4 automation.
+   manifest/checksums, then release automation.
 4. virtio-9p stays deferred. CI and virtio-scsi can be inserted whenever
    convenient; they are not on the M5 critical path.
 
-Completed: P0 (XThead/Smepmp/C908 full profile, FP/bitmanip JIT lowering),
-P1 (JIT/interpreter difftest, riscv-tests compliance 171/171 under both
-engines, boot matrix + CI, Spike instruction-level difftest 167/171 with four
-documented skips), M4 custom CPU profile finalization: `rhetsim-rv64imac`
+Completed: ISA/JIT baseline (XThead/Smepmp/C908 full profile, FP/bitmanip
+JIT lowering), difftest baseline (JIT/interpreter difftest, riscv-tests
+compliance 171/171 under both engines, boot matrix + CI, Spike
+instruction-level difftest 167/171 with four documented skips),
+M4 custom CPU profile finalization: `rhetsim-rv64imac`
 stays the stable Linux default, `rhetsim-rv64-advanced` carries every
 implemented standard extension (growing with new ones), and the transitional
 `rhetsim-rv64ima` became a test-only fixture. The advanced reference platform
@@ -196,7 +221,7 @@ the 4-hart quick-boot gate and report-only benches; the slice sweep
 (512/1024/2048/4096/8192) showed no robust compute gain, so the default stays
 1024.
 
-P2 dev-platform platform integration is also complete: an instance selects
+Platform integration (dev-platform) is also complete: an instance selects
 `[platform] profile = custom | advanced | u74 | c908-full` in
 `instance.toml`; `build` materializes the profile manifest/DTB into `bin/` and
 `start` uses them by default (`RHETSIM_MANIFEST`/`RHETSIM_DTB` still override).
@@ -272,11 +297,13 @@ manifest boots: M1 (`f08fcef`) shares a memory window and doorbell/MSI-X, M2
 enables MSI-X, and M3 (`2bef7d7`) turns it into a `/dev/hetero` misc driver
 with a submit ioctl, an mmap of the shared window and ADD/SUM operations;
 see [[hetero-riscv-soc]]. Hostfwd CLI flags and a resolver override are optional
-follow-ups; the next product milestone is P3 SDK (virtio-9p deferred).
+follow-ups; the next product milestone was SDK/release (virtio-9p deferred).
 
-Next work:
+Next work (historical, 2026-12-01):
 
-- **P7 performance**: tiering, the fast TLB, WFI idle fast-forward, the merged
+> The items below predate the roadmap; the current queue is at the top.
+
+- **Performance**: tiering, the fast TLB, WFI idle fast-forward, the merged
   TB cache, MTTCG, 4/8-hart support and the Dhrystone/CoreMark-style integer
   benchmark landed. Current medians: ~2.9 s ST boot, 2.12 s MTTCG boot,
   two 50k awk loops 3.52 s MTTCG vs 7.54 s sequential, intbench job wall
@@ -293,9 +320,9 @@ Next work:
   `./run.sh bench --runs N`, `bench --compute[-smp]` and
   `bench --intbench --harts N`, and `RHETSIM_JIT_HOT`. Long TB/chaining
   remains blocked on the chain>=64 hang and had only ~4% upside at chain=16.
-- **P3 SDK/release** is the next product milestone: first SDK bundle with
+- **SDK/release** is the next product milestone: first SDK bundle with
   sysroot and kernel config/headers, the `sdk/examples/hello` consumer, and
-  release automation (P4).
+  release automation.
 - **CPU topology**: optional socket grouping landed on rhetsim `dev`
   (`9a6aa08`). A CPU unit may declare `socket = <id>`; `DtbBuilder` emits a
   standard `cpu-map` (`socketN/cluster0/coreN`, or `cluster0/coreN` for a single
@@ -313,7 +340,9 @@ Next work:
   difftest covers this area); the CI cache key currently uses the lock hash, so
   cache hits never refresh the stored cache (a run-id suffix would fix that).
 
-## 待办备忘（2026-11-30）
+## 待办备忘（2026-11-30，历史）
+
+> Historical: superseded by the roadmap P0 queue at the top.
 
 状态：4/8-hart MTTCG + 整数基准、内核 `CONFIG_NR_CPUS=64`、socket cpu-map
 已完成并推送（rhetsim `dev` `9a6aa08`，dev-platform `main` `7a2e4d2`，pin
@@ -334,7 +363,7 @@ Next work:
   intbench 全绿。当前环境没有 `gh`，用 Actions UI；失败按 job 日志修。
 - [ ] 确认 push 触发的 boot-matrix（ST）仍是绿的。
 
-### P3 SDK/release（下一产品里程碑）
+### SDK/release（下一产品里程碑，历史）
 
 - [ ] 盘点并跑通：`scripts/package-sdk.sh`、`sdk/layout.md`、
   `env/sdk.toml`、`sdk/examples/hello`、`scripts/tests/consumer-ci.sh`、
@@ -347,7 +376,7 @@ Next work:
   initramfs、SDK 脚本；若 consumer 需要，加 kernel config/headers。
 - [ ] 验收：`package-sdk` 产出 manifest/checksums；`sdk/scripts/run.sh`
   能启动；`consumer-ci` 能编译 hello；版本号/发布说明/文档更新。
-- [ ] release 自动化（P4）：打包、校验和、可复现；保持 2-hart 实例为默认。
+- [ ] release 自动化：打包、校验和、可复现；保持 2-hart 实例为默认。
   8-hart SDK 打包暂不做。
 
 ### 8-hart 扩展性（已测，2026-11-30；结论：不需要热路径改动）
