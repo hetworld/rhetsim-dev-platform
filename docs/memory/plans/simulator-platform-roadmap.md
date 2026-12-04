@@ -77,12 +77,13 @@ hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
 
 ### B. 建模等级与性能模型（核心差异化）
 
-**状态（2026-12-04）**：B1 完成（`ac6634b`），B2 完成（`0845df9`）；B3–B7 待做。
+**状态（2026-12-04）**：B1 完成（`ac6634b`），B2 完成（`0845df9`），
+B3 完成（`2a9f6ea`）；B4–B7 待做。
 
 - B1 `FidelityLevel` + Manifest 字段 + 运行时报告；`fast/balanced/accurate`
   预设。
 - B2 事务/完成接口：memory/DMA/IRQ 接入，功能/性能模型同一槽位互换。
-- B3 `TimingModel` + `SyncBus` 接线：`advance_to`/`next_event`/时钟域。
+- B3 `TimingModel` + `SyncBus` 接线：`advance`/`next_event_ns`/事件驱动调度。
 - B4 GPGPU `ComputeEngine`：调度功能、计算功能/性能切换；同一 kernel
   结果一致。
 - B5 内存/缓存/DMA 松散时序：延迟、带宽、队列深度统计。
@@ -124,7 +125,7 @@ hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
 
 - **P0（0–3 个月，进行中）**：A1/A2/A5、B1/B2/B3、一个纵切
   （GPGPU + DRAM）、C3 基础 checker、E1 基线。当前：A1/A2/A4/A5 完成，
-  B1/B2 完成；其余待做。
+  B1/B2/B3 完成；其余待做。
   里程碑：同一槽位插两个积木（功能/性能），跑同一用例，功能结果一致、
   延迟可解释。执行细节、工作包与验收标准见 [[p0-dev-plan]]。
 - **P1（3–6 个月）**：RISC-V + NPU 全栈锚点、DPU PF/VF + SR-IOV、

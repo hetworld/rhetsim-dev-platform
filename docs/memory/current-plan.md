@@ -19,8 +19,11 @@
 > capability validation, explicit requested-level reporting), and B2 unified
 > transaction/completion in `0845df9` (`Request`/`Completion`/`submit()` in
 > `rhetsim-core`, wired through `MemTransaction`, `IrqTransaction`, DMA and
-> GPGPU; sync and async paths share one completion contract). Next: B3
-> TimingModel/SyncBus wiring.
+> GPGPU; sync and async paths share one completion contract), and B3
+> `TimingModel`/`SyncBus` wiring in `2a9f6ea` (Unit timing views, SyncBus
+> participant binding, minimum-next-event advancement, event-driven scheduler
+> only when a non-Untimed participant exists; the CLI registers all units and
+> attaches manifest sync buses). Next: GPGPU + DRAM vertical slice.
 >
 > 2026-12-03 update: the instances were renamed to `riscv-virt` and
 > `x86-kvm-dpu`. The platform roadmap is archived in
@@ -36,7 +39,9 @@
   等级写入 `Platform.fidelity`；`fast/balanced/accurate` 预设与 L5 RTL 待后续
 - [x] B2 事务/完成接口（`0845df9`）：`Request`/`Completion`/`submit()`；
   memory/DMA/IRQ/GPGPU 共用完成语义，L0 同步快路径保留；同步/异步结果一致
-- [ ] B3 `TimingModel`/`SyncBus` 接线
+- [x] B3 `TimingModel`/`SyncBus` 接线（`2a9f6ea`）：Unit `timing_model()`/
+  `TIMED`；SyncBus 绑定参与者、按最小 `next_event_ns` 推进；Scheduler 仅在
+  存在非 Untimed 参与者时事件驱动，否则保持量子循环
 - [ ] 纵切：GPGPU + DRAM
 - [ ] C3 基础 checker
 - [ ] E1 difftest 基线（Spike 已完成；QEMU 待做）
