@@ -110,12 +110,12 @@ E 使能层（6 周）
 
 ### N2 NPU Linux 固件 + KMD（3 周）
 
-> 状态（2026-12-05）：平台侧集成完成（`1db94e8`）——`riscv-virt` SoC
-> MMIO 窗口/PLIC line 11/DT 节点、CLI 组件注册、`RealizeCtx` MemBus 注入、
-> Realizer GEMM 测试通过；KMD/UAPI 脚手架已落地（`software/npu/`，host
-> 头文件编译通过）。**阻塞**：guest `rv64imac_defconfig` 是
-> `CONFIG_MODULES=n`，下一步先做 module-enabled guest kernel + initramfs
-> 模块加载路径。
+> 状态（2026-12-05）：**N2 完成**。平台侧集成（`1db94e8`）——`riscv-virt`
+> SoC MMIO 窗口/PLIC line 11/DT 节点、CLI 组件注册、`RealizeCtx` MemBus
+> 注入、Realizer GEMM 测试通过；KMD/UAPI（`software/npu/`）落地；
+> module-enabled guest kernel（`CONFIG_MODULES` + devtmpfs）与 NPU initramfs
+> overlay 打通，guest 加载 `npu.ko` 后 probe 成功，`NPU_IOC_QUERY` 返回
+> `version=00010000 caps=00004005`；`./run.sh test npu` 作为回归门禁。
 
 - 固件从 Linux 侧开始：不做裸机/RTOS MCU 固件；先定义 Linux firmware/KMD
   接口（队列初始化、doorbell、完成回收、固件加载/版本），在 Linux 下实现

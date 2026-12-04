@@ -78,8 +78,10 @@
 - [ ] N1–N4 NPU 锚点：ABI/功能模型 → Linux 固件/KMD → UMD/runtime/GEMM → 性能模型
   - [x] N2a 平台设备（`1db94e8`）：`riscv-virt` NPU MMIO/PLIC/DT、CLI 注册、
     `RealizeCtx` MemBus 注入、Realizer GEMM 测试；启动通过
-  - [x] N2b KMD/UAPI 脚手架：`software/npu/{uapi,kmd}`，host 头文件编译通过；
-    待 module-enabled guest kernel + initramfs 加载路径
+  - [x] N2b KMD/UAPI 脚手架：`software/npu/{uapi,kmd}`，host 头文件编译通过
+  - [x] N2c module-enabled guest kernel + initramfs：`CONFIG_MODULES`/devtmpfs、
+    `build-npu-driver.sh`、`build-npu-initramfs.sh`、`./run.sh test npu`；
+    guest probe 成功，QUERY 返回 `version=00010000 caps=00004005`
   - [x] N1 ABI 草案 [[npu-abi]]（v0.1，待评审）
   - [x] N1 功能模型（`3b5586e`）：MMIO 寄存器/队列/描述符、INT8 GEMM、
     softmax、completion/IRQ、错误路径；GEMM/softmax golden 与队列回绕测试通过

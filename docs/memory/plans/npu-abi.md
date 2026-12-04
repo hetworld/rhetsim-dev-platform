@@ -12,9 +12,10 @@ metadata:
 > 形态：`riscv-virt` 上的 MMIO platform device；`k230` 为 NPU 参考板；
 > 固件从 Linux 侧开始，不做裸机/RTOS MCU 固件；P1 不做 PCIe NPU。
 >
-> 2026-12-05：平台设备/DT 与 KMD/UAPI 脚手架已落地
-> （`software/npu/uapi/npu_uapi.h`、`software/npu/kmd/npu.c`）。guest
-> `rv64imac_defconfig` 仍为 `CONFIG_MODULES=n`，KMD 尚未在 guest 加载。
+> 2026-12-05：平台设备/DT、KMD/UAPI 与 module-enabled guest kernel 已落地。
+> guest 加载 `npu.ko` 后 probe 成功，`/dev/npu0` 可用，`NPU_IOC_QUERY`
+> 返回 v0.1；`./run.sh test npu` 覆盖 KMD probe + QUERY。GEMM 提交/UMD
+> 属 N3。
 
 ## 1. 分层与假设
 
