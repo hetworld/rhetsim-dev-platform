@@ -43,6 +43,30 @@ typedef uint64_t __u64;
 #define NPU_REG_ERROR         0x02c
 #define NPU_REG_DOORBELL      0x030
 
+/* Performance counters (N4, additive v0.1; read-only, low/high words). */
+#define NPU_REG_LAST_COMPUTE_LO    0x040
+#define NPU_REG_LAST_COMPUTE_HI    0x044
+#define NPU_REG_LAST_MEMORY_LO     0x048
+#define NPU_REG_LAST_MEMORY_HI     0x04c
+#define NPU_REG_LAST_DURATION_LO   0x050
+#define NPU_REG_LAST_DURATION_HI   0x054
+#define NPU_REG_LAST_MACS_LO       0x058
+#define NPU_REG_LAST_MACS_HI       0x05c
+#define NPU_REG_LAST_BYTES_LO      0x060
+#define NPU_REG_LAST_BYTES_HI      0x064
+#define NPU_REG_TOTAL_COMPUTE_LO   0x068
+#define NPU_REG_TOTAL_COMPUTE_HI   0x06c
+#define NPU_REG_TOTAL_MEMORY_LO    0x070
+#define NPU_REG_TOTAL_MEMORY_HI    0x074
+#define NPU_REG_TOTAL_DURATION_LO  0x078
+#define NPU_REG_TOTAL_DURATION_HI  0x07c
+#define NPU_REG_TOTAL_MACS_LO      0x080
+#define NPU_REG_TOTAL_MACS_HI      0x084
+#define NPU_REG_TOTAL_BYTES_LO     0x088
+#define NPU_REG_TOTAL_BYTES_HI     0x08c
+#define NPU_REG_DESCRIPTOR_COUNT_LO 0x090
+#define NPU_REG_DESCRIPTOR_COUNT_HI 0x094
+
 /* IRQ_STATUS bits. */
 #define NPU_IRQ_DONE        (1u << 0)
 #define NPU_IRQ_ERROR       (1u << 1)
