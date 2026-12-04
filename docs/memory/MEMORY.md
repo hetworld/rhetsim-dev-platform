@@ -5,7 +5,7 @@
 - [PLIC/SSTC wiring details](plic-sstc-timer.md) — context mapping, level semantics, stimecmp discovery
 - [Initramfs setup](initramfs-setup.md) — BusyBox init.sh source path and kernel config/backup state
 - [Soft-float BusyBox toolchain](softfloat-busybox-toolchain.md) — rv64ima lp64 musl sysroot, patched specs/libgcc, build script
-- [Dev-platform architecture](dev-platform-architecture.md) — planned dev-platform vs software-dev-platform split, decisions, open questions
+- [Dev-platform architecture](dev-platform-architecture.md) — two-repo model: simulator development vs scenario SDK distribution; scenario/domain model, OBS/Yocto/firmware backend router, contracts and activation triggers
 - [Dev-platform layout](dev-platform-layout.md) — final repo layout (incl. the platform `software/` tree), instance model, patch layering and build conventions
 - [JIT performance tuning](jit-perf-tuning.md) — tiering 24.2s→3.1s, fast TLB, negative chaining/opt/tier-up/page-level experiments
 - [JIT experiment branches](jit-branches.md) — live page-level branch; lost chaining/opt/tier-up refs; merged task branches
@@ -19,8 +19,9 @@
 - [M5-E plan archive](plans/m5e-vdpa-iommu.md) — original IOMMU/vDPA plan with outcome and corrections (type 23/1af4:1057, split request chain) [archived]
 - [Simulator platform roadmap](plans/simulator-platform-roadmap.md) — 2026-12-03: composable component contracts + fidelity levels + AI validation infrastructure; P0/P1/P2 backlog [active; P0 only]
 - [P0 development plan](plans/p0-dev-plan.md) — 2026-12-04: four sequential steps (B1 -> B2 -> B3 -> GPGPU/DRAM demo); C3/E1 are follow-ups; one acceptance per step [active]
-- [Platform support plan](plans/platform-support-plan.md) — 2026-12-04: platform/scenario matrix with statuses; decisions: VisionFive2+K230 boards, DPU PF/VF + SR-IOV P1, virtio-nvme new design, GPGPU customized RVV + private opcodes, ARM retained low-priority; horizontal gaps: RVV, memory coherency, unified time, software stack, verification, isolation, RAS/security, BSP/interconnect, productization [active]
+- [Platform support plan](plans/platform-support-plan.md) — 2026-12-04: platform/scenario matrix with statuses; decisions: VisionFive2+K230 boards, DPU PF/VF + SR-IOV P1, virtio-nvme new design, GPGPU customized RVV + private opcodes, ARM retained low-priority; P1 anchor: RISC-V+NPU full-stack demo; GPGPU/RVV parked; horizontal gaps: RVV, memory coherency, unified time, software stack, verification, isolation, RAS/security, BSP/interconnect, productization [active]
 - [RVV + Xgpu ISA draft](plans/rvv-gpgpu-isa-draft.md) — v0.1 decisions: VLEN=256, private MMA for INT8/FP16/BF16 with FP32 accumulate, hart-array, custom-0/1/2/3 allocation; first-batch encoding table [draft]
 - [RISC-V 8S + DPU vision](plans/riscv-8s-dpu-vision.md) — 2026-12-04 方向备忘: 8-socket 同构隐式并行 + 集成 DPU (default virtio-net/blk), agent-inference niche, key constraints and RhetSim validation path [parked]
 - [Product & business strategy](plans/strategy.md) — 2026-12-02: positioning/QEMU boundary, open-core boundary, four-stage business and financing; parked, read on triggers [parked]
+- [AI chip platform vision](plans/ai-chip-platform-vision.md) — parked: AI-native pre-silicon chip development/verification platform; LLM front-end + simulator/evidence backend + scenario SDK; P0-P3 roadmap aligned with the P1 NPU anchor [parked]
 - [Pull latest means platform repo too](pull-latest-platform-repo.md) — fetch/pull rhetsim-dev-platform before ./run.sh fetch; remote may already contain the pin/rename

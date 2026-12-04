@@ -127,9 +127,14 @@ hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
   B1 部分完成；其余待做。
   里程碑：同一槽位插两个积木（功能/性能），跑同一用例，功能结果一致、
   延迟可解释。执行细节、工作包与验收标准见 [[p0-dev-plan]]。
-- **P1（3–6 个月）**：A3/A4、B4/B5/B6、C1/C2/C4、D1/D2、TLM 原型。
-  里程碑：可演示的 AI 验证 demo + 第三方积木 SDK。
-- **P2（6–12 个月）**：A6/B7、C5/C6、D3/D4/D5、云端/多租户、插件 ABI。
+- **P1（3–6 个月）**：RISC-V + NPU 全栈锚点、DPU PF/VF + SR-IOV、
+  内存模型/统一时间、完整 IOMMU/中断重映射、验证/benchmark、性能模型；
+  原 A3、B4/B5/B6、C1/C2/C4、D1/D2、TLM 按需并入。主线细节见
+  [[platform-support-plan]]。
+  里程碑：NPU 全栈 demo + DPU VF demo + 可演示的 AI 验证 + 第三方 SDK。
+- **P2（6–12 个月）**：A6/B7、C5/C6、D3/D4/D5、云端/多租户、插件 ABI、
+  虚拟化/迁移、板级/BSP、RAS/安全、产品化；GPGPU/RVV parked。
+  细节见 [[platform-support-plan]]。
   里程碑：生态和商业化闭环。
 
 ## 明确不做

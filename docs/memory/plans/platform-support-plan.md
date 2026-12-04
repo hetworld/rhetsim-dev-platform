@@ -87,7 +87,9 @@ metadata:
 | 板级/BSP 与互连 | ❌/🟡 | 经典板 PMIC/boot media/pinmux/DT overlay/U-Boot/UEFI/RTOS；NoC/CXL/NUMA/QoS | P2 |
 | 产品化与数据 | 🟡 | SDK/打包/CI/云编排/计量；模型/组件注册与版本兼容；AI benchmark/模型库/trace/校准数据 | P1/P2 |
 
-## 四、阶段计划
+## 四、阶段主线（以 [[simulator-platform-roadmap]] 为准）
+
+> 本节只列 P1 主线和依赖；批次与日期以 roadmap 为准，不重复维护第二套。
 
 ### P0（进行中，不变）
 
@@ -95,21 +97,40 @@ metadata:
 - GPGPU + DRAM 纵切；
 - 详见 [[p0-dev-plan]]。
 
-### P1（3–6 个月，建议）
+### P1（3–6 个月）——锚点 demo
 
-1. **正确性底座**：内存模型/一致性（TSO/RVWMO、DMA/IRQ 顺序、屏障）与
-   统一时间/因果（KVM 时间 vs 模拟时间、MTTCG、内外层）。
-2. **RISC-V + NPU 参考平台**：NPU 功能模型 + firmware/KMD/UMD/runtime
-   + 一个算子；同步启动软件栈与工具链。
-3. **完整 IOMMU + 中断重映射**：SR-IOV/多 VF 的前置，先于第 4 项落地。
-4. **DPU PF/VF + SR-IOV**：virtio-net/blk 按 PF + VF 建模，SR-IOV v1
-   （VF BAR、FLR、mailbox、per-VF IOMMU）；多队列可选。
-5. **RVV 基础子集**：GPGPU 的前置（定制化 RVV + 私有 opcode）；
-   先定 RVV 版本/子集和 opcode 清单。
-6. **验证与可观测性 v0**：结构化观测/API、checker、benchmark、trace。
-7. **性能模型**：DRAM/GPGPU/NPU 的分析式模型接入 B2/B3。
-8. **virtio-nvme 设计规范**：先定队列/命名空间/中断/迁移语义。
-9. **可选**：vfio-user server PoC（绑定客户场景）。
+**锚点**：RISC-V + NPU 跑通一个算子/小模型：
+firmware → KMD → UMD → runtime → kernel 结果正确。
+
+**三波推进**：
+
+1. **使能层**：内存模型/一致性（TSO/RVWMO、DMA/IRQ 顺序、屏障）+
+   统一时间/因果（KVM vs 模拟、MTTCG、内外层）+ 完整 IOMMU/中断重映射。
+2. **两个 demo**：
+   - RISC-V + NPU：NPU 功能模型 + firmware/KMD/UMD/runtime + 一个算子；
+   - DPU PF/VF + SR-IOV：virtio-net/blk 按 PF+VF 建模，VF BAR/FLR/
+     mailbox/per-VF IOMMU。
+3. **证明层**：验证与可观测性 v0（结构化观测/checker/benchmark）+
+   DRAM/NPU 性能模型；virtio-nvme 只出设计规范。
+
+**出口标准**：
+
+- NPU demo 端到端跑通，功能与标量 golden 一致；
+- DPU PF/VF 能创建 VF、VF 驱动 probe、数据面 round-trip；
+- checker 拦截基础违例，benchmark 有基线，性能模型给出可解释延迟。
+
+### GPGPU / RVV（parked，独立立项）
+
+- 不作为 P1 主线；只有 GPGPU 立项后才启动 RVV 基础子集与 Xgpu。
+- 规范草案见 [[rvv-gpgpu-isa-draft]]，不占 P1 人力。
+
+### 依赖关系
+
+- 内存模型/统一时间 → NPU/DPU/VF 的正确性；
+- 完整 IOMMU/中断重映射 → DPU PF/VF + SR-IOV；
+- NPU 模型 → 软件栈 → benchmark；
+- 验证/性能模型 → 两个 demo 的验收；
+- RVV → GPGPU（parked，不阻塞 P1）。
 
 ### P2（6–12 个月，建议）
 
@@ -123,18 +144,18 @@ metadata:
 - 产品化/数据：SDK/打包/CI/云编排/计量、模型注册、AI benchmark/模型库/
   trace/校准数据；
 - **ARM 升级仅在客户/设计伙伴要求时启动**（F/D、MMU/Linux、GICv3/virt、
-  DT/ACPI）；否则维持当前功能级子集；
-- **GPGPU 的定制化 RVV + 私有 opcode + 编译器 + runtime：单独立项**，
-  不要和 NPU 捆绑。
+  DT/ACPI）；否则维持当前功能级子集。
 
 ## 五、优先级判断
 
+- **P1 锚点：RISC-V + NPU 全栈**（firmware → KMD → UMD → runtime →
+  一个算子）；DPU PF/VF + SR-IOV 是第二个 demo。
 - **Beachhead 1：RISC-V virt + DPU**（现有优势，最快可交付）；DPU 的
   PF/VF + SR-IOV 是 P1 硬需求。
 - **Beachhead 2：RISC-V + NPU**（AI 客户软件栈最真实）。
 - x86-KVM + DPU 已有基础，补 virtio-net PF/VF 即可。
-- **GPGPU 最难且最不标准**：自定义 opcode + 向量扩展 + 编译器 +
-  runtime + 软件栈，建议独立项目，不进 P1 主线。
+- **GPGPU 最难且最不标准**：parked，独立立项；RVV 只在立项后启动，
+  不进 P1 主线。
 - vfio-user、CXL/NUMA、经典板级是“客户触发”项；SR-IOV 已因 DPU
   升级为 P1，不再是可选项。
 
