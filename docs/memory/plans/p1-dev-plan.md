@@ -177,6 +177,13 @@ E 使能层（6 周）
 
 ### D1 PF/VF 配置空间 + SR-IOV（3 周）
 
+> 状态（2026-12-05）：**第一切片完成**（`a6a0adf`）。`PciConfig` 4 KiB +
+> SR-IOV Extended Capability（NumVFs/VF Enable/VF BAR/Page Size）；per-VF
+> type-0 配置视图与 PciHost VF 路由；VF FLR（清 command + 失效 E3 remap）；
+> SoC 默认 1 VF（offset/stride 2/2 避开 virtio-blk 的 function 1）与
+> PF/VF mailbox（PING/QUERY/RESET）。guest 场景通过 `sriov_numvfs=1` 创建
+> `0000:04:00.2`；hetero 四场景通过。详见 [[d1-sriov]]。
+
 - PF 的 SR-IOV Extended Capability、VF BAR、VF Enable、VF Migration 状态；
 - VF config space、FLR、PF/VF mailbox（最小命令集）；
 - 单 PF + 1–4 VF；

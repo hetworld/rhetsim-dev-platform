@@ -98,6 +98,9 @@
   - [x] N1 功能模型（`3b5586e`）：MMIO 寄存器/队列/描述符、INT8 GEMM、
     softmax、completion/IRQ、错误路径；GEMM/softmax golden 与队列回绕测试通过
 - [ ] D1–D4 DPU PF/VF + SR-IOV：配置空间 → per-VF IOMMU → virtio-net 数据面 → benchmark
+  - [x] D1 第一切片（`a6a0adf`）：PF SR-IOV Extended Capability、VF config 路由、
+    VF BAR sizing、FLR（失效 E3 remap）、PF/VF mailbox；guest `sriov_numvfs=1`
+    创建 VF `0000:04:00.2`（device `0x5257`）；hetero 四场景通过
 - [ ] P1 证据层与收口：checker v1、benchmark v0、全量验证与 P1 报告
 
 ## Snapshot (2026-12-01)

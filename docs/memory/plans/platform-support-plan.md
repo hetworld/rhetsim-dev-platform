@@ -64,7 +64,7 @@ metadata:
 | virtio-console / rng | ✅ | — | 已支持 |
 | virtio-nvme | ❌ | **新设计设备**；先写设计规范（队列/命名空间/中断/迁移） | P1 规范 / P2 实现 |
 | virtio-GPGPU | ❌ | 新设计；命令 ABI/队列/内存/中断待定 | P2（先规范） |
-| SR-IOV | ❌ | PF/VF、VF BAR、FLR、mailbox、per-VF IOMMU；**DPU 必需** | P1 |
+| SR-IOV | 🟡 | D1 第一切片：PF SR-IOV cap、VF BAR sizing、VF config/路由、FLR、PF/VF mailbox、guest 创建 VF；per-VF IOMMU/中断重映射（D2）与 VF 数据面（D3）未做 | P1 |
 | vfio-user | ❌ | 外部 VMM 接入、DMA map/unmap、IRQ、region | P2 |
 | vhost-user / vDPA | 🟡 | M5-E2 是模拟器内 host Linux vDPA；无外部 VMM 消费者 | P2 |
 | PCIe root complex / endpoint | ✅ | 多 function 已有；PF/VF 层次未建 | 已支持 |
