@@ -14,13 +14,10 @@
 > `75fa424`; IRQ/PCIe bus wiring followed in `1074e4c`, the PLIC sink and the
 > reference `uart0`->`plic0` IRQ bus in `c98f904`, A4 addressable-unit bus
 > injection in `e86c15f`, the GICv3 sink in `bc1cfdd`, and the PCIe root-complex
-> provider in `dc6a15c`, and the A5 composition/lifecycle tests in `38cc63d`.
-> Next: B1 fidelity levels. Partial B1 at `38cc63d`: `FidelityLevel`
-> (L0 functional–L4 cycle-accurate) exists in `rhetsim-core`, and
-> `UnitDescriptor` carries a `fidelity` capability list defaulting to
-> `Functional`. Still missing: a Manifest selection field, runtime
-> actual-level/calibration reporting, `fast/balanced/accurate` presets,
-> and L5 RTL (planned, not in the enum).
+> provider in `dc6a15c`, the A5 composition/lifecycle tests in `38cc63d`, and
+> B1 fidelity selection/reporting in `ac6634b` (per-unit Manifest `fidelity`,
+> capability validation, explicit requested-level reporting). Next: B2
+> transaction/completion and B3 TimingModel/SyncBus wiring.
 >
 > 2026-12-03 update: the instances were renamed to `riscv-virt` and
 > `x86-kvm-dpu`. The platform roadmap is archived in
@@ -32,9 +29,8 @@
 
 - [x] A1 组件描述符 + A2 Realizer 装配（`75fa424`）
 - [x] A4 通用总线注入（`e86c15f`）、A5 组合/生命周期测试（`38cc63d`）
-- [ ] B1 fidelity levels — 部分：枚举 L0–L4 + `UnitDescriptor.fidelity`
-  已落地；缺 Manifest 选择字段、运行时等级/校准报告、
-  `fast/balanced/accurate` 预设、L5 RTL
+- [x] B1 fidelity levels（`ac6634b`）：Manifest 逐单元选择与能力校验，
+  等级写入 `Platform.fidelity`；`fast/balanced/accurate` 预设与 L5 RTL 待后续
 - [ ] B2 事务/完成接口
 - [ ] B3 `TimingModel`/`SyncBus` 接线
 - [ ] 纵切：GPGPU + DRAM
