@@ -79,7 +79,7 @@ metadata:
 | 性能模型/时序/校准 | 🟡 | `FidelityLevel` + 描述符已有；`TimingModel`/`SyncBus` 未接线，当前 L0 | P0/P1（B 线） |
 | RVV / 向量 ISA | ❌ | CPU 无 V 扩展（`rv64gcv` 解析失败，C908 不含 Vector unit）；GPGPU 需要**定制化 RVV 子集 + 私有 opcode**，RVV 是其前置 | P1（GPGPU 前置） |
 | 内存模型与一致性 | ❌ | x86 TSO vs RISC-V RVWMO、缓存一致性、DMA/IRQ 顺序、原子/屏障；DPU 共享窗口非一致 | P1 |
-| 统一时间与因果 | 🟡 | B3 只覆盖模拟器内 TimingModel；KVM 宿主时间 vs 模拟时间、MTTCG、DPU 内外层、确定性回放未统一 | P1 |
+| 统一时间与因果 | 🟡 | 第一切片：统一时钟域（sim/mttcg/kvm_host/inner）、确定性 JSONL 时间线 + seed、SyncBus/Scheduler 确定性顺序、KVM/MTTCG/DPU 内外层桥接；DMA→IRQ→CPU 因果链、逐事件 trace、跨主机回放未做 | P1 |
 | 软件栈与工具链 | 🟡 | 自定义 opcode/向量扩展的 LLVM/GCC；NPU 编译器/runtime/算子库；VFIO/UIO/accel 驱动框架；BSP/交叉工具链 | P1/P2 |
 | 验证与可观测性 | 🟡 | 结构化观测 API/MCP、因果 trace、条件断点、checker/coverage/fuzzing、QEMU/Spike/RTL difftest、快照/fork/replay、benchmark/RL；当前只有 trace/QMP | P1 |
 | 虚拟化与隔离 | ❌ | 嵌套虚拟化（RISC-V H/x86 VMX）、vIOMMU、中断重映射、ATS/PASID/ACS、热迁移、PCI 热插拔、多租户 QoS | P1/P2 |

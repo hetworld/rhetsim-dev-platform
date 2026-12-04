@@ -71,6 +71,13 @@ E 使能层（6 周）
 
 ### E2 统一时间与因果（2 周）
 
+> 状态（2026-12-05）：**第一切片完成**（`a62048d`）。统一时钟域
+> （`sim`/`mttcg`/`kvm_host`/`inner`）、`HostTimeBridge`、确定性 JSONL 时间线
+> （canonical/observed、cause、digest）与 `--timeline`/`--seed`；SyncBus 参与者
+> 按插入顺序通知并拒绝倒流，Scheduler 两种模式维护统一时间；KVM 宿主映射、
+> MTTCG 时钟事件、DPU 内外层采样接入。两次启动 digest 一致、前后层时间单调；
+> 详见 [[e2-unified-time]]。DMA→IRQ→CPU 因果链与更细粒度事件留待 E1/E3。
+
 - 统一虚拟时钟：KVM 宿主时间 ↔ 模拟时间、MTTCG、DPU 内外层；
 - SyncBus 跨内/外层桥接，事件顺序与因果关系可观测；
 - 确定性回放种子与时间线记录；

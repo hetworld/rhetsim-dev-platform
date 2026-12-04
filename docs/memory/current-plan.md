@@ -75,6 +75,9 @@
 - [ ] E1/E2/E3 使能层：内存序、统一时间/因果、per-VF IOMMU/中断重映射
   - [x] E1 第一切片（`1277bb7`）：`MemoryModel`/`FenceKind`、`MemBus` fence、
     DMA 完成对 IRQ 可见性、store-buffer litmus；CPU 级 litmus 待后续
+  - [x] E2 第一切片（`a62048d`）：统一时钟域 + 确定性 JSONL 时间线
+    （`--timeline`/`--seed`、canonical/observed、digest）、SyncBus/Scheduler
+    确定性顺序与单调时间、KVM/MTTCG/DPU 内外层桥接；两次启动 digest 一致
 - [ ] N1–N4 NPU 锚点：ABI/功能模型 → Linux 固件/KMD → UMD/runtime/GEMM → 性能模型
   - [x] N2a 平台设备（`1db94e8`）：`riscv-virt` NPU MMIO/PLIC/DT、CLI 注册、
     `RealizeCtx` MemBus 注入、Realizer GEMM 测试；启动通过
