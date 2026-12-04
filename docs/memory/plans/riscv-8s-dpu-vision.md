@@ -1,12 +1,12 @@
 ---
 name: riscv-8s-dpu-vision
-description: 2026-12-04 方向备忘：CPU 微架构融合 GPGPU 并行（8S 为 scale-out 形态）+ 集成 DPU；执行模型、关键约束、分阶段路径与 RhetSim 验证
+description: 2026-12-04 方向备忘：新计算平台——CPU 微架构融合 GPGPU 并行（8S 为 scale-out 形态）+ 集成 DPU；执行模型、关键约束、分阶段路径与 RhetSim 验证
 status: parked
 metadata:
   type: project
 ---
 
-# CPU 融合 GPGPU 并行 + 集成 DPU（方向备忘，8S 为 scale-out 形态）
+# 新计算平台：CPU 融合 GPGPU 并行 + 集成 DPU（方向备忘，8S 为 scale-out 形态）
 
 > 状态：**parked（讨论中的产品设想，不是已立项决策）**。不启动硅相关
 > 工作；仅在需要多 VM / 多 socket Agent 混跑场景时作为输入。2026-12-04
@@ -18,9 +18,11 @@ metadata:
 "CPU + 独立 GPU"的异构设备模型，面向 **Agent / 在线推理 / 私有
 多租户部署** 的细分市场；不碰大规模预训练，不追求替代 8 卡训练机。
 
-## 定义：融合是核心，8S 是形态
+## 定义：新计算平台，融合是核心，8S 是形态
 
-- 新 CPU 架构 = **CPU 微架构原生融合 GPGPU 并行执行**，不是
+- 这不是一颗 CPU，而是一个**新计算平台**：硬件（融合 CPU/并行阵列/
+  DPU）+ 编译器/runtime/OS + 场景软件栈 + 工具链/证据。
+- 新计算平台的核心 = **CPU 微架构原生融合 GPGPU 并行执行**，不是
   “CPU + 外挂加速器”，也不是“CPU 加向量指令”。
 - 计算单元是 CPU 体系内的一部分：共享统一地址空间、统一一致性域；
   没有独立显存、没有跨设备 IO。
@@ -30,7 +32,7 @@ metadata:
 - **8-Socket 是这个架构的 scale-out 形态**；单 socket/芯粒同样成立。
 - ISA 仍是 RISC-V：定制 RVV + 私有 opcode（见 [[rvv-gpgpu-isa-draft]]）。
 
-## 产品形态（设想）
+## 平台形态（设想）
 
 - 8-Socket RISC-V 服务器：每 socket = 通用核簇 + 内置隐式并行计算
   阵列 + 片上 SRAM；无独立 GPU、无 NVLink、无显存。这是 scale-out
@@ -100,12 +102,12 @@ metadata:
 失败案例（Cell、Larrabee、Xeon Phi）通常缺一条：编程模型太复杂、
 生态没起来、性能不够。
 
-### 这个架构在趋势中的位置
+### 这个新计算平台在趋势中的位置
 
 - 方向符合硬件卸载规律：把 GPGPU 执行模型下沉到 CPU；
 - 形态更可能是混合：CPU 内建并行单元 + 更薄的 runtime/编译器；
   CUDA 的部分能力被硬件吸收，但软件栈仍在；
-- 赢家不一定是第一个做出芯片的人，而是定义“并行 CPU”标准并拿到
+- 赢家不一定是第一个做出芯片的人，而是定义“新计算平台”标准并拿到
   生态的人；
 - 因此除了芯片，还必须定义：RISC-V 扩展/ABI、编译器约定、runtime
   接口、场景 SDK；否则生态碎片化。
@@ -162,6 +164,7 @@ metadata:
 
 至少满足 4 条：
 
+- 平台定位：硬件 + 编译器/runtime/OS + 场景软件栈 + 工具链，不是单一芯片；
 - 仿真/原型在目标负载上有 measurable 优势（延迟/抖动/TCO）；
 - 有 lead customer / co-design 伙伴；
 - 有硅团队 + EDA/foundry/封装 + 资金；
