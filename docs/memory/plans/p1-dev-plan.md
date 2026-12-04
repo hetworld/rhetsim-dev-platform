@@ -259,6 +259,16 @@ E 使能层（6 周）
 
 ### P2 P1 收口（2 周）
 
+> 状态（2026-12-05）：**完成**（rhetsim `7ac51b5`）。新增
+> `./run.sh test p1-closeout`：13 步全量矩阵全绿——verify-lock、
+> clippy/fmt、workspace tests、riscv-virt + advanced 构建/启动、boot matrix
+> 四 profile、x86 smoke、hetero 四场景、NPU、evidence（checker v1 + NPU N4
+> + DPU D4 + Spike 167/171）。收口修复：NPU initramfs 标记改为仅在有
+> `/dev/npu0` 时输出，custom golden 加入 NPU 行；其余 profile golden 不变。
+> P1 exit 四项验收均有证据；报告在 `<instance>/logs/p1-closeout/`
+> （JSON/Markdown + 每步日志 + digest）。详见 [[p1-closeout]]。遗留：
+> `rhetsim-accel-riscv-soc` → `rhetsim-accel-dpu` 重命名（后续单独做）。
+
 - 全量验证矩阵：workspace tests/clippy/fmt、riscv-virt + advanced 启动、
   x86 smoke、hetero-soc、NPU demo、DPU VF demo、boot matrix；
 - 文档、pin、P1 报告；

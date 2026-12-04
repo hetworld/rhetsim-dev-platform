@@ -2,7 +2,10 @@
 # Overlay the NPU KMD and a module-loading /init onto the base initramfs.
 #
 # The base /init is preserved as /init.base; the new /init insmods npu.ko,
-# prints an RHETSIM_NPU_KMD_* marker, then execs the original init.
+# prints the RHETSIM_NPU_KMD_* markers (and runs the query/GEMM tests) when
+# the device is present, then execs the original init. Machines without the
+# NPU (U74/C908/advanced profiles) stay silent, so boot-signature goldens do
+# not depend on the overlay.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -69,8 +72,6 @@ if [ -e /dev/npu0 ]; then
     echo "RHETSIM_NPU_KMD_OK"
     /npu-query
     /npu-gemm-test
-else
-    echo "RHETSIM_NPU_KMD_FAIL"
 fi
 exec /init.base
 EOF

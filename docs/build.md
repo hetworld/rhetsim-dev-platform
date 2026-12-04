@@ -245,6 +245,7 @@ Simulator validation:
 ./run.sh test dpu-bench x86-kvm-dpu            # D4 DPU VF benchmark + isolation report
 ./run.sh test evidence x86-kvm-dpu             # P1 checker v1 + NPU/DPU evidence gate
 ./run.sh test evidence --full                  # + workspace tests + Spike difftest baseline
+./run.sh test p1-closeout                      # P1 closeout: full 13-step matrix + report
 ./run.sh bench --runs 3                        # boot wall time + JIT counters
 ./run.sh bench --compute --runs 3              # guest compute workload (add --no-jit to compare)
 ./run.sh bench --compute-smp --runs 3 [--mttcg] # two concurrent guest loops

@@ -121,8 +121,14 @@
   合并 checker + NPU N4 + DPU D4，`--with-difftest` 加 Spike 基线，
   `--full` 加 workspace tests；`p1-evidence.{json,md}` 含 commits/gates/
   assumptions/digest。`--full` 五 gate 全通过（详见 [[p1-checker-benchmark]]）
-- [ ] P2 P1 收口：全量验证矩阵（riscv-virt + advanced、x86 smoke、boot
-  matrix 等）、P1 报告与最终 pin
+- [x] P2 P1 收口（`7ac51b5`）：`./run.sh test p1-closeout` 13 步全绿——
+  verify-lock、clippy/fmt、workspace tests、riscv-virt + advanced 启动、
+  boot matrix 四 profile、x86 smoke、hetero 四场景、NPU、evidence
+  （checker v1 + NPU N4 + DPU D4 + Spike 167/171）。收口修复：NPU
+  initramfs 标记仅在有 `/dev/npu0` 时输出、custom golden 更新；
+  `p1-closeout.{json,md}` 含每步日志/状态/digest。P1 exit 达成
+  （详见 [[p1-closeout]]）。遗留：`rhetsim-accel-riscv-soc` → `-dpu`
+  重命名（收口后单独做），以及 P1 范围外补强/P2 项。
 
 ## Snapshot (2026-12-01)
 
