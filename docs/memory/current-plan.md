@@ -10,7 +10,8 @@
 > `75fa424`; IRQ/PCIe bus wiring followed in `1074e4c`, the PLIC sink and the
 > reference `uart0`->`plic0` IRQ bus in `c98f904`, A4 addressable-unit bus
 > injection in `e86c15f`, the GICv3 sink in `bc1cfdd`, and the PCIe root-complex
-> provider in `dc6a15c`. Next: A5 composition tests, then B1 fidelity levels.
+> provider in `dc6a15c`, and the A5 composition/lifecycle tests in `38cc63d`.
+> Next: B1 fidelity levels.
 >
 > 2026-12-03 update: the instances were renamed to `riscv-virt` and
 > `x86-kvm-dpu`. The platform roadmap is archived in
