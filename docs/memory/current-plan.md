@@ -28,6 +28,8 @@
 
 ## Current queue（roadmap P0，2026-12-04）
 
+> 执行细节、依赖与验收标准见 [[p0-dev-plan]]。
+
 - [x] A1 组件描述符 + A2 Realizer 装配（`75fa424`）
 - [x] A4 通用总线注入（`e86c15f`）、A5 组合/生命周期测试（`38cc63d`）
 - [ ] B1 fidelity levels — 部分：枚举 L0–L4 + `UnitDescriptor.fidelity`

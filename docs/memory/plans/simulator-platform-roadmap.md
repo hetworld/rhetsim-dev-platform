@@ -126,7 +126,7 @@ hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
   （GPGPU + DRAM）、C3 基础 checker、E1 基线。当前：A1/A2/A4/A5 完成，
   B1 部分完成；其余待做。
   里程碑：同一槽位插两个积木（功能/性能），跑同一用例，功能结果一致、
-  延迟可解释。
+  延迟可解释。执行细节、工作包与验收标准见 [[p0-dev-plan]]。
 - **P1（3–6 个月）**：A3/A4、B4/B5/B6、C1/C2/C4、D1/D2、TLM 原型。
   里程碑：可演示的 AI 验证 demo + 第三方积木 SDK。
 - **P2（6–12 个月）**：A6/B7、C5/C6、D3/D4/D5、云端/多租户、插件 ABI。
@@ -151,6 +151,8 @@ hetero-soc 三场景通过。当前 pin 与进度见 [[current-plan]]。
 ## 相关
 
 - [[current-plan]] — 当前实现与历史进度
+- [[p0-dev-plan]] — P0 四步开发计划
+- [[platform-support-plan]] — 平台支持矩阵与能力阶段
 - [[dev-platform-architecture]] — 开发平台分层
 - [[hetero-riscv-soc]] — 异构 SoC 与 x86-kvm-dpu
 - [[x86-kvm]] — KVM 后端能力与已知修复

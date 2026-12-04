@@ -1,0 +1,160 @@
+---
+name: platform-support-plan
+description: 平台支持矩阵与能力计划：业务场景、当前状态、缺口与 P0–P2 阶段
+status: active
+metadata:
+  type: project
+---
+
+# 平台支持矩阵与能力计划（2026-12-04）
+
+**我的理解**：你要的不是一份功能清单，而是一张**平台支持矩阵**——
+底层是 RISC-V 经典核/虚拟核 + x86 KVM；上层是四类异构组合
+（x86+DPU、RISC-V+NPU、x86+GPGPU）；再叠加设备虚拟化能力
+（SR-IOV、vfio-user、virtio-nvme、virtio-GPGPU）。每一格都要有
+“当前状态 + 缺口 + 阶段”，否则无法排期。
+
+**执行约定**：本文件是平台/能力矩阵，不是新的执行队列；当前执行仍按
+[[p0-dev-plan]] 与 [[simulator-platform-roadmap]] 的 P0。
+
+**状态**：✅ 已支持；🟡 部分支持；❌ 未支持；📋 计划中。
+
+## 已确认决策（2026-12-04）
+
+- `riscv-irt` 是 `riscv-virt` 的笔误。
+- “两款经典 CPU”指 **VisionFive 2 + K230** 两块经典板。
+- DPU 的 virtio-net/blk 需要 **PF + VF**，即 **SR-IOV 是 DPU 的必需能力**。
+- `virtio-nvme` 是**新设计设备**，先出设计规范，再谈实现。
+- GPGPU 的“RISC-V 指令扩展”指**定制化 RVV（向量扩展）+ 私有指令
+  扩展（custom opcodes）**，需要 RVV 基础实现、编译器/工具链和私有
+  opcode 规范。
+- `virtio-GPGPU` 的 ABI 仍待设计。
+- GPGPU 的 RVV 子集按 [[rvv-gpgpu-isa-draft]] v0.1：**VLEN=256**、
+  **私有 MMA 低精度（INT8/FP16/BF16 + FP32 累加）**、**hart-array**、
+  **custom-0/1/2/3 分配**。
+- **ARM 场景保留，但降为低优先级/客户触发**：冻结在当前 AArch64 功能级
+  整数子集，只维护编译与 `arm_boot` 测试，不投入 F/D、MMU/Linux、
+  虚拟化等新功能；有设计伙伴要求时再升级。
+
+## 一、平台/场景矩阵
+
+| 场景 | 现状 | 缺口 | 阶段 |
+|---|---|---|---|
+| RISC-V ISA（rv64imac / rv64-advanced） | ✅ | — | 已支持 |
+| XuanTie C908（CPU 配置档） | ✅ | — | 已支持 |
+| SiFive U74（CPU 配置档） | ✅ | — | 已支持 |
+| VisionFive 2 经典板（U74） | 🟡 | 目前是 SoC 组合，不是完整板级（PMIC/USB/HDMI/以太网/GPIO/I2C/SPI） | P2 |
+| K230 经典板（C908-full） | 🟡 | 同上 | P2 |
+| riscv-virt 虚拟嵌入式 | ✅ | — | 已支持 |
+| riscv-virt-advanced 虚拟 server | ✅ | — | 已支持 |
+| x86 KVM + PCIe/root complex | ✅ | — | 已支持 |
+| ARM（AArch64 功能级整数子集） | 🟡 | 无 F/D/NEON、Linux 启动栈、虚拟化；当前 EL1/GICv3/裸机 | P2+/客户触发 |
+| x86-KVM + RISC-V DPU | 🟡 | DPU 的 virtio-net/blk 需 **PF + VF**；virtio-net、SR-IOV、多队列/PCI 热插拔未做 | P1 |
+| RISC-V + NPU 端侧 AI | ❌ | 无 NPU 模型；无 firmware/KMD/UMD/runtime/算子 | P1 |
+| x86-KVM + GPGPU（RISC-V 扩展） | 🟡 | 功能级 SIMT 原型；无 PCIe；**定制化 RVV + 私有 opcode**、工具链/软件栈未做 | 单独立项 |
+| 多 VM / 多租户 | ❌ | VF 可先给宿主/容器；VF 直通 VM 需嵌套虚拟化（RISC-V H / x86 VMX） | P1/P2 |
+| CXL / NUMA / 多 socket | 🟡 | 有 InterconnectBus 抽象；无 CXL/NUMA 模型与验证 | P2 |
+
+## 二、设备/虚拟化能力
+
+| 能力 | 现状 | 缺口 | 阶段 |
+|---|---|---|---|
+| virtio-blk | ✅ | — | 已支持 |
+| virtio-net | ✅（x86/RISC-V virt） | DPU endpoint 上未接；需 PF + VF | P1（DPU） |
+| virtio-console / rng | ✅ | — | 已支持 |
+| virtio-nvme | ❌ | **新设计设备**；先写设计规范（队列/命名空间/中断/迁移） | P1 规范 / P2 实现 |
+| virtio-GPGPU | ❌ | 新设计；命令 ABI/队列/内存/中断待定 | P2（先规范） |
+| SR-IOV | ❌ | PF/VF、VF BAR、FLR、mailbox、per-VF IOMMU；**DPU 必需** | P1 |
+| vfio-user | ❌ | 外部 VMM 接入、DMA map/unmap、IRQ、region | P2 |
+| vhost-user / vDPA | 🟡 | M5-E2 是模拟器内 host Linux vDPA；无外部 VMM 消费者 | P2 |
+| PCIe root complex / endpoint | ✅ | 多 function 已有；PF/VF 层次未建 | 已支持 |
+| 完整 IOMMU/SMMU | 🟡 | IOMMU-lite + VIOT；无 SMMU/ATS/PASID/完整域隔离 | P1 |
+| 中断重映射（MSI-X remap） | ❌ | 多 VF/多 VM 需要 | P1 |
+| PCI 热插拔 | ❌ | vfio-user/多租户需要 | P2 |
+
+## 三、使能与验证能力（横向能力）
+
+| 能力 | 现状 | 缺口 | 阶段 |
+|---|---|---|---|
+| 性能模型/时序/校准 | 🟡 | `FidelityLevel` + 描述符已有；`TimingModel`/`SyncBus` 未接线，当前 L0 | P0/P1（B 线） |
+| RVV / 向量 ISA | ❌ | CPU 无 V 扩展（`rv64gcv` 解析失败，C908 不含 Vector unit）；GPGPU 需要**定制化 RVV 子集 + 私有 opcode**，RVV 是其前置 | P1（GPGPU 前置） |
+| 内存模型与一致性 | ❌ | x86 TSO vs RISC-V RVWMO、缓存一致性、DMA/IRQ 顺序、原子/屏障；DPU 共享窗口非一致 | P1 |
+| 统一时间与因果 | 🟡 | B3 只覆盖模拟器内 TimingModel；KVM 宿主时间 vs 模拟时间、MTTCG、DPU 内外层、确定性回放未统一 | P1 |
+| 软件栈与工具链 | 🟡 | 自定义 opcode/向量扩展的 LLVM/GCC；NPU 编译器/runtime/算子库；VFIO/UIO/accel 驱动框架；BSP/交叉工具链 | P1/P2 |
+| 验证与可观测性 | 🟡 | 结构化观测 API/MCP、因果 trace、条件断点、checker/coverage/fuzzing、QEMU/Spike/RTL difftest、快照/fork/replay、benchmark/RL；当前只有 trace/QMP | P1 |
+| 虚拟化与隔离 | ❌ | 嵌套虚拟化（RISC-V H/x86 VMX）、vIOMMU、中断重映射、ATS/PASID/ACS、热迁移、PCI 热插拔、多租户 QoS | P1/P2 |
+| RAS 与安全 | ❌ | AER/ECC/错误注入、DMA 隔离、secure boot、TEE/attestation | P2 |
+| 板级/BSP 与互连 | ❌/🟡 | 经典板 PMIC/boot media/pinmux/DT overlay/U-Boot/UEFI/RTOS；NoC/CXL/NUMA/QoS | P2 |
+| 产品化与数据 | 🟡 | SDK/打包/CI/云编排/计量；模型/组件注册与版本兼容；AI benchmark/模型库/trace/校准数据 | P1/P2 |
+
+## 四、阶段计划
+
+### P0（进行中，不变）
+
+- B1 fidelity 选择 + B2 事务/完成接口 + B3 TimingModel/SyncBus；
+- GPGPU + DRAM 纵切；
+- 详见 [[p0-dev-plan]]。
+
+### P1（3–6 个月，建议）
+
+1. **正确性底座**：内存模型/一致性（TSO/RVWMO、DMA/IRQ 顺序、屏障）与
+   统一时间/因果（KVM 时间 vs 模拟时间、MTTCG、内外层）。
+2. **RISC-V + NPU 参考平台**：NPU 功能模型 + firmware/KMD/UMD/runtime
+   + 一个算子；同步启动软件栈与工具链。
+3. **完整 IOMMU + 中断重映射**：SR-IOV/多 VF 的前置，先于第 4 项落地。
+4. **DPU PF/VF + SR-IOV**：virtio-net/blk 按 PF + VF 建模，SR-IOV v1
+   （VF BAR、FLR、mailbox、per-VF IOMMU）；多队列可选。
+5. **RVV 基础子集**：GPGPU 的前置（定制化 RVV + 私有 opcode）；
+   先定 RVV 版本/子集和 opcode 清单。
+6. **验证与可观测性 v0**：结构化观测/API、checker、benchmark、trace。
+7. **性能模型**：DRAM/GPGPU/NPU 的分析式模型接入 B2/B3。
+8. **virtio-nvme 设计规范**：先定队列/命名空间/中断/迁移语义。
+9. **可选**：vfio-user server PoC（绑定客户场景）。
+
+### P2（6–12 个月，建议）
+
+- vfio-user 实现、virtio-nvme 实现、virtio-GPGPU（先定 ABI 再实现）；
+- 虚拟化/隔离：嵌套虚拟化（RISC-V H/x86 VMX）、vIOMMU、ATS/PASID、
+  热迁移、PCI 热插拔、多租户 QoS；
+- 经典板级/BSP：VisionFive 2 / K230 外设、boot media、PMIC、pinmux、
+  DT overlay、U-Boot/UEFI/RTOS；
+- 互连/QoS：NoC、CXL、NUMA、多 socket；
+- RAS/安全：AER/ECC/错误注入、DMA 隔离、secure boot、TEE/attestation；
+- 产品化/数据：SDK/打包/CI/云编排/计量、模型注册、AI benchmark/模型库/
+  trace/校准数据；
+- **ARM 升级仅在客户/设计伙伴要求时启动**（F/D、MMU/Linux、GICv3/virt、
+  DT/ACPI）；否则维持当前功能级子集；
+- **GPGPU 的定制化 RVV + 私有 opcode + 编译器 + runtime：单独立项**，
+  不要和 NPU 捆绑。
+
+## 五、优先级判断
+
+- **Beachhead 1：RISC-V virt + DPU**（现有优势，最快可交付）；DPU 的
+  PF/VF + SR-IOV 是 P1 硬需求。
+- **Beachhead 2：RISC-V + NPU**（AI 客户软件栈最真实）。
+- x86-KVM + DPU 已有基础，补 virtio-net PF/VF 即可。
+- **GPGPU 最难且最不标准**：自定义 opcode + 向量扩展 + 编译器 +
+  runtime + 软件栈，建议独立项目，不进 P1 主线。
+- vfio-user、CXL/NUMA、经典板级是“客户触发”项；SR-IOV 已因 DPU
+  升级为 P1，不再是可选项。
+
+## 六、待确认
+
+1. `virtio-GPGPU` 的命令 ABI、队列、内存和中断模型怎么定？
+2. DPU 的 VF 消费者是谁：宿主用户态/容器，还是模拟器内的 VM？后者
+   需要先补嵌套虚拟化。
+3. `virtio-nvme` 设计规范的范围（队列、命名空间、中断、迁移）和时间点。
+4. NPU 软件栈先做哪几层：firmware/KMD/UMD/runtime/编译器/算子。
+5. `xgpu.mma` 的舍入/饱和/NaN/次正规语义与 `tensor_cfg` 位布局
+   （草案 S0 冻结）。
+6. kernel ABI 与 global/shared/DMA 的 fence 语义（草案第 4.5/5.3 节）。
+7. 经典板是 SoC 级还是完整板级（外设范围）。
+
+## 相关
+
+- [[p0-dev-plan]] — 当前执行计划
+- [[rvv-gpgpu-isa-draft]] — GPGPU RVV + 私有 opcode 草案
+- [[simulator-platform-roadmap]] — P0/P1/P2 与技术路线
+- [[current-plan]] — 当前状态
+- [[strategy]] — parked 产品/商业策略
+- [[hetero-riscv-soc]] — DPU 实现参考
