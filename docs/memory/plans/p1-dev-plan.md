@@ -130,6 +130,11 @@ E 使能层（6 周）
 
 ### N3 UMD + runtime + 算子（3 周）
 
+> 状态（2026-12-05）：**完成**。KMD 增加 `NPU_IOC_ALLOC`/`NPU_IOC_FREE`
+> 和 16×64 KiB DMA arena 的 mmap；UMD 提供 open/alloc/free/submit/wait；
+> guest 测试 `RHETSIM_NPU_GEMM_OK` + `RHETSIM_NPU_SOFTMAX_OK`；
+> `./run.sh test npu` 覆盖 probe/QUERY/GEMM/softmax。
+
 - 用户态库：open/ioctl/mmap/submit/wait/错误处理；
 - runtime：buffer 分配、kernel 参数、同步；
 - 第一个算子：INT8 GEMM（M/N/K 可配）；第二个算子（stretch）：softmax；

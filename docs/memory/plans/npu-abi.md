@@ -12,10 +12,10 @@ metadata:
 > 形态：`riscv-virt` 上的 MMIO platform device；`k230` 为 NPU 参考板；
 > 固件从 Linux 侧开始，不做裸机/RTOS MCU 固件；P1 不做 PCIe NPU。
 >
-> 2026-12-05：平台设备/DT、KMD/UAPI 与 module-enabled guest kernel 已落地。
-> guest 加载 `npu.ko` 后 probe 成功，`/dev/npu0` 可用，`NPU_IOC_QUERY`
-> 返回 v0.1；`./run.sh test npu` 覆盖 KMD probe + QUERY。GEMM 提交/UMD
-> 属 N3。
+> 2026-12-05：平台设备/DT、KMD/UAPI、module-enabled guest kernel、DMA
+> buffer 分配和 UMD 已落地。guest 加载 `npu.ko` 后 probe 成功，
+> `NPU_IOC_QUERY` 返回 v0.1，GEMM/softmax 与标量 golden 一致；
+> `./run.sh test npu` 覆盖 probe/QUERY/GEMM/softmax。
 
 ## 1. 分层与假设
 
@@ -119,8 +119,11 @@ rhetsim-accel-npu 模型（队列/描述符/DMA/MAC）
   - `NPU_IOC_SUBMIT`: `{desc_addr, count, timeout_ms, tag}`；
   - `NPU_IOC_WAIT`: `{tag, timeout_ms, status}`；
   - `NPU_IOC_QUERY`: `{version, caps, head, tail, error}`；
-  - `NPU_IOC_RESET`。
-- `mmap` 暴露队列/描述符/数据缓冲；KMD 负责 cache/coherency 契约。
+  - `NPU_IOC_RESET`；
+  - `NPU_IOC_ALLOC`: `{size, phys, offset, slot}`，从 16×64 KiB DMA
+    arena 分配一个 slot；`NPU_IOC_FREE`: `{slot}`。
+- `mmap`：offset 0 为描述符环；`NPU_DMA_MMAP_OFFSET + slot*64K` 映射
+  DMA buffer（v0.1 固定 slot 模型）；KMD 负责 cache/coherency 契约。
 - debugfs：队列 head/tail、最后的描述符、错误计数。
 
 ### UMD / runtime
