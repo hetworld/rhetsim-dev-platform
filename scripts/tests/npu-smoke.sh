@@ -32,10 +32,14 @@ grep -q 'RHETSIM_NPU_KMD_OK' "$logfile" \
     || { echo "missing 'RHETSIM_NPU_KMD_OK' in $logfile"; ok=0; }
 grep -q 'RHETSIM_NPU_QUERY version=00010000' "$logfile" \
     || { echo "missing 'RHETSIM_NPU_QUERY version=00010000' in $logfile"; ok=0; }
+grep -q 'RHETSIM_NPU_GEMM_OK' "$logfile" \
+    || { echo "missing 'RHETSIM_NPU_GEMM_OK' in $logfile"; ok=0; }
+grep -q 'RHETSIM_NPU_SOFTMAX_OK' "$logfile" \
+    || { echo "missing 'RHETSIM_NPU_SOFTMAX_OK' in $logfile"; ok=0; }
 if [ "$ok" -ne 1 ]; then
     echo "---- tail of $logfile ----"
     tail -n 80 "$logfile" || true
     die "NPU smoke test failed"
 fi
 
-log "NPU smoke passed (KMD probe + QUERY)"
+log "NPU smoke passed (KMD probe + QUERY + GEMM + softmax)"

@@ -90,18 +90,21 @@ if [ -f "$kbuild/.config" ] && \
     npu_dir="$("$ROOT/scripts/build-npu-driver.sh" --kernel-build "$kbuild" | tail -n1)"
     npu_ko="$npu_dir/npu.ko"
     npu_query="$npu_dir/npu-query"
+    npu_test="$npu_dir/npu-gemm-test"
     require_file "$npu_ko"
     require_file "$npu_query"
+    require_file "$npu_test"
     overlay_id="$(make_build_id "base=$resource_id" \
         "npu=$(sha256_of "$npu_ko")" \
         "query=$(sha256_of "$npu_query")" \
+        "test=$(sha256_of "$npu_test")" \
         "script=$(sha256_of "$ROOT/scripts/build-npu-initramfs.sh")")"
     overlay_dir="$SHARED_DIR/resources/initramfs/$overlay_id"
     if [ ! -f "$overlay_dir/initramfs.cpio" ]; then
         mkdir -p "$overlay_dir"
         "$ROOT/scripts/build-npu-initramfs.sh" \
             --base "$cpio" --module "$npu_ko" --query "$npu_query" \
-            --out "$overlay_dir/initramfs.cpio" >/dev/null
+            --test "$npu_test" --out "$overlay_dir/initramfs.cpio" >/dev/null
         {
             echo "component=rhetsim-initramfs"
             echo "resource_id=$overlay_id"

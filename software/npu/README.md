@@ -12,16 +12,21 @@ Platform-side fixtures for the NPU ABI v0.1
 
 The NPU model and the `riscv-virt` platform device/DT node are integrated and
 validated in the simulator. The guest kernel for `riscv-virt` now enables
-`CONFIG_MODULES` + devtmpfs; `scripts/build-npu-driver.sh` builds `npu.ko` and
-`npu-query` (soft-float musl), and `scripts/build-npu-initramfs.sh` overlays
-them with a module-loading `/init`. `./run.sh test npu` boots the instance and
-asserts the KMD probe and `NPU_IOC_QUERY` (v0.1, caps `00004005`).
+`CONFIG_MODULES` + devtmpfs; `scripts/build-npu-driver.sh` builds `npu.ko`,
+`npu-query` and the UMD/GEMM test (soft-float musl), and
+`scripts/build-npu-initramfs.sh` overlays them with a module-loading `/init`.
+`./run.sh test npu` boots the instance and asserts KMD probe, QUERY, INT8 GEMM
+and softmax (`RHETSIM_NPU_GEMM_OK` / `RHETSIM_NPU_SOFTMAX_OK`).
 
-## Next steps (N3)
+The KMD provides a 16×64 KiB DMA arena via `NPU_IOC_ALLOC`/`NPU_IOC_FREE` and
+mmap offsets (`NPU_DMA_MMAP_OFFSET + slot*64K`); the UMD uses those buffers for
+descriptors.
 
-1. Add DMA buffer allocation (`NPU_IOC_ALLOC`/`mmap`) to the KMD.
-2. Build the UMD/runtime and a GEMM/softmax test against the UAPI.
-3. Add a guest GEMM descriptor test and performance evidence.
+## Next steps (N4)
+
+1. Add the analytical NPU performance model and latency/throughput counters.
+2. Run GEMM/softmax under `fast/balanced/accurate` and capture evidence.
+3. Add the benchmark report and wire it into the P1 gate.
 
 Build check on a host kernel tree (syntax only):
 

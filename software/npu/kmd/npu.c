@@ -34,6 +34,9 @@ struct npu_dev {
 	dma_addr_t queue_dma;
 	u32 queue_size;
 	u32 done_count;
+	void *dma;
+	dma_addr_t dma_dma;
+	u32 slots_used;
 };
 
 static inline u32 npu_read(struct npu_dev *npu, u32 reg)
@@ -78,10 +81,22 @@ static int npu_mmap(struct file *file, struct vm_area_struct *vma)
 {
 	struct npu_dev *npu = file->private_data;
 	unsigned long size = vma->vm_end - vma->vm_start;
+	unsigned long offset = vma->vm_pgoff << PAGE_SHIFT;
 
-	if (size > (unsigned long)npu->queue_size * NPU_DESCRIPTOR_SIZE)
+	if (offset == 0) {
+		if (size > (unsigned long)npu->queue_size * NPU_DESCRIPTOR_SIZE)
+			return -EINVAL;
+		return dma_mmap_coherent(npu->dev, vma, npu->queue,
+					 npu->queue_dma, size);
+	}
+	if (offset < NPU_DMA_MMAP_OFFSET)
 		return -EINVAL;
-	return dma_mmap_coherent(npu->dev, vma, npu->queue, npu->queue_dma, size);
+	offset -= NPU_DMA_MMAP_OFFSET;
+	if (offset + size > (unsigned long)NPU_BUFFER_SLOTS * NPU_BUFFER_SLOT_SIZE)
+		return -EINVAL;
+	vma->vm_pgoff = 0;
+	return dma_mmap_coherent(npu->dev, vma, npu->dma + offset,
+				 npu->dma_dma + offset, size);
 }
 
 static long npu_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
@@ -156,8 +171,51 @@ static long npu_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 			return -EFAULT;
 		return 0;
 	}
+	case NPU_IOC_ALLOC: {
+		struct npu_alloc alloc;
+		u32 slot;
+
+		if (copy_from_user(&alloc, user, sizeof(alloc)))
+			return -EFAULT;
+		if (!alloc.size || alloc.size > NPU_BUFFER_SLOT_SIZE)
+			return -EINVAL;
+		mutex_lock(&npu->submit_lock);
+		for (slot = 0; slot < NPU_BUFFER_SLOTS; slot++) {
+			if (!(npu->slots_used & (1u << slot)))
+				break;
+		}
+		if (slot == NPU_BUFFER_SLOTS) {
+			mutex_unlock(&npu->submit_lock);
+			return -ENOSPC;
+		}
+		npu->slots_used |= 1u << slot;
+		mutex_unlock(&npu->submit_lock);
+
+		alloc.size = NPU_BUFFER_SLOT_SIZE;
+		alloc.phys = npu->dma_dma + (u64)slot * NPU_BUFFER_SLOT_SIZE;
+		alloc.offset = NPU_DMA_MMAP_OFFSET +
+			       (u64)slot * NPU_BUFFER_SLOT_SIZE;
+		alloc.slot = slot;
+		alloc.reserved = 0;
+		if (copy_to_user(user, &alloc, sizeof(alloc)))
+			return -EFAULT;
+		return 0;
+	}
+	case NPU_IOC_FREE: {
+		struct npu_free free_arg;
+
+		if (copy_from_user(&free_arg, user, sizeof(free_arg)))
+			return -EFAULT;
+		if (free_arg.slot >= NPU_BUFFER_SLOTS)
+			return -EINVAL;
+		mutex_lock(&npu->submit_lock);
+		npu->slots_used &= ~(1u << free_arg.slot);
+		mutex_unlock(&npu->submit_lock);
+		return 0;
+	}
 	case NPU_IOC_RESET:
 		mutex_lock(&npu->submit_lock);
+		npu->slots_used = 0;
 		npu_write(npu, NPU_REG_CONTROL, 2);
 		npu_write(npu, NPU_REG_CONTROL, 1);
 		npu_write(npu, NPU_REG_IRQ_ENABLE, NPU_IRQ_DONE | NPU_IRQ_ERROR);
@@ -211,6 +269,12 @@ static int npu_probe(struct platform_device *pdev)
 					 (size_t)queue_size * NPU_DESCRIPTOR_SIZE,
 					 &npu->queue_dma, GFP_KERNEL);
 	if (!npu->queue)
+		return -ENOMEM;
+	npu->dma = dmam_alloc_coherent(&pdev->dev,
+				       (size_t)NPU_BUFFER_SLOTS *
+					       NPU_BUFFER_SLOT_SIZE,
+				       &npu->dma_dma, GFP_KERNEL);
+	if (!npu->dma)
 		return -ENOMEM;
 
 	npu->irq = platform_get_irq(pdev, 0);

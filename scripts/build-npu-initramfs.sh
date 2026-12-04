@@ -12,6 +12,7 @@ source "$ROOT/scripts/lib/common.sh"
 BASE=""
 MODULE=""
 QUERY=""
+TEST=""
 OUT=""
 
 while [ $# -gt 0 ]; do
@@ -22,10 +23,12 @@ while [ $# -gt 0 ]; do
         --module=*) MODULE="${1#*=}"; shift ;;
         --query) QUERY="$2"; shift 2 ;;
         --query=*) QUERY="${1#*=}"; shift ;;
+        --test) TEST="$2"; shift 2 ;;
+        --test=*) TEST="${1#*=}"; shift ;;
         --out) OUT="$2"; shift 2 ;;
         --out=*) OUT="${1#*=}"; shift ;;
         --help|-h)
-            echo "usage: $0 --base <cpio> --module <npu.ko> --query <npu-query> --out <cpio>"
+            echo "usage: $0 --base <cpio> --module <npu.ko> --query <npu-query> --test <npu-gemm-test> --out <cpio>"
             exit 0
             ;;
         *) die "unknown argument: $1" ;;
@@ -35,10 +38,12 @@ done
 [ -n "$BASE" ] || die "--base is required"
 [ -n "$MODULE" ] || die "--module is required"
 [ -n "$QUERY" ] || die "--query is required"
+[ -n "$TEST" ] || die "--test is required"
 [ -n "$OUT" ] || die "--out is required"
 require_file "$BASE"
 require_file "$MODULE"
 require_file "$QUERY"
+require_file "$TEST"
 require_cmd cpio
 
 base_size="$(stat -L -c %s "$BASE")"
@@ -58,13 +63,12 @@ chmod 0755 "$tmp/init.base"
 
 cat > "$tmp/init" <<'EOF'
 #!/bin/sh
-mount -t proc proc /proc 2>/dev/null
-mount -t sysfs sysfs /sys 2>/dev/null
 mount -t devtmpfs devtmpfs /dev 2>/dev/null
 busybox insmod /npu.ko
 if [ -e /dev/npu0 ]; then
     echo "RHETSIM_NPU_KMD_OK"
     /npu-query
+    /npu-gemm-test
 else
     echo "RHETSIM_NPU_KMD_FAIL"
 fi
@@ -74,6 +78,8 @@ chmod 0755 "$tmp/init"
 cp -f "$MODULE" "$tmp/npu.ko"
 cp -f "$QUERY" "$tmp/npu-query"
 chmod 0755 "$tmp/npu-query"
+cp -f "$TEST" "$tmp/npu-gemm-test"
+chmod 0755 "$tmp/npu-gemm-test"
 
 gen="$REPOS_DIR/software/rhetsim-initramfs/gen_init_cpio"
 if [ ! -x "$gen" ]; then
@@ -83,7 +89,7 @@ if [ ! -x "$gen" ]; then
     cc -O2 -o "$gen" "$REPOS_DIR/software/linux/usr/gen_init_cpio.c"
 fi
 
-printf 'file /init init 0755 0 0\nfile /init.base init.base 0755 0 0\nfile /npu.ko npu.ko 0644 0 0\nfile /npu-query npu-query 0755 0 0\n' \
+printf 'file /init init 0755 0 0\nfile /init.base init.base 0755 0 0\nfile /npu.ko npu.ko 0644 0 0\nfile /npu-query npu-query 0755 0 0\nfile /npu-gemm-test npu-gemm-test 0755 0 0\n' \
     > "$tmp/overlay.spec"
 (
     cd "$tmp"
@@ -96,6 +102,8 @@ cpio -it < "$tmp/overlay.cpio" 2>/dev/null | grep -qE '(^|/)npu.ko$' \
     || die "overlay archive does not contain /npu.ko"
 cpio -it < "$tmp/overlay.cpio" 2>/dev/null | grep -qE '(^|/)npu-query$' \
     || die "overlay archive does not contain /npu-query"
+cpio -it < "$tmp/overlay.cpio" 2>/dev/null | grep -qE '(^|/)npu-gemm-test$' \
+    || die "overlay archive does not contain /npu-gemm-test"
 
 mkdir -p "$(dirname "$OUT")"
 cat "$BASE" "$tmp/overlay.cpio" > "$OUT"

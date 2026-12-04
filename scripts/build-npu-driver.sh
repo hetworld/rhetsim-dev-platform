@@ -55,6 +55,8 @@ require_dir "$SRC"
 require_file "$SRC/kmd/npu.c"
 require_file "$SRC/uapi/npu_uapi.h"
 require_file "$SRC/tests/npu-query.c"
+require_file "$SRC/tests/npu-gemm-test.c"
+require_file "$SRC/umd/npu.c"
 
 inputs=()
 while IFS= read -r file; do
@@ -71,7 +73,7 @@ out_dir="$SHARED_DIR/guest-drivers/npu/$build_id"
 src_dir="$out_dir/src"
 
 if [ -f "$out_dir/manifest.txt" ] && [ -f "$out_dir/npu.ko" ] && \
-    [ -x "$out_dir/npu-query" ]; then
+    [ -x "$out_dir/npu-query" ] && [ -x "$out_dir/npu-gemm-test" ]; then
     log "NPU driver cached: $out_dir" >&2
     printf '%s\n' "$out_dir"
     exit 0
@@ -100,6 +102,13 @@ if ! "$NPU_CC" -static -O2 -Wall -Wextra -march=rv64ima -mabi=lp64 \
     tail -n 40 "$out_dir/build.log" >&2 || true
     die "npu-query build failed (see $out_dir/build.log)"
 fi
+if ! "$NPU_CC" -static -O2 -Wall -Wextra -march=rv64ima -mabi=lp64 \
+    -I"$src_dir/uapi" -I"$src_dir/umd" \
+    -o "$out_dir/npu-gemm-test" "$src_dir/tests/npu-gemm-test.c" \
+    "$src_dir/umd/npu.c" -lm >>"$out_dir/build.log" 2>&1; then
+    tail -n 40 "$out_dir/build.log" >&2 || true
+    die "npu-gemm-test build failed (see $out_dir/build.log)"
+fi
 
 {
     echo "component=rhetsim-npu-driver"
@@ -110,6 +119,7 @@ fi
     echo "kernel_build=$(readlink -f "$KBUILD")"
     echo "npu_ko=$(sha256_of "$out_dir/npu.ko")"
     echo "npu_query=$(sha256_of "$out_dir/npu-query")"
+    echo "npu_gemm_test=$(sha256_of "$out_dir/npu-gemm-test")"
 } > "$out_dir/manifest.txt"
 
 log "NPU driver ready: $out_dir" >&2

@@ -20,6 +20,14 @@ typedef uint64_t __u64;
 #define NPU_DESCRIPTOR_SIZE 64u
 #define NPU_MAX_QUEUE     256u
 
+/*
+ * DMA buffers: a fixed arena of 16 x 64 KiB slots. mmap offset 0 is the
+ * descriptor ring; the arena starts at NPU_DMA_MMAP_OFFSET.
+ */
+#define NPU_BUFFER_SLOTS      16u
+#define NPU_BUFFER_SLOT_SIZE  (64u * 1024u)
+#define NPU_DMA_MMAP_OFFSET   (64u * 1024u)
+
 /* Register offsets (BAR0, 4 KiB). */
 #define NPU_REG_VERSION       0x000
 #define NPU_REG_CAPS          0x004
@@ -103,10 +111,25 @@ struct npu_query {
 	__u32 error;
 };
 
+struct npu_alloc {
+	__u64 size;
+	__u64 phys;
+	__u64 offset;
+	__u32 slot;
+	__u32 reserved;
+};
+
+struct npu_free {
+	__u32 slot;
+	__u32 reserved;
+};
+
 #define NPU_IOC_SUBMIT _IOWR('N', 0x00, struct npu_submit)
 #define NPU_IOC_WAIT   _IOWR('N', 0x01, struct npu_wait)
 #define NPU_IOC_QUERY  _IOR('N', 0x02, struct npu_query)
 #define NPU_IOC_RESET  _IO('N', 0x03)
+#define NPU_IOC_ALLOC  _IOWR('N', 0x04, struct npu_alloc)
+#define NPU_IOC_FREE   _IOW('N', 0x05, struct npu_free)
 
 _Static_assert(sizeof(struct npu_descriptor) == NPU_DESCRIPTOR_SIZE,
 	       "NPU descriptor must be 64 bytes");
