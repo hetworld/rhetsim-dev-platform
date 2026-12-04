@@ -156,7 +156,8 @@ other instance.
 ./run.sh build  x86-kvm-dpu
 ./run.sh start  x86-kvm-dpu                        # AlmaLinux + RISC-V DPU, tmux split
 ./run.sh start  x86-kvm-dpu --platform --scenario vdpa # one built scenario, automated
-./run.sh test hetero-soc x86-kvm-dpu               # virtio, inner and vdpa scenarios
+./run.sh test hetero-soc x86-kvm-dpu               # virtio, inner, vdpa and sriov scenarios
+./run.sh test dpu-bench x86-kvm-dpu                # D4 VF benchmark + isolation evidence
 ```
 
 `start` without flags boots the `[distro]` AlmaLinux image through OVMF with
@@ -168,8 +169,11 @@ distro manifest generator emits `riscv_soc`, `riscv_soc_inner_os`,
 `riscv_soc_inner_uart_log/input` and `riscv_soc_virtio_inner`; the firmware
 path attaches the endpoint after loading OVMF. Use `--platform --scenario
 <name>` for the built BusyBox scenarios (`shell`, `virtio`, `inner`, `vdpa`,
-`baremetal`); `--batch` disables tmux and writes the console to
-`logs/<run-id>/uart.log`. System tmux is used when present;
+`sriov`, `baremetal`); `--batch` disables tmux and writes the console to
+`logs/<run-id>/uart.log`. The `sriov` scenario creates a virtio-net VF and
+checks DHCP, ping and the PF mailbox query; `test dpu-bench` writes the D4
+VF benchmark and isolation report to `logs/dpu-bench/`. System tmux is used
+when present;
 `scripts/install-tmux-local.sh` extracts a user-local copy without root. The
 M5-A bare-metal scenario is kept for manual use but is not part of
 `test hetero-soc`, which covers full-system scenarios only.
@@ -237,6 +241,8 @@ Simulator validation:
 ./run.sh test smp riscv-virt --harts 8 --mttcg --mttcg-mode fast
 ./run.sh test smp riscv-virt --harts 4 --sockets 2 --mttcg --mttcg-mode fast
 ./run.sh test x86                              # x86 KVM smoke boot (needs /dev/kvm)
+./run.sh test npu-bench                        # N4 NPU benchmark report
+./run.sh test dpu-bench x86-kvm-dpu            # D4 DPU VF benchmark + isolation report
 ./run.sh bench --runs 3                        # boot wall time + JIT counters
 ./run.sh bench --compute --runs 3              # guest compute workload (add --no-jit to compare)
 ./run.sh bench --compute-smp --runs 3 [--mttcg] # two concurrent guest loops

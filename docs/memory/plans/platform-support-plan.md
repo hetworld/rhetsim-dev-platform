@@ -49,7 +49,7 @@ metadata:
 | riscv-virt-advanced 虚拟 server | ✅ | — | 已支持 |
 | x86 KVM + PCIe/root complex | ✅ | — | 已支持 |
 | ARM（AArch64 功能级整数子集） | 🟡 | 无 F/D/NEON、Linux 启动栈、虚拟化；当前 EL1/GICv3/裸机 | P2+/客户触发 |
-| x86-KVM + RISC-V DPU | 🟡 | DPU 的 virtio-net PF/VF + SR-IOV + 数据面（D1–D3）已通；virtio-blk VF、多队列、多 VF 场景、PCI 热插拔未做 | P1 |
+| x86-KVM + RISC-V DPU | 🟡 | DPU 的 virtio-net PF/VF + SR-IOV + guest 数据面 + D4 延迟/带宽/隔离证据（D1–D4）已通；virtio-blk VF、多队列、多 VF 场景、PCI 热插拔未做 | P1 |
 | RISC-V + NPU 端侧 AI | 🟡 | riscv-virt MMIO NPU + Linux KMD/UMD/runtime + INT8 GEMM/softmax + 分析式性能模型/benchmark 已通；k230 板级接入、更多算子/编译器、DPU 联动未做 | P1 |
 | x86-KVM + GPGPU（RISC-V 扩展） | 🟡 | 功能级 SIMT 原型；无 PCIe；**定制化 RVV + 私有 opcode**、工具链/软件栈未做 | 单独立项 |
 | 多 VM / 多租户 | ❌ | VF 可先给宿主/容器；VF 直通 VM 需嵌套虚拟化（RISC-V H / x86 VMX） | P1/P2 |
@@ -64,7 +64,7 @@ metadata:
 | virtio-console / rng | ✅ | — | 已支持 |
 | virtio-nvme | ❌ | **新设计设备**；先写设计规范（队列/命名空间/中断/迁移） | P1 规范 / P2 实现 |
 | virtio-GPGPU | ❌ | 新设计；命令 ABI/队列/内存/中断待定 | P2（先规范） |
-| SR-IOV | 🟡 | D1 + D2 + D3：PF SR-IOV cap、VF BAR sizing、VF config/路由、FLR、PF/VF mailbox、guest 创建 VF、per-VF IOMMU/中断重映射与 VF DMA 隔离、virtio-net VF 数据面（in-tree virtio-pci/virtio-net、DHCP/ping）；virtio-blk VF、多 VF/多队列、VF QoS 未做 | P1 |
+| SR-IOV | 🟡 | D1 + D2 + D3 + D4：PF SR-IOV cap、VF BAR sizing、VF config/路由、FLR、PF/VF mailbox、guest 创建 VF、per-VF IOMMU/中断重映射与 VF DMA 隔离、virtio-net VF 数据面（in-tree virtio-pci/virtio-net、DHCP/ping）、VF 队列深度/延迟/带宽 benchmark 与隔离/FLR 证据；virtio-blk VF、多 VF/多队列、VF QoS 未做 | P1 |
 | vfio-user | ❌ | 外部 VMM 接入、DMA map/unmap、IRQ、region | P2 |
 | vhost-user / vDPA | 🟡 | M5-E2 是模拟器内 host Linux vDPA；无外部 VMM 消费者 | P2 |
 | PCIe root complex / endpoint | ✅ | 多 function 已有；PF/VF 层次未建 | 已支持 |
@@ -76,12 +76,12 @@ metadata:
 
 | 能力 | 现状 | 缺口 | 阶段 |
 |---|---|---|---|
-| 性能模型/时序/校准 | 🟡 | `FidelityLevel` + 描述符已有；`TimingModel`/`SyncBus` 未接线，当前 L0 | P0/P1（B 线） |
+| 性能模型/时序/校准 | 🟡 | B3 `TimingModel`/`SyncBus`、NPU N4 分析式模型 + 确定性 benchmark、DPU D4 VF `NetTiming`（队列深度/延迟/带宽）+ 隔离/FLR 报告已落地；校准、DRAM 全链路与 RTL 对齐未做 | P1 |
 | RVV / 向量 ISA | ❌ | CPU 无 V 扩展（`rv64gcv` 解析失败，C908 不含 Vector unit）；GPGPU 需要**定制化 RVV 子集 + 私有 opcode**，RVV 是其前置 | P1（GPGPU 前置） |
 | 内存模型与一致性 | ❌ | x86 TSO vs RISC-V RVWMO、缓存一致性、DMA/IRQ 顺序、原子/屏障；DPU 共享窗口非一致 | P1 |
 | 统一时间与因果 | 🟡 | 第一切片：统一时钟域（sim/mttcg/kvm_host/inner）、确定性 JSONL 时间线 + seed、SyncBus/Scheduler 确定性顺序、KVM/MTTCG/DPU 内外层桥接；DMA→IRQ→CPU 因果链、逐事件 trace、跨主机回放未做 | P1 |
 | 软件栈与工具链 | 🟡 | 自定义 opcode/向量扩展的 LLVM/GCC；NPU 编译器/runtime/算子库；VFIO/UIO/accel 驱动框架；BSP/交叉工具链 | P1/P2 |
-| 验证与可观测性 | 🟡 | 结构化观测 API/MCP、因果 trace、条件断点、checker/coverage/fuzzing、QEMU/Spike/RTL difftest、快照/fork/replay、benchmark/RL；当前只有 trace/QMP | P1 |
+| 验证与可观测性 | 🟡 | checker（C3/E1、E3/D2 违例）、NPU N4 与 DPU D4 的确定性 JSON/Markdown benchmark/证据报告、hetero guest 数据面门禁；结构化观测 API/MCP、因果 trace、条件断点、coverage/fuzzing、QEMU/Spike/RTL difftest、快照/fork/replay 未做 | P1 |
 | 虚拟化与隔离 | ❌ | 嵌套虚拟化（RISC-V H/x86 VMX）、vIOMMU、中断重映射、ATS/PASID/ACS、热迁移、PCI 热插拔、多租户 QoS | P1/P2 |
 | RAS 与安全 | ❌ | AER/ECC/错误注入、DMA 隔离、secure boot、TEE/attestation | P2 |
 | 板级/BSP 与互连 | ❌/🟡 | 经典板 PMIC/boot media/pinmux/DT overlay/U-Boot/UEFI/RTOS；NoC/CXL/NUMA/QoS | P2 |

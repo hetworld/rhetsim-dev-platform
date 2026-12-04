@@ -78,7 +78,8 @@ metadata:
   嵌套虚拟化、VF QoS 不在 P1。
 - PF/VF mailbox 只是寄存器控制面（PING/QUERY/RESET），没有 virtio 控制
   queue；VF 数据面走标准 virtio-pci，不经过 PF mailbox 配置。
-- D4：队列深度/延迟/带宽 benchmark、VF 隔离/FLR 证据。
+- D4：队列深度/延迟/带宽 benchmark、VF 隔离/FLR 证据——已在
+  [[d4-dpu-benchmark]] 完成（`ed2f96e`）。
 
 ## 相关
 

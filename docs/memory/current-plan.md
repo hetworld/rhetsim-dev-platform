@@ -110,6 +110,11 @@
     guest `sriov` 场景 VF driver `virtio-pci`、eth0 DHCP + ping 10.0.2.2、
     PF mailbox QUERY 返回 `num_vfs=1 enabled=1`；hetero 四场景通过
     （详见 [[d3-virtio-net]]）
+  - [x] D4 第一切片（`ed2f96e`）：VF TX/RX 计数器 + `NetTiming` 分析式模型；
+    loopback 驱动 split virtqueue，64/512/1514 B × 深度 1/8/32/64 × 8 batch，
+    fast/balanced/accurate 计数一致、accurate ≥ balanced；VF0/VF1 隔离、
+    跨 VF DMA 拒绝、VF0 FLR 清理、VF1 存活，unexplained=0；
+    `./run.sh test dpu-bench` 输出 JSON/Markdown（详见 [[d4-dpu-benchmark]]）
 - [ ] P1 证据层与收口：checker v1、benchmark v0、全量验证与 P1 报告
 
 ## Snapshot (2026-12-01)

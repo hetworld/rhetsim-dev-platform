@@ -225,6 +225,16 @@ E 使能层（6 周）
 
 ### D4 DPU benchmark/evidence（1 周）
 
+> 状态（2026-12-05）：**第一切片完成**（`ed2f96e`）。`VirtioBackend` 增加可选
+> `BackendStats` 计数器，`VirtioNet` 统计 TX/RX frames/bytes，SoC 暴露
+> `vf_net_stats(vf)`；`NetTiming` 分析式模型（10 Gb/s、120 ns/帧、500 ns/kick，
+> balanced 重叠 / accurate 串行）。benchmark 用 loopback 后端驱动 VF 的
+> virtio-pci common config + split virtqueue，扫 64/512/1514 B × 深度
+> 1/8/32/64 × 8 batch，fast/balanced/accurate 结果计数一致、accurate ≥
+> balanced；同一报告含 VF0/VF1 IOMMU 隔离、跨 VF DMA 拒绝、VF0 FLR 清理与
+> VF1 存活（预期违例 2、unexplained 0）。`./run.sh test dpu-bench` 生成
+> JSON + Markdown。详见 [[d4-dpu-benchmark]]。
+
 - 队列深度/延迟/带宽 benchmark；VF 隔离与 FLR 证据；
 - **验收**：报告含延迟/带宽/假设；checker 无未解释违例。
 

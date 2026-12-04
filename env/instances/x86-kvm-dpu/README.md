@@ -16,6 +16,7 @@ available with `--platform`/`--scenario`.
 ./run.sh start x86-kvm-dpu                 # AlmaLinux + RISC-V DPU, tmux split
 ./run.sh start x86-kvm-dpu --platform --scenario shell
 ./run.sh test hetero-soc x86-kvm-dpu       # all platform scenarios
+./run.sh test dpu-bench x86-kvm-dpu        # D4 benchmark + isolation report
 ```
 
 ## Default start: one full system, two terminals
