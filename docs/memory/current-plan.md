@@ -128,7 +128,8 @@
   initramfs 标记仅在有 `/dev/npu0` 时输出、custom golden 更新；
   `p1-closeout.{json,md}` 含每步日志/状态/digest。P1 exit 达成
   （详见 [[p1-closeout]]）。收口后已完成 crate 重命名：
-  `rhetsim-accel-riscv-soc` → `rhetsim-accel-dpu`（rhetsim `9971c00`）；
+  `rhetsim-accel-riscv-soc` → `rhetsim-accel-dpu`（rhetsim `9971c00`），
+  改名后同一矩阵在 `9971c00` / platform `9c924ee` 上复跑 13/13 通过；
   其它遗留：P1 范围外补强/P2 项。
 
 ## Snapshot (2026-12-01)
