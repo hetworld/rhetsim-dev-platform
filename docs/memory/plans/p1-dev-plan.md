@@ -205,6 +205,17 @@ E 使能层（6 周）
 
 ### D3 virtio-net/blk PF/VF 数据面（4 周）
 
+> 状态（2026-12-05）：**第一切片完成**（`f1bdd9c`）。VF 变为现代 virtio-pci
+> 网络函数（`VfNetConfig` + per-VF `VirtioPci`/`VirtioNet`）：VF config/MMIO
+> 委托、BAR aperture 在 `PciHost` 路由、FLR 0xa8 复位 virtio 状态并清理
+> D2 domain/IRQ。PF 采用 virtio vendor `0x1af4`（Linux 由 PF 继承 VF
+> vendor），VF device ID `0x1041`，in-tree `virtio-pci`/`virtio-net` 直接
+> probe；manifest `riscv_soc_vf_net` 选择 backend。guest `sriov` 场景：
+> VF driver `virtio-pci`、`eth0` + MAC、DHCP 和 ping 10.0.2.2 通过，
+> PF mailbox `QUERY` 经新增 `vf_status` sysfs 返回 `num_vfs=1 enabled=1`。
+> 详见 [[d3-virtio-net]]。多 VF 场景、VF 队列接入 IOMMU 与 D4 benchmark 留待
+> 后续。
+
 - PF 控制队列 + VF 数据队列；virtio-net 与 virtio-blk 二选一先做
   （建议 **virtio-net**，数据面更容易观测）；
 - guest VF 驱动 probe，PF mailbox 配置；

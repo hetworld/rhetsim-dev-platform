@@ -162,7 +162,7 @@ other instance.
 `start` without flags boots the `[distro]` AlmaLinux image through OVMF with
 the RISC-V DPU attached (`dpu_inner_os = "m5d"`, `dpu_virtio = "inner"`): the
 left tmux pane is the AlmaLinux console and the right pane the inner UART.
-The endpoint appears as `1b36:5256` plus the M5-D virtio-blk function
+The endpoint appears as `1af4:5256` plus the M5-D virtio-blk function
 (`1af4:1042`, `/dev/vdb`, 16 MiB), served by the self-built inner Linux. The
 distro manifest generator emits `riscv_soc`, `riscv_soc_inner_os`,
 `riscv_soc_inner_uart_log/input` and `riscv_soc_virtio_inner`; the firmware

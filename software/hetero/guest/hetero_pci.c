@@ -896,6 +896,30 @@ static struct miscdevice hetero_misc = {
 	.fops = &hetero_fops,
 };
 
+/*
+ * PF control-plane query: ask the endpoint mailbox (QUERY) how many VFs it
+ * has enabled and report the raw status/response. Used by the SR-IOV guest
+ * scenario to confirm the PF side sees the VF that virtio-net is driving.
+ */
+static ssize_t vf_status_show(struct device *dev,
+			      struct device_attribute *attr, char *buf)
+{
+	struct pci_dev *pdev = to_pci_dev(dev);
+	struct hetero_dev *hdev = pci_get_drvdata(pdev);
+	u32 status, rx;
+
+	if (!hdev || !hdev->bar)
+		return -ENODEV;
+	mutex_lock(&hdev->lock);
+	iowrite32(HETERO_MBOX_OP_QUERY, hdev->bar + HETERO_REG_MBOX_CMD);
+	status = ioread32(hdev->bar + HETERO_REG_MBOX_STATUS);
+	rx = ioread32(hdev->bar + HETERO_REG_MBOX_RX);
+	mutex_unlock(&hdev->lock);
+	return sysfs_emit(buf, "status=%u num_vfs=%u enabled=%u\n",
+			  status, rx & 0xff, (rx >> 8) & 0xff);
+}
+static DEVICE_ATTR_RO(vf_status);
+
 static int hetero_probe(struct pci_dev *pdev, const struct pci_device_id *id)
 {
 	struct hetero_dev *dev;
@@ -992,10 +1016,16 @@ static int hetero_probe(struct pci_dev *pdev, const struct pci_device_id *id)
 	ret = misc_register(&hetero_misc);
 	if (ret)
 		goto err_dma_irq;
+	pci_set_drvdata(pdev, dev);
+	ret = device_create_file(&pdev->dev, &dev_attr_vf_status);
+	if (ret) {
+		pci_set_drvdata(pdev, NULL);
+		misc_deregister(&hetero_misc);
+		goto err_dma_irq;
+	}
 	mutex_lock(&hetero_global_lock);
 	hetero = dev;
 	mutex_unlock(&hetero_global_lock);
-	pci_set_drvdata(pdev, dev);
 
 	dev_info(&pdev->dev,
 		 "hetero: version %u features %#x, %u MSI-X vector(s), inner %#llx+%#x\n",
@@ -1027,6 +1057,7 @@ static void hetero_remove(struct pci_dev *pdev)
 
 	if (!dev)
 		return;
+	device_remove_file(&pdev->dev, &dev_attr_vf_status);
 	pci_set_drvdata(pdev, NULL);
 	mutex_lock(&hetero_global_lock);
 	if (hetero == dev)

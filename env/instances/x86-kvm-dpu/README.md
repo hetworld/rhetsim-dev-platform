@@ -30,10 +30,16 @@ available with `--platform`/`--scenario`.
   `C-b Left/Right` to switch between the outer and inner consoles.
 
 The RISC-V endpoint appears in AlmaLinux as a co-processor at `04:00.0`
-(`1b36:5256`) with the M5-D virtio-blk function at `04:00.1`
+(`1af4:5256`) with the M5-D virtio-blk function at `04:00.1`
 (`1af4:1042`, `/dev/vdb`, 16 MiB). The inner log shows
 `M5D_SERVICE_READY` and one `M5D_SERVICE_CMD` line per request, so the disk
 is served by the inner self-built Linux, not by a host fallback.
+
+The PF uses the virtio vendor ID because Linux derives an SR-IOV VF's
+vendor from its PF; the `sriov` scenario creates a VF (`04:00.2`,
+`1af4:1041`) that the in-tree virtio-pci/virtio-net drivers bind to. The VF
+netdev gets a slirp backend, DHCPs, and pings 10.0.2.2; the PF mailbox
+`vf_status` sysfs attribute reports the VF count.
 
 tmux is required for the split view. Use the system package, or install a
 user-local copy without root:
@@ -81,7 +87,12 @@ BusyBox scenarios instead.
 | `virtio` | M5-C endpoint virtio-blk (host backend) | yes |
 | `inner` | M5-D inner Linux virtio service | yes |
 | `vdpa` | M5-E2 host vDPA (`vp_vdpa` + `virtio_vdpa`) | yes |
+| `sriov` | D3 SR-IOV: virtio-net VF + DHCP/ping + PF mailbox query | yes |
 | `baremetal` | M5-A bare-metal dataplane | no (not a full-system environment) |
+
+The `sriov` scenario uses the host kernel (`RHETSIM_HOST_KERNEL` when
+`/boot/vmlinuz-$(uname -r)` is not readable) so the host-built hetero
+module with `sriov_configure` matches the running kernel.
 
 `start --platform --scenario <name>` boots one scenario; `--batch` disables
 tmux and writes the console to `logs/<run-id>/uart.log`.

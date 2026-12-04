@@ -1,5 +1,7 @@
-# D1 SR-IOV: uses the host kernel (virtio/ext4/PCI_IOV built in) so the
+# D1/D3 SR-IOV: uses the host kernel (virtio/ext4/PCI_IOV built in) so the
 # host-built hetero_pci.ko with sriov_configure matches the running kernel.
+# The VFs are modern virtio-net functions (in-tree virtio-pci/virtio-net)
+# with a user-mode (slirp) backend; the guest DHCPs and pings 10.0.2.2.
 name = "x86-kvm-dpu-sriov"
 
 [[units]]
@@ -17,3 +19,4 @@ virtio_rng = true
 riscv_soc = true
 console = true
 riscv_soc_virtio_blk = true
+riscv_soc_vf_net = "user"

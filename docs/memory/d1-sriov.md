@@ -25,10 +25,13 @@ mailbox），修复 `52901e6`（Supported Page Size）、`5d5f80e`（VF header�
   `sriov_vf_config_read/write()`。
 - **FLR**：VF Device Control bit 15（0x58）触发；清 VF command，并调用 SoC
   `reset_function()`，失效 E3 的 MSI-X remap + PBA。
-- **SoC**：默认 1 个 VF（`VF_DEVICE_ID = 0x5257`），VF offset/stride = 2/2，
-  避开 virtio-blk 占用的 function 1。新增 PF/VF mailbox（0x180–0x188）：
-  `PING` 回显、`QUERY` 返回 NumVFs/enabled、`RESET` 清 VF 状态；
-  无效 VF/op 返回 `ERROR`。
+- **SoC**：默认 1 个 VF（通用 personality `VF_DEVICE_ID = 0x5257`），VF
+  offset/stride = 2/2，避开 virtio-blk 占用的 function 1。新增 PF/VF mailbox
+  （0x180–0x188）：`PING` 回显、`QUERY` 返回 NumVFs/enabled、`RESET` 清 VF
+  状态；无效 VF/op 返回 `ERROR`。
+  > D3 起 `sriov` 场景的 VF 改为 virtio-net personality（device ID
+  > `0x1041`，PF vendor 改为 `0x1af4`）；`0x5257` 的通用 VF 仍用于
+  > 配置空间测试（`vf_net = None`），见 [[d3-virtio-net]]。
 - **Guest 驱动**：`software/hetero/guest/hetero_pci.c` 增加 `sriov_configure`
   （`pci_enable_sriov` / `pci_disable_sriov`），使 PF 可被 sysfs 配置。
 
@@ -38,7 +41,9 @@ mailbox），修复 `52901e6`（Supported Page Size）、`5d5f80e`（VF header�
   FLR 清 command、VF BAR0 尺寸/分配、PciHost VF 路由。
 - SoC：VF config、FLR 失效 E3 remap、mailbox PING/QUERY/RESET、坏 VF 错误。
 - guest `sriov` 场景：`sriov_totalvfs=1` → 写 `sriov_numvfs=1` 创建
-  `0000:04:00.2`，device `0x5257`，`RHETSIM_INSTANCE_SRIOV_OK`。
+  `0000:04:00.2`，D1 时为通用 VF（device `0x5257`）；D3 起该场景改为
+  virtio-net VF（`0x1041`，driver `virtio-pci`，DHCP/ping 数据面），
+  `RHETSIM_INSTANCE_SRIOV_OK` 仍保留。
 - 完整 hetero 套件 `virtio inner vdpa sriov` 通过；`./run.sh test npu` 通过；
   workspace tests/clippy/fmt 全绿。
 

@@ -49,7 +49,7 @@ metadata:
 | riscv-virt-advanced 虚拟 server | ✅ | — | 已支持 |
 | x86 KVM + PCIe/root complex | ✅ | — | 已支持 |
 | ARM（AArch64 功能级整数子集） | 🟡 | 无 F/D/NEON、Linux 启动栈、虚拟化；当前 EL1/GICv3/裸机 | P2+/客户触发 |
-| x86-KVM + RISC-V DPU | 🟡 | DPU 的 virtio-net/blk 需 **PF + VF**；virtio-net、SR-IOV、多队列/PCI 热插拔未做 | P1 |
+| x86-KVM + RISC-V DPU | 🟡 | DPU 的 virtio-net PF/VF + SR-IOV + 数据面（D1–D3）已通；virtio-blk VF、多队列、多 VF 场景、PCI 热插拔未做 | P1 |
 | RISC-V + NPU 端侧 AI | 🟡 | riscv-virt MMIO NPU + Linux KMD/UMD/runtime + INT8 GEMM/softmax + 分析式性能模型/benchmark 已通；k230 板级接入、更多算子/编译器、DPU 联动未做 | P1 |
 | x86-KVM + GPGPU（RISC-V 扩展） | 🟡 | 功能级 SIMT 原型；无 PCIe；**定制化 RVV + 私有 opcode**、工具链/软件栈未做 | 单独立项 |
 | 多 VM / 多租户 | ❌ | VF 可先给宿主/容器；VF 直通 VM 需嵌套虚拟化（RISC-V H / x86 VMX） | P1/P2 |
@@ -60,16 +60,16 @@ metadata:
 | 能力 | 现状 | 缺口 | 阶段 |
 |---|---|---|---|
 | virtio-blk | ✅ | — | 已支持 |
-| virtio-net | ✅（x86/RISC-V virt） | DPU endpoint 上未接；需 PF + VF | P1（DPU） |
+| virtio-net | ✅（x86/RISC-V virt） | DPU endpoint 上的 PF/VF virtio-net 与 guest 数据面（D3）已通；virtio-blk VF 未接 | P1（D4 证据） |
 | virtio-console / rng | ✅ | — | 已支持 |
 | virtio-nvme | ❌ | **新设计设备**；先写设计规范（队列/命名空间/中断/迁移） | P1 规范 / P2 实现 |
 | virtio-GPGPU | ❌ | 新设计；命令 ABI/队列/内存/中断待定 | P2（先规范） |
-| SR-IOV | 🟡 | D1 + D2 第一切片：PF SR-IOV cap、VF BAR sizing、VF config/路由、FLR、PF/VF mailbox、guest 创建 VF、per-VF IOMMU/中断重映射与 VF DMA 隔离；VF 数据面（D3）未做 | P1 |
+| SR-IOV | 🟡 | D1 + D2 + D3：PF SR-IOV cap、VF BAR sizing、VF config/路由、FLR、PF/VF mailbox、guest 创建 VF、per-VF IOMMU/中断重映射与 VF DMA 隔离、virtio-net VF 数据面（in-tree virtio-pci/virtio-net、DHCP/ping）；virtio-blk VF、多 VF/多队列、VF QoS 未做 | P1 |
 | vfio-user | ❌ | 外部 VMM 接入、DMA map/unmap、IRQ、region | P2 |
 | vhost-user / vDPA | 🟡 | M5-E2 是模拟器内 host Linux vDPA；无外部 VMM 消费者 | P2 |
 | PCIe root complex / endpoint | ✅ | 多 function 已有；PF/VF 层次未建 | 已支持 |
 | 完整 IOMMU/SMMU | 🟡 | E3 第一切片 + D2：per-device/per-VF domain、IOVA 权限/默认拒绝、checker 违例、FLR/域复位、VF DMA 翻译；virtio-iommu 已用统一模型；无 SMMU/ATS/PASID/两阶段翻译 | P1 |
-| 中断重映射（MSI-X remap） | 🟡 | E3 + D2：core `(device, vector)` remap 表 + 屏蔽/失效，SoC PF/VF MSI-X remap/FLR；多 VM/端到端 VF 中断投递待 D3 | P1 |
+| 中断重映射（MSI-X remap） | 🟡 | E3 + D2 + D3：core `(device, vector)` remap 表 + 屏蔽/失效，SoC PF/VF MSI-X remap/FLR；VF 的 MSI-X 已端到端投递到 guest（D3 virtio-net）；多 VM 投递待 P2 | P1 |
 | PCI 热插拔 | ❌ | vfio-user/多租户需要 | P2 |
 
 ## 三、使能与验证能力（横向能力）

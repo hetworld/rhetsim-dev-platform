@@ -72,6 +72,10 @@ for scenario in $SCENARIOS; do
     if [ "$scenario" = "sriov" ]; then
         for marker in \
             "RHETSIM_INSTANCE_SCENARIO=$scenario" \
+            "RHETSIM_INSTANCE_SRIOV_VF_DRIVER=virtio-pci" \
+            "RHETSIM_INSTANCE_SRIOV_PF_QUERY=status=1 num_vfs=1 enabled=1" \
+            "RHETSIM_INSTANCE_SRIOV_NET_DHCP_OK" \
+            "RHETSIM_INSTANCE_SRIOV_NET_PING_OK" \
             "RHETSIM_INSTANCE_SRIOV_OK" \
             "RHETSIM_INSTANCE_STATUS=0"; do
             grep -qF "$marker" "$runlog" 2>/dev/null || missing+=("$marker")

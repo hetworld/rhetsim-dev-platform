@@ -15,7 +15,7 @@ front-end, M5-D `b539f67` inner Linux virtio service, M5-E1 `2f4c654`
 virtio-iommu/VIOT and M5-E2 `5780c12` host Linux vDPA, all merged into `dev`
 and pushed; the dev-platform pin is `b2a1092`).
 An x86 KVM machine can
-attach a PCIe endpoint (`1b36:5256`, class 0x0b4000) that contains an
+attach a PCIe endpoint (`1af4:5256`, class 0x0b4000) that contains an
 independent four-hart RV64 SoC. The device is attached with quick
 `--riscv-soc` or manifest `riscv_soc = true` and lands behind the next PCIe
 root port (MSI-X only; no INTx).
@@ -322,7 +322,7 @@ combined with `--inner-os`; the virtio backend uses its own SRAM, not the
 64 MiB OS DRAM.
 
 - The same root port exposes two functions: function 0 is the hetero
-  endpoint (`1b36:5256`, BAR0 1 MiB); function 1 is a standard modern
+  endpoint (`1af4:5256`, BAR0 1 MiB); function 1 is a standard modern
   virtio-pci block device (`1af4:1042`, class 0x010000, 16 KiB BAR, four
   MSI-X vectors, one split virtqueue).
 - Both functions set the PCI header multifunction bit. `PciHost` stores up
@@ -427,7 +427,7 @@ Linux vDPA subsystem, keeping the M5-D inner data path and E1 IOVA
 translation:
 
 - The guest locates the `1af4:1042` function whose sibling (`devfn .0`)
-  is the `1b36:5256` SoC function, unbinds it from virtio-pci, loads
+  is the `1af4:5256` SoC function, unbinds it from virtio-pci, loads
   `vdpa.ko`, `vp_vdpa.ko` and `virtio_vdpa.ko`, sets
   `driver_override=vp-vdpa` and writes the BDF to the vp-vdpa `bind`
   file. `vp-vdpa` has a NULL id_table and binds only through the

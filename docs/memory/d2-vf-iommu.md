@@ -40,10 +40,11 @@ metadata:
 
 ## 限制与下一步
 
-- VF MMIO BAR 路由与 VF 数据队列（virtio-net）在 D3；当前 VF DMA 是模型/
-  宿主侧注入接口，guest 还没有 VF 驱动。
-- virtio-iommu 的 per-endpoint domain 已存在（E3 重构），D3 会把 VF virtio
-  数据面接到对应 endpoint/domain。
+- VF MMIO BAR 路由与 VF 数据队列（virtio-net）已在 D3 完成：VF 是
+  per-VF `VirtioPci`，BAR aperture 由 `PciHost` 路由，FLR 0xa8 复位 virtio
+  并调用本切片的 `reset_vf_locked`。见 [[d3-virtio-net]]。
+- virtio-iommu 的 per-endpoint domain 已存在（E3 重构），但 VF virtio 队列
+  尚未走 IOMMU 翻译；D2 的 `submit_vf_dma` 是独立模型 API。
 - 不做 VF 直通 VM、嵌套虚拟化、SR-IOV QoS；per-VF IRQ 仍是主机侧 remap 表。
 
 ## 相关

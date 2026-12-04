@@ -1,6 +1,6 @@
 # Heterogeneous RISC-V SoC guest driver
 
-`/dev/hetero` drives the RhetSim PCIe endpoint (`1b36:5256`) that embeds a
+`/dev/hetero` drives the RhetSim PCIe endpoint (`1af4:5256`) that embeds a
 four-hart bare-metal RV64 SoC. The driver is platform software; its UAPI
 header is the ABI contract owned by the device model in rhetsim
 (`components/accel/rhetsim-accel-riscv-soc/uapi/hetero_uapi.h`), so the two
@@ -50,6 +50,21 @@ ioctls return `-EOPNOTSUPP`.
 
 The device starts its firmware when the VM boots; `/dev/hetero` is also
 available through a PCI endpoint.
+
+## SR-IOV (D3)
+
+The PF exposes a `vf_status` attribute in its PCI sysfs directory. Reading it
+issues the endpoint mailbox `QUERY` and prints the raw status, NumVFs and the
+enabled VF count:
+
+```text
+cat /sys/bus/pci/devices/0000:04:00.0/vf_status
+status=1 num_vfs=1 enabled=1
+```
+
+The PF must use the virtio vendor ID (`0x1af4`): Linux sets a VF's vendor from
+its PF, so this lets the in-tree virtio-pci/virtio-net drivers bind to the
+virtio-net VFs (`0x1041`).
 
 ## Legacy ring (M3, frozen)
 

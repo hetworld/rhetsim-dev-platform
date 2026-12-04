@@ -67,7 +67,7 @@ VIOT entry. The boot disk is attached before the endpoint, so the DPU stays
 outside any IOMMU scope.
 
 Verified with the cleaned split view: outer AlmaLinux 9.9 login; `04:00.0`
-`1b36:5256` co-processor; `04:00.1` `1af4:1042` virtio-blk; `/dev/vdb`
+`1af4:5256` co-processor; `04:00.1` `1af4:1042` virtio-blk; `/dev/vdb`
 16 MiB with reads succeeding; inner log `M5D_SERVICE_READY` plus
 `M5D_SERVICE_CMD` for each request. Occasional readahead I/O errors on vdb
 sectors 144/376 were observed; the requested data path succeeds.

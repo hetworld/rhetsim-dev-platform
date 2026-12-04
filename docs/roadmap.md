@@ -207,7 +207,7 @@ separate from the M5 SoC/Board/Machine topology milestone in P5.
   ECAM/MCFG, modern virtio-pci (blk/net/console/rng), MSI-X with INTx fallback,
   raw/qcow2 disks with COW overlays, null/loopback/socket/TAP net backends,
   ACPI reset/reboot and 1–64 vCPUs. Verified by `./run.sh test x86`.
-- [x] Heterogeneous PCIe endpoint (`1b36:5256`) with a 4-hart RISC-V SoC, DMA
+- [x] Heterogeneous PCIe endpoint (`1af4:5256`) with a 4-hart RISC-V SoC, DMA
   engine and whitelist, PLIC job queues, request/completion rings and a
   guest-driver UAPI.
 - [x] **M5-A/B** — bare-metal job dataplane, then inner OpenSBI/Linux boot in

@@ -1,8 +1,8 @@
-# Current plan and progress (2026-12-01, updated 2026-12-04)
+# Current plan and progress (2026-12-01, updated 2026-12-05)
 
 > Status: **active** — the only execution queue. The detailed backlog lives in
 > [[simulator-platform-roadmap]] (only P0 is active; P1/P2 are backlog).
-> Last synced: 2026-12-04.
+> Last synced: 2026-12-05.
 >
 > 2026-12-04 update: released `v0.2.0` — rhetsim `16e0f4a`, platform `6faaabf`.
 > Validated: `riscv-virt`, `x86-kvm-dpu` (virtio/inner/vdpa), workspace tests,
@@ -104,6 +104,12 @@
   - [x] D2 第一切片（`8da9fbd`）：per-VF IOMMU domain（默认拒绝 + checker 违例）、
     VF DMA 翻译隔离、per-VF MSI-X remap；VF FLR 只清理自身 domain/remap，
     PF FLR 复位所有 VF；hetero 四场景与 NPU 门禁通过
+  - [x] D3 第一切片（`f1bdd9c`）：VF 改为现代 virtio-pci 网络函数（per-VF
+    VirtioPci/VirtioNet，VF config/MMIO 委托、BAR aperture 路由、FLR 复位）；
+    PF vendor `0x1af4` + VF DID `0x1041` 使 in-tree virtio-pci/virtio-net 绑定；
+    guest `sriov` 场景 VF driver `virtio-pci`、eth0 DHCP + ping 10.0.2.2、
+    PF mailbox QUERY 返回 `num_vfs=1 enabled=1`；hetero 四场景通过
+    （详见 [[d3-virtio-net]]）
 - [ ] P1 证据层与收口：checker v1、benchmark v0、全量验证与 P1 报告
 
 ## Snapshot (2026-12-01)
