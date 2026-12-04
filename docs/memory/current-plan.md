@@ -85,6 +85,9 @@
   - [x] N3 UMD/runtime/算子：KMD `NPU_IOC_ALLOC`/`FREE` + DMA arena mmap；
     UMD open/alloc/submit/wait；guest GEMM/softmax 与标量 golden 一致，
     `./run.sh test npu` 覆盖
+  - [x] N4 性能模型（`a928a73`）：MAC/SRAM/DMA/队列深度分析式模型、指标寄存器
+    0x040–0x097、`fast/balanced/accurate` 预设；3 个 GEMM + softmax 在 L0/L2/L3
+    下结果一致，延迟分解可复算；`./run.sh test npu-bench` 输出 JSON/Markdown 报告
   - [x] N1 ABI 草案 [[npu-abi]]（v0.1，待评审）
   - [x] N1 功能模型（`3b5586e`）：MMIO 寄存器/队列/描述符、INT8 GEMM、
     softmax、completion/IRQ、错误路径；GEMM/softmax golden 与队列回绕测试通过

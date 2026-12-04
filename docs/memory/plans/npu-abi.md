@@ -16,6 +16,10 @@ metadata:
 > buffer 分配和 UMD 已落地。guest 加载 `npu.ko` 后 probe 成功，
 > `NPU_IOC_QUERY` 返回 v0.1，GEMM/softmax 与标量 golden 一致；
 > `./run.sh test npu` 覆盖 probe/QUERY/GEMM/softmax。
+>
+> 2026-12-05（N4）：分析式性能模型与只读指标寄存器（0x040–0x097）落地；
+> GEMM/softmax 在 fast/balanced/accurate 下结果一致，延迟分解可逐项复算；
+> `./run.sh test npu-bench` 生成确定性 JSON + Markdown 报告。
 
 ## 1. 分层与假设
 
@@ -53,8 +57,40 @@ rhetsim-accel-npu 模型（队列/描述符/DMA/MAC）
 | 0x028 | IRQ_ENABLE | RW | same bits as IRQ_STATUS |
 | 0x02C | ERROR | RO | last error code（见 §5） |
 | 0x030 | DOORBELL | WO | write 1 to notify the queue |
-| 0x034–0x0FF | — | — | reserved |
+| 0x034–0x03C | — | — | reserved |
+| 0x040/0x044 | LAST_COMPUTE_LO/HI | RO | last op compute time（ns） |
+| 0x048/0x04C | LAST_MEMORY_LO/HI | RO | last op DMA time（ns） |
+| 0x050/0x054 | LAST_DURATION_LO/HI | RO | last op modeled duration（ns） |
+| 0x058/0x05C | LAST_MACS_LO/HI | RO | last op MAC count |
+| 0x060/0x064 | LAST_BYTES_LO/HI | RO | last op bytes moved |
+| 0x068/0x06C | TOTAL_COMPUTE_LO/HI | RO | cumulative compute time（ns） |
+| 0x070/0x074 | TOTAL_MEMORY_LO/HI | RO | cumulative DMA time（ns） |
+| 0x078/0x07C | TOTAL_DURATION_LO/HI | RO | cumulative modeled duration（ns） |
+| 0x080/0x084 | TOTAL_MACS_LO/HI | RO | cumulative MACs |
+| 0x088/0x08C | TOTAL_BYTES_LO/HI | RO | cumulative bytes moved |
+| 0x090/0x094 | DESCRIPTOR_COUNT_LO/HI | RO | completed compute descriptors |
+| 0x098–0x0FF | — | — | reserved |
 | 0x100–0xFFF | — | — | reserved（未来 SRAM/DMA 窗口） |
+
+### 2.1 性能计数器（N4 兼容追加）
+
+- 只有成功完成的 `GEMM_INT8`/`SOFTMAX` 描述符参与计数；`NOP`/`SYNC` 与
+  失败描述符不更新计数器。
+- L0（`Functional`，无时序模型）下所有计数器读 0；写 `CONTROL.reset` 清零。
+- `LAST_*` 描述最近一次计数操作；`TOTAL_*` 与 `DESCRIPTOR_COUNT_*` 为累计值。
+- 分析式模型（`rhetsim-accel-npu` 的 `NpuTiming`）：
+  - `compute_ns = max(ceil(macs / (macs_per_cycle · clock_hz)),
+    ceil(bytes / sram_bytes_per_ns))`；
+  - `memory_ns = dma_latency_ns + ceil(bytes / dma_bytes_per_ns)`；
+  - balanced/L2 使用 `core = max(compute, memory)`；accurate/L3 使用
+    `core = compute + memory`；
+  - `duration = core + queue_overhead_ns + stall_ns`；一个 doorbell 批次内第
+    `queue_depth` 个之后的描述符各加一次 `stall_ns = dma_latency_ns`。
+- GEMM：`macs = M·N·K`，`bytes = M·K + K·N + 4·M·N`；softmax：
+  `macs = 5·n`（等价操作），`bytes = 8·n`（FP32 读 + 写）。
+- manifest/CLI 配置键：`clock_hz`、`macs_per_cycle`、`sram_bytes_per_ns`、
+  `dma_bytes_per_ns`（或 `bandwidth_gbps`）、`dma_latency_ns`、
+  `queue_overhead_ns`、`queue_depth`；`fast/balanced/accurate` 选择预设。
 
 ## 3. 描述符（64 B）
 
@@ -99,15 +135,18 @@ rhetsim-accel-npu 模型（队列/描述符/DMA/MAC）
 
 | Code | Name | 说明 |
 |---|---|---|
-| 0 | OK | 成功 |
-| 1 | INVALID_OPCODE | 未知 opcode |
-| 2 | BAD_ADDRESS | 地址未映射/不可 DMA |
-| 3 | OUT_OF_RANGE | 长度/形状越界 |
-| 4 | QUEUE_ERROR | 队列状态非法（size/head/tail） |
-| 5 | TIMEOUT | 设备/固件超时 |
-| 6 | DEVICE_ERROR | 内部错误 |
+| 0 | PENDING | 尚未处理（描述符初始值） |
+| 1 | DONE | 完成 |
+| 2 | INVALID_OPCODE | 未知 opcode / 不支持的 flags 或 dtype |
+| 3 | BAD_ADDRESS | 地址未映射/不可 DMA |
+| 4 | OUT_OF_RANGE | 长度/形状越界 |
+| 5 | QUEUE_ERROR | 队列状态非法（size/head/tail） |
+| 6 | TIMEOUT | 设备/固件超时 |
+| 7 | DEVICE_ERROR | 内部错误 |
+| >7 | — | 保留 |
 
-错误写入 `ERROR` 寄存器，并置 `IRQ_STATUS.error`；对应 descriptor.status 同步写错误码。
+错误码写入 `ERROR` 寄存器（最近一次错误），并置 `IRQ_STATUS.error`；
+对应 descriptor.status 同步写错误码。
 
 ## 6. Linux firmware / KMD / UMD 接口
 
@@ -151,14 +190,20 @@ npu0: npu@10000000 {
 ## 8. 版本与兼容
 
 - `VERSION = 0x0001_0000`；ABI v0.1 冻结后只做向后兼容追加（新寄存器/新 opcode）。
+  0x040–0x097 的性能计数器即为兼容追加。
 - 破坏性变更必须升 major，并在 KMD/UMD 做版本协商。
 - 描述符 status 写回与 IRQ 语义是 v0.1 的稳定契约。
 
-## 9. 测试计划（N1/N2）
+## 9. 测试计划（N1–N4）
 
 - N1 单元：描述符编解码、队列回绕、环满、IRQ_STATUS、错误码、GEMM INT8
   与标量 golden、softmax。
 - N2 Linux：probe、`/dev/npu0`、submit/wait、mmap、reset、错误注入。
+- N3 guest：KMD DMA arena、UMD GEMM/softmax 与标量 golden，`./run.sh test npu`。
+- N4 性能模型：`crates/rhetsim-runtime/tests/npu_benchmark.rs`——3 个 GEMM 尺寸 +
+  softmax 在 fast/balanced/accurate 下结果与标量 golden 一致；延迟分解与解析式
+  模型逐项相等；JSON/Markdown 报告确定性生成。`./run.sh test npu-bench` 把报告
+  写入 `<instance>/logs/npu-bench/`。
 - E1 顺序：driver 在 tail/doorbell 前 fence；device 在 status/IRQ 前 fence；
   用 DMA/IRQ 可见性测试验证。
 

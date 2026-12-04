@@ -50,7 +50,7 @@ metadata:
 | x86 KVM + PCIe/root complex | ✅ | — | 已支持 |
 | ARM（AArch64 功能级整数子集） | 🟡 | 无 F/D/NEON、Linux 启动栈、虚拟化；当前 EL1/GICv3/裸机 | P2+/客户触发 |
 | x86-KVM + RISC-V DPU | 🟡 | DPU 的 virtio-net/blk 需 **PF + VF**；virtio-net、SR-IOV、多队列/PCI 热插拔未做 | P1 |
-| RISC-V + NPU 端侧 AI | ❌ | 无 NPU 模型；无 firmware/KMD/UMD/runtime/算子 | P1 |
+| RISC-V + NPU 端侧 AI | 🟡 | riscv-virt MMIO NPU + Linux KMD/UMD/runtime + INT8 GEMM/softmax + 分析式性能模型/benchmark 已通；k230 板级接入、更多算子/编译器、DPU 联动未做 | P1 |
 | x86-KVM + GPGPU（RISC-V 扩展） | 🟡 | 功能级 SIMT 原型；无 PCIe；**定制化 RVV + 私有 opcode**、工具链/软件栈未做 | 单独立项 |
 | 多 VM / 多租户 | ❌ | VF 可先给宿主/容器；VF 直通 VM 需嵌套虚拟化（RISC-V H / x86 VMX） | P1/P2 |
 | CXL / NUMA / 多 socket | 🟡 | 有 InterconnectBus 抽象；无 CXL/NUMA 模型与验证 | P2 |

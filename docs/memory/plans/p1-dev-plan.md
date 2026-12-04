@@ -146,6 +146,12 @@ E 使能层（6 周）
 
 ### N4 NPU 性能模型 + benchmark（2 周）
 
+> 状态（2026-12-05）：**完成**（`a928a73`）。分析式模型（MAC 发射、SRAM/DMA
+> 带宽与延迟、启动/完成开销、队列深度）与只读指标寄存器 0x040–0x097 落地；
+> `fast/balanced/accurate` 通过 CLI/manifest fidelity 选择；3 个 GEMM 尺寸 +
+> softmax 在 L0/L2/L3 下结果与标量 golden 一致，延迟分解逐项可复算；
+> `./run.sh test npu-bench` 生成确定性 JSON + Markdown 报告。
+
 - 分析式模型：MAC 吞吐、SRAM/DMA 带宽、队列深度、启动/完成开销；
 - 与功能模型共用 kernel 结果；`fast/balanced/accurate` 改变时间；
 - benchmark：2–3 个 GEMM 尺寸 + softmax，记录延迟/吞吐/假设；
