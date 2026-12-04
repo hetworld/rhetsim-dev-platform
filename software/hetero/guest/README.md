@@ -3,7 +3,7 @@
 `/dev/hetero` drives the RhetSim PCIe endpoint (`1af4:5256`) that embeds a
 four-hart bare-metal RV64 SoC. The driver is platform software; its UAPI
 header is the ABI contract owned by the device model in rhetsim
-(`components/accel/rhetsim-accel-riscv-soc/uapi/hetero_uapi.h`), so the two
+(`components/accel/rhetsim-accel-dpu/uapi/hetero_uapi.h`), so the two
 stay in lockstep:
 
 ```text

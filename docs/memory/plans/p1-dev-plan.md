@@ -99,7 +99,7 @@ E 使能层（6 周）
 - MSI-X remap table；FLR 时失效对应 domain/中断；
 - **验收**：VF DMA 只能访问自己的 domain；重映射中断到达正确 VF；
   负向测试（越权 DMA/错误 vector）被 checker 拦截。
-- 触点：`components/bus/rhetsim-bus-pci`、`rhetsim-accel-riscv-soc`、
+- 触点：`components/bus/rhetsim-bus-pci`、`rhetsim-accel-dpu`、
   `rhetsim-intc-*`、checker。
 
 ## N. NPU 锚点（第 5–16 周）
@@ -189,7 +189,7 @@ E 使能层（6 周）
 - 单 PF + 1–4 VF；
 - **验收**：guest 枚举 PF，创建 VF；VF 配置空间可读写；FLR 复位 VF；
   mailbox 往返成功。
-- 触点：`components/accel/rhetsim-accel-riscv-soc`、`components/bus/rhetsim-bus-pci`。
+- 触点：`components/accel/rhetsim-accel-dpu`、`components/bus/rhetsim-bus-pci`。
 
 ### D2 per-VF IOMMU + 中断重映射（2 周）
 
@@ -266,8 +266,9 @@ E 使能层（6 周）
 > + DPU D4 + Spike 167/171）。收口修复：NPU initramfs 标记改为仅在有
 > `/dev/npu0` 时输出，custom golden 加入 NPU 行；其余 profile golden 不变。
 > P1 exit 四项验收均有证据；报告在 `<instance>/logs/p1-closeout/`
-> （JSON/Markdown + 每步日志 + digest）。详见 [[p1-closeout]]。遗留：
-> `rhetsim-accel-riscv-soc` → `rhetsim-accel-dpu` 重命名（后续单独做）。
+> （JSON/Markdown + 每步日志 + digest）。详见 [[p1-closeout]]。收口后已完成
+> `rhetsim-accel-riscv-soc` → `rhetsim-accel-dpu` 重命名（`9971c00`），
+> 公开类型与 guest ABI 不变。
 
 - 全量验证矩阵：workspace tests/clippy/fmt、riscv-virt + advanced 启动、
   x86 smoke、hetero-soc、NPU demo、DPU VF demo、boot matrix；

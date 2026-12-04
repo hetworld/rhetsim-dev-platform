@@ -127,8 +127,9 @@
   （checker v1 + NPU N4 + DPU D4 + Spike 167/171）。收口修复：NPU
   initramfs 标记仅在有 `/dev/npu0` 时输出、custom golden 更新；
   `p1-closeout.{json,md}` 含每步日志/状态/digest。P1 exit 达成
-  （详见 [[p1-closeout]]）。遗留：`rhetsim-accel-riscv-soc` → `-dpu`
-  重命名（收口后单独做），以及 P1 范围外补强/P2 项。
+  （详见 [[p1-closeout]]）。收口后已完成 crate 重命名：
+  `rhetsim-accel-riscv-soc` → `rhetsim-accel-dpu`（rhetsim `9971c00`）；
+  其它遗留：P1 范围外补强/P2 项。
 
 ## Snapshot (2026-12-01)
 

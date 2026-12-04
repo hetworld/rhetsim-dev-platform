@@ -66,8 +66,9 @@ checker/benchmark 证据层可用且可复现。
 
 ## 遗留与下一步
 
-- **重命名 `rhetsim-accel-riscv-soc` → `rhetsim-accel-dpu`**：已讨论，
-  用户决定收口后再做；保留 `RiscvSocDevice` 类型名与 guest `hetero_*` ABI。
+- **重命名完成**：`rhetsim-accel-riscv-soc` → `rhetsim-accel-dpu`
+  （rhetsim `9971c00`，收口后单独提交）；保留 `RiscvSocDevice` 类型名与
+  guest `hetero_*` ABI。改名后重跑收口矩阵，见下。
 - P1 范围外的补强：多 VF（2–4）场景、virtio-blk VF、VF virtio 队列走
   IOMMU、PF 控制队列；NPU k230 板级；E1 CPU litmus/E2 因果链；
   virtio-nvme 设计规范。

@@ -14,7 +14,7 @@ source "$ROOT/scripts/lib/common.sh"
 
 RHETSIM_SRC="${RHETSIM_SRC:-$REPOS_DIR/rhetsim}"
 SRC="$ROOT/software/hetero/guest"
-UAPI="$RHETSIM_SRC/components/accel/rhetsim-accel-riscv-soc/uapi/hetero_uapi.h"
+UAPI="$RHETSIM_SRC/components/accel/rhetsim-accel-dpu/uapi/hetero_uapi.h"
 HETERO_CC="${HETERO_CC:-$(command -v gcc-12 2>/dev/null || command -v gcc 2>/dev/null || true)}"
 KDIR="${KDIR:-/lib/modules/$(uname -r)/build}"
 EXAMPLE_ONLY=0

@@ -204,7 +204,7 @@ Non-obvious details:
 - `inner.dtb` has `/chosen` initrd placeholders; `InnerOsBundle::load` patches
   them with `rhetsim-fdt` before the device sees the image.
 - An ignored device test runs the whole boot without KVM:
-  `RHETSIM_INNER_OS_DIR=<bundle> cargo test -p rhetsim-accel-riscv-soc --
+  `RHETSIM_INNER_OS_DIR=<bundle> cargo test -p rhetsim-accel-dpu --
   --ignored inner_os_boots`.
 
 ## MSI-X
@@ -259,7 +259,7 @@ current tail; the ring test reads the counters instead of assuming zero.
 
 The driver lives in the dev-platform `software/hetero/guest/`; the UAPI
 header is the ABI contract and lives with the device model in rhetsim
-`components/accel/rhetsim-accel-riscv-soc/uapi/hetero_uapi.h`:
+`components/accel/rhetsim-accel-dpu/uapi/hetero_uapi.h`:
 
 ```text
 hetero_uapi.h          register/ring/DMA/queue/whitelist/ioctl ABI (rhetsim)

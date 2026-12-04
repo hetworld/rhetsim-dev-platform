@@ -12,7 +12,7 @@ stages them for guests.
 - `hetero/guest/` — the x86 guest PCI driver, examples and ABI assertions.
   The canonical UAPI header is not kept here: it lives with the device model
   in rhetsim at
-  `components/accel/rhetsim-accel-riscv-soc/uapi/hetero_uapi.h` and
+  `components/accel/rhetsim-accel-dpu/uapi/hetero_uapi.h` and
   `scripts/build-hetero-driver.sh` injects it into the cached build tree.
 
 How the platform consumes this tree:
