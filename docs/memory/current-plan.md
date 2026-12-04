@@ -30,7 +30,11 @@
 > same checksum with explainable durations), and C3/E1 in `7e589dc` (MemBus
 > checker with off/warn/fail modes, `--checker`; Spike baseline frozen at
 > 167/171 with four documented skips and asserted by the test). **P0 feature
-> work is complete**; remaining is the closeout validation/report.
+> work is complete**; closeout validation passed at rhetsim `7e589dc` /
+> platform `458ce6f`: workspace tests, clippy/fmt, `riscv-virt` and
+> `riscv-virt-advanced` boots, the four-profile boot matrix, x86 smoke
+> (quick/manifest/hetero/qcow2), hetero-soc virtio/inner/vdpa, Spike 167/171
+> and `verify-lock`.
 >
 > 2026-12-03 update: the instances were renamed to `riscv-virt` and
 > `x86-kvm-dpu`. The platform roadmap is archived in
@@ -57,6 +61,9 @@
   `off|warn|fail` 模式与 `--checker` CLI；未启用时只多一次原子读
 - [x] E1 difftest 基线（`7e589dc`）：Spike 167/171 + 4 个跳过原因冻结并由测试断言；
   QEMU difftest 待后续
+- [x] P0 收口验证（2026-12-04）：workspace tests/clippy/fmt、riscv-virt +
+  advanced 启动、四 profile boot matrix、x86 smoke、hetero-soc
+  virtio/inner/vdpa、Spike 167/171、verify-lock 全部通过
 
 ## Snapshot (2026-12-01)
 
