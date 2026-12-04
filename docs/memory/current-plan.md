@@ -76,7 +76,9 @@
   - [x] E1 第一切片（`1277bb7`）：`MemoryModel`/`FenceKind`、`MemBus` fence、
     DMA 完成对 IRQ 可见性、store-buffer litmus；CPU 级 litmus 待后续
 - [ ] N1–N4 NPU 锚点：ABI/功能模型 → Linux 固件/KMD → UMD/runtime/GEMM → 性能模型
-  - [x] N1 ABI 草案 [[npu-abi]]（v0.1，待评审）；功能模型待实现
+  - [x] N1 ABI 草案 [[npu-abi]]（v0.1，待评审）
+  - [x] N1 功能模型（`3b5586e`）：MMIO 寄存器/队列/描述符、INT8 GEMM、
+    softmax、completion/IRQ、错误路径；GEMM/softmax golden 与队列回绕测试通过
 - [ ] D1–D4 DPU PF/VF + SR-IOV：配置空间 → per-VF IOMMU → virtio-net 数据面 → benchmark
 - [ ] P1 证据层与收口：checker v1、benchmark v0、全量验证与 P1 报告
 

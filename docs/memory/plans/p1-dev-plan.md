@@ -91,6 +91,10 @@ E 使能层（6 周）
 
 ### N1 NPU ABI + 功能模型（3 周）
 
+> 状态（2026-12-04）：功能模型完成（`3b5586e`）——MMIO 寄存器、64 B
+> 描述符队列、INT8 GEMM、softmax、completion/IRQ、错误路径；ABI v0.1
+> 草案 [[npu-abi]] 已按 A||B 布局更新，待评审冻结。
+
 - 新组件 `components/accel/rhetsim-accel-npu`，先作为 `riscv-virt` 的
   MMIO platform device；`k230`（C908-full）是 NPU 参考板，后续把同一
   ABI/设备树节点接入 k230 composition；P1 不做 PCIe NPU。

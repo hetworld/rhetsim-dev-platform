@@ -58,7 +58,7 @@ rhetsim-accel-npu 模型（队列/描述符/DMA/MAC）
 | 0x00 | u32 | opcode | §4 |
 | 0x04 | u32 | flags | bit0 relu, bit1 bias；其余 0 |
 | 0x08 | u64 | input_addr | A / input base |
-| 0x10 | u64 | input_len | bytes |
+| 0x10 | u64 | input_len | bytes；GEMM 覆盖 A+B（B 紧随 A） |
 | 0x18 | u64 | output_addr | C / output base |
 | 0x20 | u64 | output_len | bytes |
 | 0x28 | u32 | m | GEMM M（softmax 用 1） |
@@ -85,7 +85,8 @@ rhetsim-accel-npu 模型（队列/描述符/DMA/MAC）
 | 3 | SOFTMAX | 输入 n 个 FP32，输出 n 个 FP32（max-subtract，行内） |
 | 4 | SYNC | 完成屏障，用于队列/内存顺序测试 |
 
-- GEMM 输入/输出 row-major；A、B、C 由 input/output 地址描述。
+- GEMM 输入/输出 row-major；A 从 `input_addr` 开始，B 紧随 A
+  （偏移 `M*K` bytes），`input_len >= M*K + K*N`；C 在 `output_addr`。
 - INT8 输出默认 INT32；带 scale 时按 Q8.8 缩放到 INT8/FP32（v0.1 先固定 INT32）。
 - Softmax 输入/输出 FP32；v0.1 不做 batch/axis 参数。
 
