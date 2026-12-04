@@ -16,8 +16,11 @@
 > injection in `e86c15f`, the GICv3 sink in `bc1cfdd`, and the PCIe root-complex
 > provider in `dc6a15c`, the A5 composition/lifecycle tests in `38cc63d`, and
 > B1 fidelity selection/reporting in `ac6634b` (per-unit Manifest `fidelity`,
-> capability validation, explicit requested-level reporting). Next: B2
-> transaction/completion and B3 TimingModel/SyncBus wiring.
+> capability validation, explicit requested-level reporting), and B2 unified
+> transaction/completion in `0845df9` (`Request`/`Completion`/`submit()` in
+> `rhetsim-core`, wired through `MemTransaction`, `IrqTransaction`, DMA and
+> GPGPU; sync and async paths share one completion contract). Next: B3
+> TimingModel/SyncBus wiring.
 >
 > 2026-12-03 update: the instances were renamed to `riscv-virt` and
 > `x86-kvm-dpu`. The platform roadmap is archived in
@@ -31,7 +34,8 @@
 - [x] A4 通用总线注入（`e86c15f`）、A5 组合/生命周期测试（`38cc63d`）
 - [x] B1 fidelity levels（`ac6634b`）：Manifest 逐单元选择与能力校验，
   等级写入 `Platform.fidelity`；`fast/balanced/accurate` 预设与 L5 RTL 待后续
-- [ ] B2 事务/完成接口
+- [x] B2 事务/完成接口（`0845df9`）：`Request`/`Completion`/`submit()`；
+  memory/DMA/IRQ/GPGPU 共用完成语义，L0 同步快路径保留；同步/异步结果一致
 - [ ] B3 `TimingModel`/`SyncBus` 接线
 - [ ] 纵切：GPGPU + DRAM
 - [ ] C3 基础 checker
