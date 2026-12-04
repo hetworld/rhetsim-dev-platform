@@ -1,12 +1,15 @@
 ---
 name: p0-dev-plan
 description: P0 开发计划：四步拿到“功能/性能积木互换”的 demo
-status: active
+status: completed
 metadata:
   type: project
 ---
 
-# P0 开发计划（2026-12-04）
+# P0 开发计划（2026-12-04，已完成）
+
+> 完成状态：B1/B2/B3、GPGPU+DRAM 纵切、C3 checker、E1 基线均已落地并通过
+> 收口验证，详见 [[current-plan]]。后续执行见 [[p1-dev-plan]]。
 
 **目标**：用一个 GPGPU + DRAM 用例，证明“同一槽位换功能/性能积木，
 功能结果一致、延迟可解释”。

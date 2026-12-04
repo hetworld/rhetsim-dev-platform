@@ -1,0 +1,241 @@
+---
+name: p1-dev-plan
+description: P1 开发计划（草案）：RISC-V+NPU 全栈锚点、DPU PF/VF+SR-IOV、使能层与证据层
+status: draft
+metadata:
+  type: project
+---
+
+# P1 开发计划（草案，2026-12-04）
+
+**目标**：从 P0 的“积木可换”推进到**一个真实场景闭环**：
+
+1. **锚点：RISC-V + NPU 全栈**——firmware → KMD → UMD → runtime → 一个算子，
+   功能结果与标量 golden 一致，并给出可解释的性能证据；
+2. **第二 demo：DPU PF/VF + SR-IOV**——PF 创建 VF、VF 驱动 probe、数据面
+   round-trip、per-VF 隔离；
+3. **使能层**：内存序、统一时间/因果、完整 IOMMU/中断重映射；
+4. **证据层**：checker v1、benchmark v0、DRAM/NPU 性能模型、可复现报告。
+
+P1 出口标准与平台矩阵见 [[platform-support-plan]]；技术背景见
+[[simulator-platform-roadmap]]；当前状态见 [[current-plan]]。
+
+> 状态：**草案，待确认**。以下 7 个开放决策确认后转为 active。
+
+## P1 范围与非目标
+
+**做**：
+
+- 一个 NPU 功能模型 + ABI + 固件/驱动/UMD/runtime + 一个算子；
+- 一个 DPU PF/VF + SR-IOV 数据面 demo（单 PF、少量 VF、宿主/容器消费者）；
+- 支撑两个 demo 的内存序、统一时间、IOMMU/中断重映射；
+- checker/benchmark/性能模型与证据报告；
+- virtio-nvme 只出设计规范，不实现。
+
+**不做**（明确排除）：
+
+- RVV/GPGPU/8S（parked，等立项）；
+- 完整缓存一致性协议；只做总线级内存序与 DMA/IRQ 可见性；
+- 嵌套虚拟化、VF 直通 VM（P2）；P1 的 VF 消费者是宿主用户态/容器；
+- vfio-user、CXL/NUMA、经典板级 BSP、ARM 升级、热迁移；
+- LLM/MCP/云/多租户（P2）；
+- 完整 SR-IOV QoS/大规模 VF；P1 只做单 PF + 1–4 VF。
+
+## 总体节奏
+
+```text
+E 使能层（6 周）
+  → N NPU 锚点（12 周，E 后半段开始并行）
+  → D DPU PF/VF（8–10 周，E3 完成后开始）
+  → P 证据层 + 收口（最后 4 周）
+```
+
+单人约 **22–24 周**；若 NPU 软件栈或 SR-IOV 有伙伴/外包，可压到 16–18 周。
+
+## E. 使能层（第 1–6 周）
+
+### E1 内存序模型（2 周）
+
+- `rhetsim-core` 增加 `MemoryModel`（TSO / RVWMO）与 fence/barrier 语义；
+- DMA 完成、IRQ 投递、CPU 访问之间的可见性规则；
+- 用 litmus 风格测试覆盖 x86 TSO 与 RISC-V RVWMO 的关键差异；
+- **验收**：TSO/RVWMO litmus 通过；DMA 完成对 IRQ handler 可见；
+  P0 全部测试不回归。
+- 触点：`crates/rhetsim-core/src/mem.rs`、`bus/mem_bus.rs`、DMA/GPGPU 事务路径。
+
+### E2 统一时间与因果（2 周）
+
+- 统一虚拟时钟：KVM 宿主时间 ↔ 模拟时间、MTTCG、DPU 内外层；
+- SyncBus 跨内/外层桥接，事件顺序与因果关系可观测；
+- 确定性回放种子与时间线记录；
+- **验收**：KVM + 模拟设备的事件顺序确定性；内外层时间单调；
+  同一输入重放结果一致。
+- 触点：`rhetsim-runtime/src/scheduler.rs`、`bus/sync_bus.rs`、x86 KVM 时间源。
+
+### E3 IOMMU + 中断重映射 v1（2 周）
+
+- 现有 IOMMU-lite 扩展为 per-VF domain；
+- MSI-X remap table；FLR 时失效对应 domain/中断；
+- **验收**：VF DMA 只能访问自己的 domain；重映射中断到达正确 VF；
+  负向测试（越权 DMA/错误 vector）被 checker 拦截。
+- 触点：`components/bus/rhetsim-bus-pci`、`rhetsim-accel-riscv-soc`、
+  `rhetsim-intc-*`、checker。
+
+## N. NPU 锚点（第 5–16 周）
+
+### N1 NPU ABI + 功能模型（3 周）
+
+- 新组件 `components/accel/rhetsim-accel-npu`：
+  - MMIO 寄存器：控制、状态、队列基址/深度、中断；
+  - 命令环/描述符：kernel 描述、输入/输出地址、形状、dtype、完成状态；
+  - 本地 SRAM + DMA + MAC 阵列（INT8 GEMM；FP16 可选）；
+  - IRQ 完成通知，错误码与超时。
+- ABI 文档：寄存器/队列/描述符/错误码/版本，先冻结 v0.1；
+- **验收**：bare-metal 测试提交 GEMM，结果与标量 golden 一致；
+  DMA/IRQ/错误路径通过。
+- 触点：新 crate、`platforms/reference/embedded/riscv-virt`（DT 节点）。
+
+### N2 NPU 固件 + Linux KMD（3 周）
+
+- 固件：队列初始化、doorbell、完成回收（bare-metal 或 RTOS，先简单）；
+- KMD：platform driver、probe、ioctl（submit/wait）、mmap（SRAM/DMA）、IRQ、
+  sysfs/debugfs 状态；
+- 设备树节点与 `compatible` 字符串；
+- **验收**：`riscv-virt` Linux 启动后驱动 probe；用户态可打开设备并提交；
+  `dmesg`/debugfs 能看到队列状态。
+- 触点：`software/npu/`（平台侧夹具）、`env/instances/riscv-virt`、
+  `env/patches/`。
+
+### N3 UMD + runtime + 算子（3 周）
+
+- 用户态库：open/ioctl/mmap/submit/wait/错误处理；
+- runtime：buffer 分配、kernel 参数、同步；
+- 第一个算子：INT8 GEMM（M/N/K 可配）；第二个算子（stretch）：softmax；
+- 测试程序：加载输入、提交、校验输出；
+- **验收**：端到端跑通 GEMM，结果与标量 golden 一致；错误码可读；
+  UMD/runtime 不依赖模拟器内部头文件（只依赖 ABI）。
+- 触点：`software/npu/`、SDK 侧 consumer 示例（后续进
+  `rhetsim-software-dev-platform`）。
+
+### N4 NPU 性能模型 + benchmark（2 周）
+
+- 分析式模型：MAC 吞吐、SRAM/DMA 带宽、队列深度、启动/完成开销；
+- 与功能模型共用 kernel 结果；`fast/balanced/accurate` 改变时间；
+- benchmark：2–3 个 GEMM 尺寸 + softmax，记录延迟/吞吐/假设；
+- **验收**：L0 与 L2/L3 结果一致；延迟分解可解释；报告可复现。
+- 触点：`rhetsim-accel-npu`、`rhetsim-runtime/tests/`、benchmark harness。
+
+## D. DPU PF/VF + SR-IOV（第 13–22 周）
+
+### D1 PF/VF 配置空间 + SR-IOV（3 周）
+
+- PF 的 SR-IOV Extended Capability、VF BAR、VF Enable、VF Migration 状态；
+- VF config space、FLR、PF/VF mailbox（最小命令集）；
+- 单 PF + 1–4 VF；
+- **验收**：guest 枚举 PF，创建 VF；VF 配置空间可读写；FLR 复位 VF；
+  mailbox 往返成功。
+- 触点：`components/accel/rhetsim-accel-riscv-soc`、`components/bus/rhetsim-bus-pci`。
+
+### D2 per-VF IOMMU + 中断重映射（2 周）
+
+- 复用 E3：每 VF 一个 domain，VF DMA 隔离；
+- MSI-X 重映射到正确 VF/vector；FLR 清理；
+- **验收**：VF DMA 越权被拦截；中断只到目标 VF；checker 报告违例。
+- 触点：D1 + E3。
+
+### D3 virtio-net/blk PF/VF 数据面（4 周）
+
+- PF 控制队列 + VF 数据队列；virtio-net 与 virtio-blk 二选一先做
+  （建议 **virtio-net**，数据面更容易观测）；
+- guest VF 驱动 probe，PF mailbox 配置；
+- 数据面 round-trip（ping/HTTP 或 blk read/write）；
+- **验收**：VF 驱动 probe；数据面 round-trip 正确；PF 控制面可查询 VF 状态。
+- 触点：`rhetsim-virtio-net` / `rhetsim-virtio-blk`、SoC endpoint、guest 驱动。
+
+### D4 DPU benchmark/evidence（1 周）
+
+- 队列深度/延迟/带宽 benchmark；VF 隔离与 FLR 证据；
+- **验收**：报告含延迟/带宽/假设；checker 无未解释违例。
+
+## P. 证据层与收口（第 21–24 周）
+
+### P1 Checker v1 + benchmark v0（2 周）
+
+- checker 扩展到 DMA/IOMMU/时序规则；
+- benchmark harness：NPU GEMM/softmax + DPU 数据面，JSON + Markdown 报告；
+- 与 P0 的 C3/E1 基线合并为统一 gate；
+- **验收**：基础违例可拦截；benchmark 有基线；报告可复现。
+
+### P2 P1 收口（2 周）
+
+- 全量验证矩阵：workspace tests/clippy/fmt、riscv-virt + advanced 启动、
+  x86 smoke、hetero-soc、NPU demo、DPU VF demo、boot matrix；
+- 文档、pin、P1 报告；
+- **验收（P1 exit）**：
+  1. NPU 全栈 demo 端到端跑通，结果与标量 golden 一致；
+  2. DPU PF/VF 能创建 VF、VF 驱动 probe、数据面 round-trip；
+  3. checker 拦截基础违例，benchmark 有基线，性能模型给出可解释延迟；
+  4. 所有 run 有 manifest、日志、证据，可复现。
+
+## 依赖关系
+
+```text
+E1 内存序 ─┐
+E2 统一时间 ─┼→ N2/N3 正确性、D2/D3 隔离与因果
+E3 IOMMU/中断重映射 ─┴→ D1 → D2 → D3
+N1 → N2 → N3 → N4
+P1 checker/benchmark → N4/D4/P2 验收
+```
+
+- E3 必须先于 D1/D2；
+- N1 的 ABI 冻结后才能写 KMD/UMD；
+- N4 可以并行于 N3 后段；
+- D 线不阻塞 N 线，但共用 E3/checker。
+
+## 里程碑
+
+| 里程碑 | 时间 | 内容 |
+|---|---|---|
+| M1 使能基线 | 第 6 周 | 内存序、统一时间、IOMMU/中断重映射 v1 通过测试 |
+| M2 NPU 驱动可用 | 第 12 周 | Linux probe、用户态提交、队列状态可见 |
+| M3 NPU 全栈 demo | 第 16 周 | GEMM 端到端 + 性能报告 |
+| M4 DPU VF demo | 第 22 周 | PF 创建 VF、VF 数据面、per-VF 隔离 |
+| M5 P1 收口 | 第 24 周 | 两个 demo + checker/benchmark + 证据包 |
+
+## 风险与缓解
+
+1. **NPU 软件栈是最大未知**：KMD/UMD/runtime 的工作量可能超过模型本身。
+   缓解：先 bare-metal 固件 + 最小 char driver，再逐步加 mmap/queue；
+   UMD 只依赖冻结 ABI。
+2. **SR-IOV 复杂度高**：VF BAR/FLR/mailbox/per-VF IOMMU/中断重映射相互牵连。
+   缓解：单 PF + 1 VF 先跑通，再扩到 4 VF；复用 E3。
+3. **内存序/统一时间容易变成研究项目**：只实现两个 demo 需要的语义，
+   用 litmus/因果测试兜底，不做完整缓存一致性。
+4. **单人带宽**：N 线与 D 线并行度有限；如有可能，D 线用伙伴/外包，
+   或把 D 线推到 P1 后段。
+5. **scope 蔓延**：RVV/GPGPU/8S/云/LLM 全部 parked；每加一项都要重排 P1。
+
+## 开放决策（确认后转 active）
+
+1. **NPU 形态**：先做 `riscv-virt` 上的 MMIO platform device（推荐），
+   还是直接 PCIe endpoint？PCIe 更接近产品，但会把 IOMMU/驱动复杂度提前。
+2. **锚点算子**：INT8 GEMM（推荐）+ softmax 第二，还是直接做一个小模型
+   （如 tiny MLP）？
+3. **NPU 固件**：bare-metal/RTOS 先做，还是一开始就 Linux firmware？
+4. **DPU VF 消费者**：宿主用户态/容器（推荐，P1 范围），还是直通 VM
+   （需要嵌套虚拟化，P2）？
+5. **D3 先做 virtio-net 还是 virtio-blk**？建议 net（数据面易观测）。
+6. **内存序范围**：只做总线级 TSO/RVWMO + DMA/IRQ 可见性（推荐），
+   还是做缓存一致性模型？
+7. **证据格式**：JSON + Markdown 报告（推荐）是否足够，还是需要
+   benchmark 排行榜/外部格式？
+
+## 相关
+
+- [[platform-support-plan]] — 平台矩阵、P1 锚点与出口标准
+- [[simulator-platform-roadmap]] — P1 工作线与技术路线
+- [[p0-dev-plan]] — 已完成的 P0
+- [[current-plan]] — 当前状态
+- [[ai-chip-platform-vision]] — P1 在愿景中的位置
+- [[hetero-riscv-soc]] — DPU/virtio/vDPA 现有实现
+- [[x86-kvm]] — KVM 后端与 ACPI/PCIe 基础
