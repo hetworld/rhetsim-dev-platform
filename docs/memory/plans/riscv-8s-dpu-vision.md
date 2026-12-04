@@ -1,12 +1,12 @@
 ---
 name: riscv-8s-dpu-vision
-description: 2026-12-04 方向备忘：RISC-V 8-Socket 同构隐式并行 + 集成 DPU 的产品设想、关键约束与 RhetSim 验证路径
+description: 2026-12-04 方向备忘：CPU 微架构融合 GPGPU 并行（8S 为 scale-out 形态）+ 集成 DPU；执行模型、关键约束、分阶段路径与 RhetSim 验证
 status: parked
 metadata:
   type: project
 ---
 
-# RISC-V 8-Socket 同构算力 + 集成 DPU（方向备忘）
+# CPU 融合 GPGPU 并行 + 集成 DPU（方向备忘，8S 为 scale-out 形态）
 
 > 状态：**parked（讨论中的产品设想，不是已立项决策）**。不启动硅相关
 > 工作；仅在需要多 VM / 多 socket Agent 混跑场景时作为输入。2026-12-04
@@ -18,10 +18,23 @@ metadata:
 "CPU + 独立 GPU"的异构设备模型，面向 **Agent / 在线推理 / 私有
 多租户部署** 的细分市场；不碰大规模预训练，不追求替代 8 卡训练机。
 
+## 定义：融合是核心，8S 是形态
+
+- 新 CPU 架构 = **CPU 微架构原生融合 GPGPU 并行执行**，不是
+  “CPU + 外挂加速器”，也不是“CPU 加向量指令”。
+- 计算单元是 CPU 体系内的一部分：共享统一地址空间、统一一致性域；
+  没有独立显存、没有跨设备 IO。
+- 计算提交/分片/同步/结果回收不再走驱动/runtime/CUDA，而是 CPU
+  硬件调度语义；编程模型看起来像普通 CPU 程序。
+- 编译器仍负责算子切分、依赖分析；硬件负责把并行摊开。
+- **8-Socket 是这个架构的 scale-out 形态**；单 socket/芯粒同样成立。
+- ISA 仍是 RISC-V：定制 RVV + 私有 opcode（见 [[rvv-gpgpu-isa-draft]]）。
+
 ## 产品形态（设想）
 
 - 8-Socket RISC-V 服务器：每 socket = 通用核簇 + 内置隐式并行计算
-  阵列 + 片上 SRAM；无独立 GPU、无 NVLink、无显存。
+  阵列 + 片上 SRAM；无独立 GPU、无 NVLink、无显存。这是 scale-out
+  形态；单 socket/芯粒同样成立，v0.1 可先做小形态。
 - 计算提交/数据搬移/同步/结果回收不再是跨设备 IO，而是 CPU 硬件
   调度语义；程序员看到的仍是普通 CPU 程序。
 - **集成 DPU**：guest 默认设备为 virtio-net、virtio-blk（性能档用
@@ -37,6 +50,17 @@ metadata:
    对应 RhetSim 的 L0–L5 保真等级。
 3. **全链软件**：firmware → kmd → umd → runtime → AI 编译器 → 模型
    全栈自控，RISC-V 自定义扩展 + LLVM 定制通道，不背 CUDA 兼容包袱。
+
+## 执行模型
+
+| 维度 | 设计 |
+|---|---|
+| 地址空间 | 统一虚拟/物理地址；CPU 核、计算阵列、DPU 共享；无显存 |
+| 一致性 | 通用核强一致域 + 计算阵列宽松域；显式 fence/barrier；8S 跨 socket 一致是最大硬件坎 |
+| 调度 | 硬件任务队列/描述符环；软件可编程；编译器做切分/依赖分析 |
+| 并行 | SIMT/向量/张量；RVV + 私有 opcode；warp/block/barrier 语义 |
+| 虚拟化 | RISC-V H + IOMMU + 中断重映射 + SR-IOV/virtio；每 VM/Agent 隔离 |
+| 设备 | 集成 DPU：virtio-net/blk 默认，NVMe/vDPA 性能档；无独立 GPU |
 
 ## 关键约束（必须验证，决定成败）
 
@@ -76,6 +100,27 @@ metadata:
   L0–L5 保真等级正是"先模拟、再流片"的基础设施。
 - 上次定位的"硅前全栈平台"在此语境下是该产品线的验证载体。
 
+## 分阶段路径
+
+1. **仿真参考实现**：RhetSim 里做单 socket/tile 的融合架构——统一
+   地址空间、硬件调度、RVV/私有 opcode、DPU/virtio。
+2. **Agent 负载 benchmark**：和独立 GPU/A100 推理集群比延迟、抖动、
+   TCO，证明 measurable 优势。
+3. **RTL/FPGA 原型**：并行阵列 + CPU 接口，不是完整 8S。
+4. **lead customer / co-design**：Agent 推理服务商、云、芯片公司。
+5. **单 Socket/芯粒产品**，再扩到 8-Socket。
+
+## 推出条件（“适当的时机”）
+
+至少满足 4 条：
+
+- 仿真/原型在目标负载上有 measurable 优势（延迟/抖动/TCO）；
+- 有 lead customer / co-design 伙伴；
+- 有硅团队 + EDA/foundry/封装 + 资金；
+- 有软件生态承诺（Linux/KVM、toolchain、驱动、runtime）；
+- 有窄 beachhead（Agent 推理/私有部署），不是通用 CPU；
+- 平台业务有现金流/设计伙伴，能支撑长周期。
+
 ## 待验证假设 / 下一步
 
 1. 在 RhetSim 里搭简化的多 socket / 多 VM Agent 混跑场景，量化
@@ -84,6 +129,8 @@ metadata:
    NVMe 性能档）和每 VM 隔离模型。
 3. 评估 8S 一致性的替代方案（分区/宽松域）对 Agent 负载的影响，
    再决定是否需要自研全局一致性 fabric。
+4. 单 socket/tile 融合原型的 benchmark：和独立 GPU/A100 推理集群
+   比延迟、抖动、TCO，证明 measurable 优势。
 
 ## 相关
 
@@ -91,5 +138,6 @@ metadata:
 - [[hetero-riscv-soc]] — M1–M5E2 DPU/virtio/vDPA 实现
 - [[hetero-soc-instance]] — x86-kvm-dpu 实例
 - [[simulator-platform-roadmap]] — 组件契约与保真等级
+- [[rvv-gpgpu-isa-draft]] — GPGPU 的 RVV + 私有 opcode 草案
 - [[x86-kvm]] — 外层 KVM/OVMF/virtio 能力
 - [[current-plan]] — 当前基线
