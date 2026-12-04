@@ -68,8 +68,8 @@ metadata:
 | vfio-user | ❌ | 外部 VMM 接入、DMA map/unmap、IRQ、region | P2 |
 | vhost-user / vDPA | 🟡 | M5-E2 是模拟器内 host Linux vDPA；无外部 VMM 消费者 | P2 |
 | PCIe root complex / endpoint | ✅ | 多 function 已有；PF/VF 层次未建 | 已支持 |
-| 完整 IOMMU/SMMU | 🟡 | IOMMU-lite + VIOT；无 SMMU/ATS/PASID/完整域隔离 | P1 |
-| 中断重映射（MSI-X remap） | ❌ | 多 VF/多 VM 需要 | P1 |
+| 完整 IOMMU/SMMU | 🟡 | E3 第一切片：per-device domain、IOVA 权限/默认拒绝、checker 违例、FLR/域复位；virtio-iommu 已用统一模型；无 SMMU/ATS/PASID/两阶段翻译与 per-VF 绑定（D2） | P1 |
+| 中断重映射（MSI-X remap） | 🟡 | E3 第一切片：core `(device, vector)` remap 表 + 屏蔽/失效，SoC MSI-X remap/FLR；多 VF/多 VM 的端到端重映射待 D2/D3 | P1 |
 | PCI 热插拔 | ❌ | vfio-user/多租户需要 | P2 |
 
 ## 三、使能与验证能力（横向能力）

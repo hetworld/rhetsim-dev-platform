@@ -87,6 +87,14 @@ E 使能层（6 周）
 
 ### E3 IOMMU + 中断重映射 v1（2 周）
 
+> 状态（2026-12-05）：**第一切片完成**（`a98c3d2`）。core `Iommu` 提供
+> per-device domain、读写权限、默认拒绝、unmap 拆分、FLR/域复位与
+> `iommu_*` checker 违例；`IrqRemapTable` 提供 `(device, vector)` 重映射、
+> 屏蔽与按设备失效。x86 virtio-iommu 的 `IovaMap` 已改用该模型（per-endpoint
+> domain 不变）；SoC MSI-X 支持主机侧 remap 与 FLR 失效（remap 表存在时覆盖
+> guest 表）。Virtio/iommu 的 per-VF domain 与 SR-IOV 在 D1/D2 复用。
+> 详见 [[e3-iommu-irq]]。
+
 - 现有 IOMMU-lite 扩展为 per-VF domain；
 - MSI-X remap table；FLR 时失效对应 domain/中断；
 - **验收**：VF DMA 只能访问自己的 domain；重映射中断到达正确 VF；
