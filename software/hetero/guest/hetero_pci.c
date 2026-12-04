@@ -1058,11 +1058,21 @@ static const struct pci_device_id hetero_ids[] = {
 };
 MODULE_DEVICE_TABLE(pci, hetero_ids);
 
+static int hetero_sriov_configure(struct pci_dev *pdev, int num_vfs)
+{
+	if (num_vfs == 0) {
+		(void)pci_disable_sriov(pdev);
+		return 0;
+	}
+	return pci_enable_sriov(pdev, num_vfs);
+}
+
 static struct pci_driver hetero_driver = {
 	.name = "hetero-riscv-soc",
 	.id_table = hetero_ids,
 	.probe = hetero_probe,
 	.remove = hetero_remove,
+	.sriov_configure = hetero_sriov_configure,
 };
 module_pci_driver(hetero_driver);
 

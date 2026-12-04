@@ -26,6 +26,16 @@ find_endpoint() {
     echo "$ep"
 }
 
+find_pf() {
+    pf=
+    for d in /sys/bus/pci/devices/*; do
+        [ -f "$d/device" ] || continue
+        [ "$(/bin/busybox cat "$d/device")" = "0x5256" ] || continue
+        pf=${d##*/}
+    done
+    echo "$pf"
+}
+
 wait_vdb() {
     tries=0
     while [ "$tries" -lt 30 ] && [ ! -b /dev/vdb ]; do
@@ -97,6 +107,43 @@ virtio|inner)
     if wait_vdb && compare_vdb; then
         echo RHETSIM_INSTANCE_STATUS=0
     else
+        echo RHETSIM_INSTANCE_STATUS=1
+    fi
+    finish
+    ;;
+sriov)
+    pf=$(find_pf)
+    echo "RHETSIM_INSTANCE_PF=$pf"
+    if [ -z "$pf" ]; then
+        echo RHETSIM_INSTANCE_SRIOV_MISSING
+        echo RHETSIM_INSTANCE_STATUS=1
+        finish
+    fi
+    [ -f /hetero_pci.ko ] && /bin/busybox insmod /hetero_pci.ko
+    /bin/busybox sleep 1
+    dir=/sys/bus/pci/devices/$pf
+    if [ ! -f "$dir/sriov_totalvfs" ]; then
+        echo RHETSIM_INSTANCE_SRIOV_UNSUPPORTED
+        echo RHETSIM_INSTANCE_STATUS=1
+        finish
+    fi
+    echo "RHETSIM_INSTANCE_SRIOV_TOTAL=$(/bin/busybox cat "$dir/sriov_totalvfs")"
+    if echo 1 > "$dir/sriov_numvfs" 2>/dev/null; then
+        /bin/busybox sleep 1
+        echo "RHETSIM_INSTANCE_SRIOV_NUM=$(/bin/busybox cat "$dir/sriov_numvfs")"
+        vf=$(/bin/busybox readlink "$dir/virtfn0" 2>/dev/null)
+        vf=${vf##*/}
+        echo "RHETSIM_INSTANCE_SRIOV_VF=$vf"
+        if [ -n "$vf" ] && [ -f "/sys/bus/pci/devices/$vf/device" ]; then
+            echo "RHETSIM_INSTANCE_SRIOV_DEVICE=$(/bin/busybox cat "/sys/bus/pci/devices/$vf/device")"
+            echo RHETSIM_INSTANCE_SRIOV_OK
+            echo RHETSIM_INSTANCE_STATUS=0
+        else
+            echo RHETSIM_INSTANCE_STATUS=1
+        fi
+    else
+        echo RHETSIM_INSTANCE_SRIOV_ENABLE_FAILED
+        echo "RHETSIM_INSTANCE_SRIOV_ERR=$(/bin/busybox dmesg | /bin/busybox tail -n 20 | /bin/busybox tr '\n' '|')"
         echo RHETSIM_INSTANCE_STATUS=1
     fi
     finish

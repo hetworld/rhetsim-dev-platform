@@ -63,6 +63,16 @@ mkdir -p "$ws/bin" "$ws/bin/scenarios" "$ws/logs"
 ln -sfn "$sim" "$ws/bin/rhetsim-cli"
 cp -f --remove-destination "$kernel" "$ws/bin/vmlinuz"
 chmod 644 "$ws/bin/vmlinuz"
+# The sriov scenario uses the host kernel so the host-built hetero module
+# (with sriov_configure) matches the running kernel; virtio/ext4/IOV are
+# built-in on the validated hosts.
+host_kernel="${RHETSIM_HOST_KERNEL:-/boot/vmlinuz-$(uname -r)}"
+if [ -r "$host_kernel" ]; then
+    cp -f --remove-destination "$host_kernel" "$ws/bin/vmlinuz-host"
+    chmod 644 "$ws/bin/vmlinuz-host"
+else
+    warn "host kernel '$host_kernel' is not readable; the sriov scenario needs RHETSIM_HOST_KERNEL"
+fi
 
 init="$ws/config/init.sh"
 [ -f "$init" ] || die "instance init script missing: $init"

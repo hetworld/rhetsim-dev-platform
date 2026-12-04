@@ -1,0 +1,19 @@
+# D1 SR-IOV: uses the host kernel (virtio/ext4/PCI_IOV built in) so the
+# host-built hetero_pci.ko with sriov_configure matches the running kernel.
+name = "x86-kvm-dpu-sriov"
+
+[[units]]
+id = "cpu0"
+kind = "rhetsim-cpu-x86"
+backend = "kvm"
+
+[units.config]
+cmdline = "console=ttyS0 earlycon=uart8250,io,0x3f8,115200n8 nokaslr root=/dev/vda rw rootwait rootfstype=ext4 init=/init rhetsim.scenario=sriov"
+memory_size = 536870912
+payload = "../vmlinuz-host"
+virtio_blk = ["../rootfs.img"]
+virtio_console = true
+virtio_rng = true
+riscv_soc = true
+console = true
+riscv_soc_virtio_blk = true

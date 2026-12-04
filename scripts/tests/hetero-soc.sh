@@ -11,7 +11,7 @@ source "$ROOT/scripts/lib/common.sh"
 INSTANCE="x86-kvm-dpu"
 NO_BUILD=0
 TIMEOUT="${HETERO_SOC_TIMEOUT:-300}"
-SCENARIOS="virtio inner vdpa"
+SCENARIOS="virtio inner vdpa sriov"
 while [ $# -gt 0 ]; do
     case "$1" in
         --instance) INSTANCE="$2"; shift 2 ;;
@@ -22,7 +22,9 @@ while [ $# -gt 0 ]; do
         --scenarios) SCENARIOS="$2"; shift 2 ;;
         --scenarios=*) SCENARIOS="${1#*=}"; shift ;;
         --help|-h)
-            echo "usage: $0 [--instance NAME] [--no-build] [--timeout S] [--scenarios 'virtio inner vdpa']"
+            echo "usage: $0 [--instance NAME] [--no-build] [--timeout S] [--scenarios 'virtio inner vdpa sriov']"
+            echo "  sriov uses the host kernel; stage it with RHETSIM_HOST_KERNEL=<vmlinuz>"
+            echo "  when /boot/vmlinuz-\$(uname -r) is not readable"
             exit 0
             ;;
         *) die "unknown argument: $1" ;;
@@ -67,13 +69,22 @@ for scenario in $SCENARIOS; do
         continue
     fi
     missing=()
-    for marker in \
-        "RHETSIM_INSTANCE_SCENARIO=$scenario" \
-        "RHETSIM_INSTANCE_VDB_OK" \
-        "RHETSIM_INSTANCE_MATCH" \
-        "RHETSIM_INSTANCE_STATUS=0"; do
-        grep -qF "$marker" "$runlog" 2>/dev/null || missing+=("$marker")
-    done
+    if [ "$scenario" = "sriov" ]; then
+        for marker in \
+            "RHETSIM_INSTANCE_SCENARIO=$scenario" \
+            "RHETSIM_INSTANCE_SRIOV_OK" \
+            "RHETSIM_INSTANCE_STATUS=0"; do
+            grep -qF "$marker" "$runlog" 2>/dev/null || missing+=("$marker")
+        done
+    else
+        for marker in \
+            "RHETSIM_INSTANCE_SCENARIO=$scenario" \
+            "RHETSIM_INSTANCE_VDB_OK" \
+            "RHETSIM_INSTANCE_MATCH" \
+            "RHETSIM_INSTANCE_STATUS=0"; do
+            grep -qF "$marker" "$runlog" 2>/dev/null || missing+=("$marker")
+        done
+    fi
     if [ "$scenario" = "vdpa" ]; then
         grep -qE '^RHETSIM_INSTANCE_BDF=' "$runlog" 2>/dev/null ||
             missing+=("RHETSIM_INSTANCE_BDF=")
