@@ -23,7 +23,11 @@
 > `TimingModel`/`SyncBus` wiring in `2a9f6ea` (Unit timing views, SyncBus
 > participant binding, minimum-next-event advancement, event-driven scheduler
 > only when a non-Untimed participant exists; the CLI registers all units and
-> attaches manifest sync buses). Next: GPGPU + DRAM vertical slice.
+> attaches manifest sync buses), B1 presets/`requested`+`actual` reporting and
+> fidelity-aware factories in `230888c`, and the GPGPU + DRAM vertical slice in
+> `fdeed13` (`MemoryTiming` latency/bandwidth/queue-depth, `DramTransaction`,
+> analytical SIMT GPGPU model; functional/balanced/accurate models produce the
+> same checksum with explainable durations). Next: C3 checker and E1 baseline.
 >
 > 2026-12-03 update: the instances were renamed to `riscv-virt` and
 > `x86-kvm-dpu`. The platform roadmap is archived in
@@ -35,14 +39,17 @@
 
 - [x] A1 组件描述符 + A2 Realizer 装配（`75fa424`）
 - [x] A4 通用总线注入（`e86c15f`）、A5 组合/生命周期测试（`38cc63d`）
-- [x] B1 fidelity levels（`ac6634b`）：Manifest 逐单元选择与能力校验，
-  等级写入 `Platform.fidelity`；`fast/balanced/accurate` 预设与 L5 RTL 待后续
+- [x] B1 fidelity levels（`ac6634b` + `230888c`）：Manifest 逐单元选择与能力校验，
+  `fast/balanced/accurate` 预设、`requested`/`actual` 报告、组件工厂可见等级；
+  L5 RTL 仍待后续
 - [x] B2 事务/完成接口（`0845df9`）：`Request`/`Completion`/`submit()`；
   memory/DMA/IRQ/GPGPU 共用完成语义，L0 同步快路径保留；同步/异步结果一致
 - [x] B3 `TimingModel`/`SyncBus` 接线（`2a9f6ea`）：Unit `timing_model()`/
   `TIMED`；SyncBus 绑定参与者、按最小 `next_event_ns` 推进；Scheduler 仅在
   存在非 Untimed 参与者时事件驱动，否则保持量子循环
-- [ ] 纵切：GPGPU + DRAM
+- [x] 纵切：GPGPU + DRAM（`fdeed13`）：`MemoryTiming` 延迟/带宽/队列深度、
+  `DramTransaction`、GPGPU 分析式 SIMT 模型；功能/balanced/accurate 校验和
+  一致，延迟分别为 14/103/110 ns（测试值）
 - [ ] C3 基础 checker
 - [ ] E1 difftest 基线（Spike 已完成；QEMU 待做）
 
