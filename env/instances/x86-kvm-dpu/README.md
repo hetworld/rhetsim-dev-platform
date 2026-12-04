@@ -17,6 +17,7 @@ available with `--platform`/`--scenario`.
 ./run.sh start x86-kvm-dpu --platform --scenario shell
 ./run.sh test hetero-soc x86-kvm-dpu       # all platform scenarios
 ./run.sh test dpu-bench x86-kvm-dpu        # D4 benchmark + isolation report
+./run.sh test evidence x86-kvm-dpu         # P1 checker + NPU/DPU evidence gate
 ```
 
 ## Default start: one full system, two terminals

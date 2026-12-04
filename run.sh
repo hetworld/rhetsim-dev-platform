@@ -25,7 +25,7 @@ Commands:
   destroy <instance>           Remove the instance workspace
   sdk <instance> [opts]        Package an SDK bundle
   publish [opts]               Publish an SDK (dry run by default)
-  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86|hetero-soc|npu|npu-bench|dpu-bench]
+  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86|hetero-soc|npu|npu-bench|dpu-bench|evidence]
                                Run tests (default: smoke)
   bench [opts]                 Benchmark the Linux boot or a guest compute workload
   gc [opts]                    Garbage-collect the shared build cache
@@ -171,8 +171,15 @@ case "$cmd" in
                 fi
                 exec "$ROOT/scripts/tests/dpu-bench.sh" "$@"
                 ;;
+            evidence)
+                if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+                    inst="$1"; shift
+                    exec "$ROOT/scripts/tests/evidence.sh" --instance "$inst" "$@"
+                fi
+                exec "$ROOT/scripts/tests/evidence.sh" "$@"
+                ;;
             *)
-                die "unknown test suite: $sub (expected smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86|hetero-soc|npu|npu-bench|dpu-bench)"
+                die "unknown test suite: $sub (expected smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86|hetero-soc|npu|npu-bench|dpu-bench|evidence)"
                 ;;
         esac
         ;;

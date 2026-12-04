@@ -242,6 +242,16 @@ E 使能层（6 周）
 
 ### P1 Checker v1 + benchmark v0（2 周）
 
+> 状态（2026-12-05）：**完成**（`7ac51b5`）。checker 扩展到 DMA（8 条规则，
+> 旁路记录、不改变状态码）和时序（`timing_backwards`），新增
+> `ViolationSummary`；`checker_v1` 证据测试覆盖 MemBus/IOMMU/IRQ/时序/DMA
+> 共 18 个 case（fail 模式断言拒绝）。`./run.sh test evidence` 统一 gate
+> 合并 checker v1 + NPU N4 + DPU D4，`--with-difftest` 加 P0 Spike 基线
+> 167/171，`--full` 再加 workspace tests；输出
+> `<instance>/logs/p1-evidence/p1-evidence.{json,md}`（commits、gate 状态、
+> assumptions、FNV-1a digest）。`--full` 五个 gate 全通过。详见
+> [[p1-checker-benchmark]]。P2 收口的全量矩阵与 P1 报告待做。
+
 - checker 扩展到 DMA/IOMMU/时序规则；
 - benchmark harness：NPU GEMM/softmax + DPU 数据面，JSON + Markdown 报告；
 - 与 P0 的 C3/E1 基线合并为统一 gate；

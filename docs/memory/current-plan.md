@@ -115,7 +115,14 @@
     fast/balanced/accurate 计数一致、accurate ≥ balanced；VF0/VF1 隔离、
     跨 VF DMA 拒绝、VF0 FLR 清理、VF1 存活，unexplained=0；
     `./run.sh test dpu-bench` 输出 JSON/Markdown（详见 [[d4-dpu-benchmark]]）
-- [ ] P1 证据层与收口：checker v1、benchmark v0、全量验证与 P1 报告
+- [x] P1 证据层（checker v1 + benchmark v0，`7ac51b5`）：DMA 8 条规则 +
+  `timing_backwards` + `ViolationSummary`；`checker_v1` 18 case（MemBus/
+  IOMMU/IRQ/时序/DMA，fail 模式拒绝）；`./run.sh test evidence` 统一 gate
+  合并 checker + NPU N4 + DPU D4，`--with-difftest` 加 Spike 基线，
+  `--full` 加 workspace tests；`p1-evidence.{json,md}` 含 commits/gates/
+  assumptions/digest。`--full` 五 gate 全通过（详见 [[p1-checker-benchmark]]）
+- [ ] P2 P1 收口：全量验证矩阵（riscv-virt + advanced、x86 smoke、boot
+  matrix 等）、P1 报告与最终 pin
 
 ## Snapshot (2026-12-01)
 

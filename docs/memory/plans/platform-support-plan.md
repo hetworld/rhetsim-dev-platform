@@ -81,7 +81,7 @@ metadata:
 | 内存模型与一致性 | ❌ | x86 TSO vs RISC-V RVWMO、缓存一致性、DMA/IRQ 顺序、原子/屏障；DPU 共享窗口非一致 | P1 |
 | 统一时间与因果 | 🟡 | 第一切片：统一时钟域（sim/mttcg/kvm_host/inner）、确定性 JSONL 时间线 + seed、SyncBus/Scheduler 确定性顺序、KVM/MTTCG/DPU 内外层桥接；DMA→IRQ→CPU 因果链、逐事件 trace、跨主机回放未做 | P1 |
 | 软件栈与工具链 | 🟡 | 自定义 opcode/向量扩展的 LLVM/GCC；NPU 编译器/runtime/算子库；VFIO/UIO/accel 驱动框架；BSP/交叉工具链 | P1/P2 |
-| 验证与可观测性 | 🟡 | checker（C3/E1、E3/D2 违例）、NPU N4 与 DPU D4 的确定性 JSON/Markdown benchmark/证据报告、hetero guest 数据面门禁；结构化观测 API/MCP、因果 trace、条件断点、coverage/fuzzing、QEMU/Spike/RTL difftest、快照/fork/replay 未做 | P1 |
+| 验证与可观测性 | 🟡 | checker v1（MemBus/IOMMU/IRQ/时序/DMA 规则、fail 模式）、NPU N4 + DPU D4 + checker + Spike 基线的统一 `test evidence` gate（JSON/Markdown + digest）、hetero guest 数据面门禁；结构化观测 API/MCP、因果 trace、条件断点、coverage/fuzzing、QEMU/RTL difftest、快照/fork/replay 未做 | P1 |
 | 虚拟化与隔离 | ❌ | 嵌套虚拟化（RISC-V H/x86 VMX）、vIOMMU、中断重映射、ATS/PASID/ACS、热迁移、PCI 热插拔、多租户 QoS | P1/P2 |
 | RAS 与安全 | ❌ | AER/ECC/错误注入、DMA 隔离、secure boot、TEE/attestation | P2 |
 | 板级/BSP 与互连 | ❌/🟡 | 经典板 PMIC/boot media/pinmux/DT overlay/U-Boot/UEFI/RTOS；NoC/CXL/NUMA/QoS | P2 |
