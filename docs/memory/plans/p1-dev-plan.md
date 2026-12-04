@@ -58,6 +58,10 @@ E 使能层（6 周）
 
 ### E1 内存序模型（2 周）
 
+> 状态（2026-12-04）：第一切片完成（`1277bb7`）——`MemoryModel`（TSO/RVWMO）、
+> `FenceKind`、`MemBus` fence 契约、DMA 完成对 IRQ 的可见性、store-buffer
+> litmus；CPU 级完整 litmus 与更多 fence 语义待后续。
+
 - `rhetsim-core` 增加 `MemoryModel`（TSO / RVWMO）与 fence/barrier 语义；
 - DMA 完成、IRQ 投递、CPU 访问之间的可见性规则；
 - 用 litmus 风格测试覆盖 x86 TSO 与 RISC-V RVWMO 的关键差异；
@@ -94,7 +98,8 @@ E 使能层（6 周）
   - 命令环/描述符：kernel 描述、输入/输出地址、形状、dtype、完成状态；
   - 本地 SRAM + DMA + MAC 阵列（INT8 GEMM；FP16 可选）；
   - IRQ 完成通知，错误码与超时。
-- ABI 文档：寄存器/队列/描述符/错误码/版本，先冻结 v0.1；
+- ABI 文档：[[npu-abi]]（v0.1 草案），寄存器/队列/描述符/错误码/版本，
+  确认后冻结 v0.1；
 - **验收**：bare-metal 测试提交 GEMM，结果与标量 golden 一致；
   DMA/IRQ/错误路径通过。
 - 触点：新 crate、`platforms/reference/embedded/riscv-virt`（DT 节点）。

@@ -73,7 +73,10 @@
 > checker/benchmark + 可解释性能证据。
 
 - [ ] E1/E2/E3 使能层：内存序、统一时间/因果、per-VF IOMMU/中断重映射
+  - [x] E1 第一切片（`1277bb7`）：`MemoryModel`/`FenceKind`、`MemBus` fence、
+    DMA 完成对 IRQ 可见性、store-buffer litmus；CPU 级 litmus 待后续
 - [ ] N1–N4 NPU 锚点：ABI/功能模型 → Linux 固件/KMD → UMD/runtime/GEMM → 性能模型
+  - [x] N1 ABI 草案 [[npu-abi]]（v0.1，待评审）；功能模型待实现
 - [ ] D1–D4 DPU PF/VF + SR-IOV：配置空间 → per-VF IOMMU → virtio-net 数据面 → benchmark
 - [ ] P1 证据层与收口：checker v1、benchmark v0、全量验证与 P1 报告
 
