@@ -417,6 +417,34 @@ toy 模型是 3→8→16→16 的三段式量化 CNN，全部由“配置指令 
   测出全部 2304 个权重；`kpu-vm-run --dump-psum` 导出 VM 的
   i32 psum 便于对照。
 
+### 剩余缺口的具体语义（已调研）
+
+- **ACT0 `dest_datatype=3` = i16 输出**：Tensor4D 版 `Act0::Activate`
+  在 fp16 结果后用 `vcvttss2si`（向零截断）转换，并以常量
+  `32767`/`-32767` 做 `vpminsd`/`vpmaxsd` 饱和，再存 2 字节。
+  参数 clamp `[p4,p5]` 仍应在 fp16 域先执行（待用“PU 前/后 L2
+  对比”排除旧数据后确认）。
+- **分组卷积**：`DM_LOAD_W_CONF2.rgroups` 是组数、`rgoc` 是每组
+  输出通道数；组内输入通道数 = 最近一次 `L2_LOAD_W` 的
+  `rvalid_c_num+1`。L2 权重行仍为 `oc*kernel + kpos`，行内字节为
+  组内输入通道号；输出通道 `oc` 的组 = `oc / rgoc`，输入通道基址 =
+  组号 * 组内通道数。深度卷积即 `rgroups = c_in, rgoc = 1,
+  组内通道数 = 1`。
+- **剩余 12 个 PU 函数的真正阻塞点是输入 fetch 布局**，不是分组
+  本身：`PU_FETCHIF_CONF1.rstride_s` 与 `DM_LOAD_L1` 的 shape/stride
+  描述的是非 NCHW 布局（fn2 首个 PU：DM_LOAD_L1 shape
+  `1×24×24×40`、stride `(64,40,40)`，fetch shape `1×24×25×41`、
+  stride 2）。需要先按 `TCU::FillIf`/fetch 的 slice/repeat 规则
+  建模，否则分组路径会静默算错。
+- **MFU 非 u8 量化/反量化**：`quant_new_MemSt` 中 `quant_type=0`
+  直接存 fp16（2 字节），`=3` 走 fp16 路径，`=1` 存 u8，
+  `=2` 存 i8（截断 + 饱和）。反量化
+  `MFU::dequant_new_MemAt` 按 `quant_type` 读 u8(1)/i8(2)/i16(3)/
+  fp16(0)，转 fp16 后乘 `2^-shift` 和 fp16 scale（bias 字段在该
+  版本 helper 中未参与）。MFU 还支持 `CONF_SRC1` 的
+  `rslice/rright_repeats/rslice_repeats` 复制（例如 10×10 源
+  复制成 20×20 目标），这也是 fn4/fn10/fn19 等的必要语义。
+
 ## 下一步（K3.1 计算语义）## 下一步（K3.1 计算语义）
 
 - 按类移植 `parser_operation`：`L2_LOAD`/`L2_STORE`、DM/PU/MFU/ACT；
