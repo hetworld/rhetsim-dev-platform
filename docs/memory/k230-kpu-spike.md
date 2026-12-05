@@ -99,9 +99,11 @@ TRM 2.4 的“Interrupt Bit”是 0-based 源编号；PLIC source ID =
 | SPI0/1/2 | 130–172 | 146–188 |
 
 注意：Linux DTS 写 `riscv,ndev = <200>`，但 PDMA 使用 ID 203，二者
-不一致。模拟器 PLIC 的 `num_sources` 需覆盖到 223（`MAX_SOURCES=1024`，
-无需改代码）；自建 DTB 建议写 `riscv,ndev = <208>` 并按实际 ID 连接，
-必要时把 `riscv,ndev` 调到 223 以通过内核的 ID 范围检查。
+不一致。Linux PLIC 驱动把 `riscv,ndev` 当作**最大 hwirq**（映射
+hwirq 1..ndev），不是源数量。模拟器 PLIC 的 `num_sources` 需覆盖到
+223（`MAX_SOURCES=1024`，无需改代码）；自建 DTB 写
+`riscv,ndev = <223>` 并按实际 ID 连接（K1 已修正，早期写 208 会让
+ID 209–223 被内核拒绝）。
 
 ## 4. KPU / GNNE
 
@@ -322,7 +324,7 @@ runtime 包自带 `k230_kernels.h`（Apache-2.0）的标量 C++ 实现：
    不提交仓库；SDK BSD-2-Clause、nncase runtime 头 Apache-2.0，闭源
    静态库仅用于研究/兼容验证，再分发前确认条款。
 7. **DTS/ndev 不一致**：官方 `riscv,ndev=200` 与 PDMA ID 203 冲突；
-   自建 DTB 需修正。
+   自建 DTB 用 `riscv,ndev = <223>`（最大源 ID，K1 已修正）。
 
 ## 12. 关键文件索引（外部，只读）
 

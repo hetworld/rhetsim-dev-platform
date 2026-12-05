@@ -25,7 +25,7 @@ Commands:
   destroy <instance>           Remove the instance workspace
   sdk <instance> [opts]        Package an SDK bundle
   publish [opts]               Publish an SDK (dry run by default)
-  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86|hetero-soc|npu|npu-bench|dpu-bench|evidence|p1-closeout]
+  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|evidence|p1-closeout]
                                Run tests (default: smoke)
   bench [opts]                 Benchmark the Linux boot or a guest compute workload
   gc [opts]                    Garbage-collect the shared build cache
@@ -164,6 +164,13 @@ case "$cmd" in
             npu-bench)
                 exec "$ROOT/scripts/tests/npu-bench.sh" "$@"
                 ;;
+            k230)
+                if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+                    inst="$1"; shift
+                    exec "$ROOT/scripts/tests/k230.sh" --instance "$inst" "$@"
+                fi
+                exec "$ROOT/scripts/tests/k230.sh" "$@"
+                ;;
             dpu-bench)
                 if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
                     inst="$1"; shift
@@ -186,7 +193,7 @@ case "$cmd" in
                 exec "$ROOT/scripts/tests/p1-closeout.sh" "$@"
                 ;;
             *)
-                die "unknown test suite: $sub (expected smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86|hetero-soc|npu|npu-bench|dpu-bench|evidence|p1-closeout)"
+                die "unknown test suite: $sub (expected smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|evidence|p1-closeout)"
                 ;;
         esac
         ;;

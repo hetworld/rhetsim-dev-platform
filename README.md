@@ -133,6 +133,9 @@ workspace/instances/<name>/
 - `./run.sh test hetero-soc [name]` builds the `x86-kvm-dpu` instance and
   runs the full-system `virtio`, `inner` and `vdpa` scenarios in batch mode,
   checking the outer `/dev/vdb` data path and the inner service markers.
+- `./run.sh test k230` builds and boots the `canmv-k230` instance through the
+  vendor K230 little-core OpenSBI and checks the OpenSBI banner, PLIC 208,
+  `ttyS0`/`ttyS1` and the init markers; see `docs/build.md`.
 - `./run.sh bench --runs 3` measures the Linux boot wall time and prints JIT
   counters; pass `--no-jit` for an interpreter baseline.
 - Instance-specific component patches go under

@@ -144,7 +144,8 @@ platform_stem() {
         custom) printf 'riscv-virt' ;;
         advanced) printf 'riscv-virt-advanced' ;;
         u74|c908-full) printf '%s' "$1" ;;
-        *) die "unknown platform profile '$1' (expected custom, advanced, u74 or c908-full)" ;;
+        canmv-k230) printf 'k230' ;;
+        *) die "unknown platform profile '$1' (expected custom, advanced, u74, c908-full or canmv-k230)" ;;
     esac
 }
 
@@ -157,8 +158,9 @@ platform_machine_dir() {
         custom) printf '%s/platforms/reference/embedded/riscv-virt' "$src" ;;
         u74) printf '%s/platforms/reference/embedded/visionfive2' "$src" ;;
         c908-full) printf '%s/platforms/reference/embedded/k230' "$src" ;;
+        canmv-k230) printf '%s/platforms/reference/embedded/canmv-k230' "$src" ;;
         advanced) printf '%s/platforms/reference/server/riscv-virt-advanced' "$src" ;;
-        *) die "unknown platform profile '$profile' (expected custom, advanced, u74 or c908-full)" ;;
+        *) die "unknown platform profile '$profile' (expected custom, advanced, u74, c908-full or canmv-k230)" ;;
     esac
 }
 

@@ -1,0 +1,24 @@
+name = "canmv-k230"
+description = "K230 CanMV-K230: dual T-Head C908, 512 MiB DRAM at 0x0, Linux on CPU0 (K1)"
+
+[source]
+worktrees = ["rhetsim"]
+
+[platform]
+# `canmv-k230` selects the simulator's reference machine
+# platforms/reference/embedded/canmv-k230/: the real K230 map (DRAM 0x0,
+# PLIC 0xF00000000, CLINT 0xF0400000, UART0/UART3). The build flattens
+# machine.toml to platform.toml and copies the SoC DTB to k230.dtb.
+profile = "canmv-k230"
+manifest = "platform.toml"
+dtb = "k230.dtb"
+
+[kernel]
+# The K1 kernel runs on CPU0 only; CPU1 stays in the vendor little-core
+# OpenSBI. kernel.fragment turns SMP and the NPU module overlay off.
+defconfig = "rv64imac_defconfig"
+fragments = ["smp-2hart.config", "initramfs.config"]
+
+[run]
+jit = true
+trace = ["int", "plic"]

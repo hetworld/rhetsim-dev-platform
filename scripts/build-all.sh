@@ -41,24 +41,37 @@ if [ -z "$rhetsim_src" ]; then
     fi
 fi
 export RHETSIM_SRC="$rhetsim_src"
+profile="$(instance_platform_profile "$INSTANCE")"
 
 sim_patches=(--patch-dir "$ENV_DIR/patches/rhetsim" --patch-dir "$ws/config/patches/rhetsim")
 fw_patches=(--patch-dir "$ENV_DIR/patches/opensbi" --patch-dir "$ws/config/patches/opensbi")
 linux_patches=(--patch-dir "$ENV_DIR/patches/linux" --patch-dir "$ws/config/patches/linux")
 sim="$("$ROOT/scripts/build-simulator.sh" "${sim_patches[@]}" | tail -n1)"
-fw="$("$ROOT/scripts/build-firmware.sh" "${fw_patches[@]}" | tail -n1)"
-# A distribution boot needs the FDT above a full-size kernel; build the
-# variant selected by [distro] fdt_addr alongside the default firmware.
-fw_distro=""
-if [ "$(instance_run_boot "$INSTANCE")" = "distro" ]; then
-    distro_fdt_addr="$(instance_distro_get "$INSTANCE" fdt_addr 0x90000000)"
-    fw_distro="$(FW_JUMP_FDT_ADDR="$distro_fdt_addr" "$ROOT/scripts/build-firmware.sh" "${fw_patches[@]}" | tail -n1)"
+if [ "$profile" = "canmv-k230" ]; then
+    # The K230 little-core OpenSBI payload embeds the kernel, so build the
+    # kernel first and then wrap it with the vendor OpenSBI.
+    kernel="$("$ROOT/scripts/build-kernel.sh" \
+        --fragment "$ENV_DIR/configs/linux/fragments/smp-2hart.config" \
+        --fragment "$ENV_DIR/configs/linux/fragments/initramfs.config" \
+        --fragment "$ws/config/kernel.fragment" \
+        "${linux_patches[@]}" | tail -n1)"
+    fw="$("$ROOT/scripts/build-k230-firmware.sh" --kernel "$kernel" | tail -n1)"
+    fw_distro=""
+else
+    fw="$("$ROOT/scripts/build-firmware.sh" "${fw_patches[@]}" | tail -n1)"
+    # A distribution boot needs the FDT above a full-size kernel; build the
+    # variant selected by [distro] fdt_addr alongside the default firmware.
+    fw_distro=""
+    if [ "$(instance_run_boot "$INSTANCE")" = "distro" ]; then
+        distro_fdt_addr="$(instance_distro_get "$INSTANCE" fdt_addr 0x90000000)"
+        fw_distro="$(FW_JUMP_FDT_ADDR="$distro_fdt_addr" "$ROOT/scripts/build-firmware.sh" "${fw_patches[@]}" | tail -n1)"
+    fi
+    kernel="$("$ROOT/scripts/build-kernel.sh" \
+        --fragment "$ENV_DIR/configs/linux/fragments/smp-2hart.config" \
+        --fragment "$ENV_DIR/configs/linux/fragments/initramfs.config" \
+        --fragment "$ws/config/kernel.fragment" \
+        "${linux_patches[@]}" | tail -n1)"
 fi
-kernel="$("$ROOT/scripts/build-kernel.sh" \
-    --fragment "$ENV_DIR/configs/linux/fragments/smp-2hart.config" \
-    --fragment "$ENV_DIR/configs/linux/fragments/initramfs.config" \
-    --fragment "$ws/config/kernel.fragment" \
-    "${linux_patches[@]}" | tail -n1)"
 
 # Root filesystem: pinned/prebuilt resource from rhetsim-initramfs.
 initramfs_src="${INITRAMFS_SRC:-$REPOS_DIR/software/rhetsim-initramfs}"
@@ -117,10 +130,17 @@ if [ -f "$kbuild/.config" ] && \
     resource_id="$overlay_id"
 fi
 
+# K230 K1: replace /init with the no-sleep marker variant (the vendor
+# little-core OpenSBI does not deliver the S-mode timer interrupt).
+if [ "$profile" = "canmv-k230" ]; then
+    k230_cpio="$("$ROOT/scripts/build-k230-initramfs.sh" --base "$cpio" | tail -n1)"
+    cpio="$k230_cpio"
+    resource_id="$(basename "$(dirname "$k230_cpio")")"
+fi
+
 # Platform manifest and DTB follow the instance's selected profile. A
 # reference profile stages the layered machine as a flat manifest so runs do
 # not depend on the simulator source tree.
-profile="$(instance_platform_profile "$INSTANCE")"
 platform_stem "$profile" >/dev/null
 manifest_name="$(instance_platform_manifest_name "$INSTANCE")"
 dtb_name="$(instance_platform_dtb_name "$INSTANCE")"

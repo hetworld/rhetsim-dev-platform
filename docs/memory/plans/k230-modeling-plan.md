@@ -70,7 +70,7 @@ machine 一致）。
 | CPU0 | C908 800MHz，rv64gcb | `rhetsim-cpu-riscv` 新 profile | SoC | L0/L1 | K1 |
 | CPU1 | C908 1.6GHz + RVV1.0 | 同上；RVV 仅声明/桩，K4 子集 | SoC | L0/L1 | K1/K4 |
 | CLINT | 定时器/IPI | 复用 `rhetsim-intc-clint` | SoC | L0 | K1 |
-| PLIC | 208 源 | 复用 `rhetsim-intc-plic`（扩到 208） | SoC | L0 | K1 |
+| PLIC | 208 外部源，ID 16–223 | 复用 `rhetsim-intc-plic`（`num_sources=223`） | SoC | L0 | K1 |
 | KPU | INT8/INT16、稀疏、2MB SRAM | **新 `rhetsim-accel-kpu`** | SoC | L0+L1 | K3 |
 | AI2D | Resize/Crop/Affine/Pad/CSC/Shift | **新 `rhetsim-accel-ai2d`** | SoC | L0+L1 | K3 |
 | PDMA/SDMA | 8/4 通道 | 新 DMA 引擎（描述符+DMA+IRQ） | SoC | L0/L1 | K1/K2 |
@@ -166,10 +166,18 @@ machine 一致）。
 
 ### K1 双核最小平台（3–4 周）
 
-- `canmv-k230` machine/board/soc 落地：CPU0/CPU1、512MB DRAM、PLIC 208、
-  CLINT、双 UART、PDMA、TF、SRAM；boot Linux 于 CPU0 + CPU1 桩。
-- 验收：`test k230` 双核启动、两路串口、内存 map；boot matrix 加入
+- `canmv-k230` machine/board/soc 落地：CPU0/CPU1、512MB DRAM、PLIC 223
+  （外部源 ID 16–223）、CLINT、双 UART；boot Linux 于 CPU0 + CPU1 桩。
+- 验收：`test k230` 双核平台启动、两路串口、内存 map；boot matrix 加入
   `canmv-k230` 双核签名。
+- **进展（2026-12-05，K1 完成）**：vendor K230 SDK little-core OpenSBI
+  payload 内嵌内核，Linux 从 `0x08000000` 启动；vendor OpenSBI 无可用
+  HSM，CPU1 留在 OpenSBI（即 CPU1 桩），Linux `maxcpus=1`。`test k230`
+  已覆盖 OpenSBI 2 harts、PLIC 223/4 contexts、ttyS0/ttyS1、内存 map
+  和 `RHETSIM_INIT_*` 标记。K1 未建模 PDMA/TF/SRAM（顺延 K2）；
+  boot matrix 集成也推迟到 K2——K230 固件内嵌内核、initramfs 专用，
+  与现有矩阵的共用工件模型不同。已知限制：S-mode timer 中断未投递，
+  K1 initramfs 用无 sleep 的 `/init` 规避。
 
 ### K2 K230 SDK 镜像启动（3–4 周）
 
@@ -268,11 +276,9 @@ machine 一致）。
   `platform_machine_dir` 增
   `canmv-k230 → platforms/reference/embedded/canmv-k230`；错误串/usage
   同步；`c908-full` 是否保留为过渡别名由迁移提交决定。
-- `scripts/tests/boot-matrix.sh`：`PROFILES` 增 `canmv-k230`，新增
-  `env/configs/golden/boot/canmv-k230.txt`（双核、双 UART、PLIC 208、
-  内存 map）。
-- 新增 `scripts/tests/k230.sh`（双核启动/内存 map）与 `k230-ai.sh`
-  （kmodel 推理）；`run.sh` 增加对应 `test` 子命令。
+- boot matrix 暂不加 `canmv-k230`（推迟到 K2，见 K1 进展）；K1 用专用的
+  `scripts/tests/k230.sh`（双核平台/两路串口/内存 map/init 标记）覆盖，
+  `run.sh test k230` 分发。`k230-ai.sh`（kmodel 推理）留给 K3。
 - `docs/build.md`、实例 README、[[platform-support-plan]] 同步。
 
 ### 10.2 K0 任务清单

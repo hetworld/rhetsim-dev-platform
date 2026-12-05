@@ -1,0 +1,12 @@
+# K1: Linux runs on CPU0 only. The vendor little-core OpenSBI used for the
+# K230 has no usable HSM for Linux SMP, so CPU1 remains in OpenSBI and the
+# bootargs keep maxcpus=1. The DTB still describes both harts for the
+# simulator's topology checks.
+# CONFIG_SMP is not set
+
+# No NPU KMD overlay on the K230 (K1 has no KPU model); use the base
+# initramfs plus the K230 simple-init overlay.
+# CONFIG_MODULES is not set
+
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
