@@ -300,9 +300,11 @@ machine 一致）。
   与 `kpu-disasm` 工具；toy kmodel 340/340、官方 `test.kmodel` 31 函数
   43547 条全部解码（0 unknown），与 nncase `dump_asm` 的 `.sc` 汇编
   清单逐操作数 340/340 一致；97 条穷举往返单测保证每个 selector 可达。
-  解释器核心（标量/分支/JAL/load-store/CCR/SS/MMU/END/INTR + 故障
-  集合，11 个单测）已落地；DM/PU/MFU/ACT 计算语义与 K3.2 的 AI2D
-  像素流水线仍待实现。详见 [[k230-kpu-isa]]。
+  解释器核心（标量/分支/JAL/load-store/CCR/SS/MMU/END/INTR + 内部
+  16×4MiB bank 内存 + L2_LOAD/L2_STORE/L2_LOAD_W + float16 转换，
+  21 个单测）已落地；toy 模型首个 L2_LOAD/L2_LOAD_W 后的 L2 内容与
+  厂商 `.sc` C-model 逐字节一致；DM/PU/MFU/ACT 计算语义与 K3.2 的
+  AI2D 像素流水线仍待实现。详见 [[k230-kpu-isa]]。
 
 ### K4 可选增强
 

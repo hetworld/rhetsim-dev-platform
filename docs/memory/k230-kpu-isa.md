@@ -241,10 +241,15 @@ metadata:
 - `ADDI` 的 imm12 按有符号扩展（与伪指令 LoadImm 的 bit11 进位补偿
   一致）；`LUI`/`AUIPC` 的 imm20 左移 12。
 - `SS_PACK_SHAPE`：`(g[rn]<<48)|(g[rc]<<32)|(g[rh]<<16)|g[rw]`；
-  `SS_PACK_STRIDE` 同式但无 `rw`。写入 `shape[rss]`。
+  `SS_PACK_STRIDE` 是另一种布局 `(g[rn]<<32)|(g[rc]<<16)|g[rh]`（与
+  `L2_LOAD_CONF` 的 stride 解包一致）。写入 `shape[rss]`。
 - `MMU_CONF` 记录 `(start, depth)`（单位 8 字节，用于 dump/检查点）；
-  `MMU_SETID` 把 GPR 地址高 4 位设为 `mmu_id`（bank）。C-model 以地址
-  高 4 位选 16 个 256MB bank 指针、低 28 位为偏移。
+  `MMU_SETID` 把 GPR 地址高 4 位设为 `mmu_id`（bank）。
+- **标量 load/store 访问内部 bank 内存，不是 DDR**：C-model 以地址高
+  4 位选 16 个 4 MiB bank 指针（`0x9f2a60`）、低 28 位为 bank 内偏移。
+  DDR 只在 `L2_LOAD`/`L2_STORE`/`L2_LOAD_W` 的 DDR 侧经 `g_DDR`
+  （SimulatorInit 的 2 GiB 映射）访问。运行时张量地址表放在 bank 0：
+  `LW rd, x0, 4*tensor_id` 读到的值就是该张量在 DDR 中的字节偏移。
 - `CCR_*` 在 C-model 中是 no-op（顺序解释下无并发等待），本仿真器只
   记录值；`EXTRW`/`EXTRAW` 是调试/外部配置指令，现有语料未使用。
 - 内存读取带逐单元类型语义（`MemAccessor` 按 u8/i8/u16/i16/u32/fp16/
@@ -254,9 +259,40 @@ metadata:
   （插件创建后删除）与宿主通信，`debug_function`/`dump_data_proc`
   产出检查点，是 K3.1 逐阶段对账的 oracle。
 - 已实现：`src/vm.rs` 解释标量/控制/配置子集（ALU、分支、JAL/JALR、
-  load/store、CCR/SS/MMU、`END`/`INTR`/fence），故障集合
-  `Memory/UnknownInstruction/Unsupported/DivideByZero`；11 个单测覆盖
-  循环、符号/无符号比较、链接、除零、步数上限与 PC 越界。
+  bank 化 load/store、CCR/SS/MMU、`END`/`INTR`/fence、`L2_LOAD`/
+  `L2_STORE`/`L2_LOAD_W`），故障集合 `Memory/UnknownInstruction/
+  Unsupported/DivideByZero/L2OutOfRange`；21 个单测覆盖循环、符号/
+  无符号比较、链接、除零、步数上限、PC 越界、float16 转换与 L2 读写。
+
+## 内部内存与 L2 指令语义
+
+- **内部内存**：16 个 bank × 4 MiB，地址高 4 位选 bank、低 28 位为
+  偏移。插件把 shm2（4 MiB）作为 bank0，其余 15 个 bank 在匿名映射中
+  各 4 MiB；bank0 开头是运行时写的张量 DDR 偏移表。
+- `L2_LOAD_CONF`/`L2_STORE_CONF`：两个 shape 寄存器操作数分别给出
+  目的/源 stride，按 `SS_PACK_STRIDE` 解包为 (n,c,h)；`l2_datatype`
+  枚举 i8=0/fp16=1/i16=2，`ddr_datatype` 枚举 i8=0/fp16=1/fp32=2/
+  i4=3/i6=4/i16=5。
+- `L2_LOAD(raddr_d, raddr_s, rshape)`：`raddr_d` 是内部 L2 地址、
+  `raddr_s` 是 DDR 字节地址；`rshape` 解包为 (n,c,h,w)。按 n/c/h
+  三重循环、每行 w 个元素复制：`l2=i8` 时 1 字节元素，否则 2 字节；
+  特例 `l2=fp16, ddr=fp32` 时源按 4 字节元素并做 f32→f16（RNE，
+  NaN→`0x7E00`）。`L2_STORE` 方向相反，特例 `l2=fp16, ddr=fp32`
+  做 f16→f32。
+- `L2_LOAD_W(raddr_d, raddr_s, rvalid_c_num)`：先用
+  `L2_LOAD_W_CONF` 的 `len_decompressed` 把 DDR 权重原样复制到临时
+  缓冲（元素大小按 ddr dtype），再按
+  `dst_index = (i/(cnum+1))*24 + i%(cnum+1)` 写入 L2（权重行按 24
+  元素对齐；cnum=23 时退化为顺序复制），随后按 l2 dtype 做 1/2 字节
+  存储或 f32→f16 转换。压缩（`enable_decompress`）与 i4/i6 打包路径
+  暂未建模，遇到返回 `Unsupported`。
+- **交叉验证**：抓取厂商 `.sc` 的 `/dev/shm` 镜像（PATH 包装脚本在
+  unlink 前复制）后，可用 gdb 在指定的 `*Instruction::operation`
+  断点读取 L2Load/L2Store 单例（`0x54c440`/`0x53a6c0`）里的指针与
+  配置并 dump bank 内容。toy 模型前 35 条指令（首个 `L2_LOAD`）后
+  L2 的 6144 字节、前 47 条指令（首个 `L2_LOAD_W`）后 L2 的 48 字节
+  与厂商 C-model **逐字节一致**。`kpu-vm-run` 支持
+  `--l2-image ADDR:PATH` 预载 bank0 与 `--dump-l2`/`--dump-ddr`。
 
 ## 下一步（K3.1 计算语义）
 
