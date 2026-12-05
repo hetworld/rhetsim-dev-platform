@@ -25,7 +25,7 @@ Commands:
   destroy <instance>           Remove the instance workspace
   sdk <instance> [opts]        Package an SDK bundle
   publish [opts]               Publish an SDK (dry run by default)
-  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-image|k230-rtos|k230-sharefs|evidence|p1-closeout]
+  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|consumer|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-image|k230-rtos|k230-official-rt|k230-sharefs|evidence|p1-closeout]
                                Run tests (default: smoke)
   bench [opts]                 Benchmark the Linux boot or a guest compute workload
   gc [opts]                    Garbage-collect the shared build cache
@@ -184,6 +184,13 @@ case "$cmd" in
                     exec "$ROOT/scripts/tests/k230-rtos.sh" --instance "$inst" "$@"
                 fi
                 exec "$ROOT/scripts/tests/k230-rtos.sh" "$@"
+                ;;
+            k230-official-rt)
+                if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+                    inst="$1"; shift
+                    exec "$ROOT/scripts/tests/k230-official-rt.sh" --instance "$inst" "$@"
+                fi
+                exec "$ROOT/scripts/tests/k230-official-rt.sh" "$@"
                 ;;
             k230-sharefs)
                 if [ $# -gt 0 ] && [[ "$1" != -* ]]; then

@@ -240,14 +240,31 @@ machine 一致）。
   test finisher 的 QEMU virt 地址 `0x100000` 恰是 IPCM 1→0 共享区；
   它把 DRAM 目标遮蔽后，slave 写的 magic/size 进不了 DRAM，master
   永远在 `ipcm_shared_zone_init` 报 `io mapping failed`。现在 manifest
-  目标占用该窗口时不再映射 finisher。另外两处 PLIC 适配：RT-Smart 跑在
-  CPU1，其 S-mode 外部中断上下文是 3（BSP 的 FPGA 默认是 CPU0 的上下
-  文 1，会与 Linux 冲突），补丁把 `plic_init()` 指到 context 3；K230
-  PLIC 的 claim 读不等待 completion 写（厂商 RT-Smart 的
-  `plic_handle_irq` 循环 claim 且从不 complete），PLIC 单元配置
-  `auto_complete_claims` 模拟该行为，否则 mailbox 门铃只会中断一次。
-  `test k230-sharefs` 验证 Linux 写 `/sharefs/linux.txt` → RT-Smart
-  读取并写 `/sharefs/rt.txt` → Linux 读回。
+  目标占用该窗口时不再映射 finisher。双核命名空间：K230 的两个 CPU
+  子系统互不缓存一致、各有独立 hartid 命名空间（大核 `mhartid` 读出
+  0），每个核访问同一地址的 CLINT/PLIC 时看到自己的本地视图；模型用
+  `local_core_view`（按总线 initiator 路由本地 hart 0 / context 0–1）
+  表达，RT-Smart 用 BSP 默认的 context 1 即可与 Linux 隔离（此前的
+  context-3 补丁已移除）。K230 PLIC 的 claim 读不等待 completion 写
+  （厂商 RT-Smart 的 `plic_handle_irq` 循环 claim 且从不 complete），
+  PLIC 单元配置 `auto_complete_claims` 模拟该行为，否则 mailbox 门铃
+  只会中断一次。`test k230-sharefs` 验证 Linux 写
+  `/sharefs/linux.txt` → RT-Smart 读取并写 `/sharefs/rt.txt` → Linux
+  读回。
+- **进展（2026-12-05，K2c 内核级完成）**：官方 big-core 固件（镜像 p1
+  的 `rtt` 组件，gzip 方法字节 9→8）原样运行到
+  `RT-SMART Hello RISC-V` 与 `msh />`。`scripts/build-k230-big-core.sh`
+  负责提取；CLINT 模型补上 K230/SiFive 风格 S 模式窗口（SSIP `0xC000`、
+  STIMECMP `0xD000/0xD004`，`local_core_view` 下按核路由），CPU 增加
+  STIP/SSIP 平台线（只清理由该线置的 mip 位，保留 OpenSBI 的软件
+  STIP latch）。缺该窗口时官方内核第一次线程延时后 tick 永不返回，
+  卡在 `rt_thread_idle_entry` 的 idle hook 循环。官方固件启动到 msh
+  后拉起内嵌 `fastboot_app.elf`（nncase demo），其用户态使用 RVV
+  （`scause=2`，sepc `0x20055F7D6`，指令 `0x058076D7`）被内核杀掉；
+  内核与 msh 不受影响，RVV 子集留给 K3b。Linux 侧 `k_ipcm` 加载后，
+  官方 RT-Smart 打出 `<ipcm> phys 0x180000, size 0x79000`，IPCM 共享区
+  握手成功。`test k230-official-rt` 验收 UART0 Linux 登录 + UART3 官方
+  OpenSBI/MPP/Hello/msh。
 
 ### K3 AI2D + KPU（4–6 周）
 

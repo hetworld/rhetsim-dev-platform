@@ -314,7 +314,8 @@ size never reach DRAM and the Linux master loops forever in
 ./run.sh start  canmv-k230 --batch --steps 300000000
 ./run.sh test k230                         # OpenSBI 2 harts, PLIC 223, ttyS0/1, init markers
 ./run.sh test k230-image                   # official image to the Buildroot login
-./run.sh test k230-rtos                    # Linux on CPU0 + RT-Smart on CPU1
+./run.sh test k230-rtos                    # Linux on CPU0 + self-built RT-Smart on CPU1
+./run.sh test k230-official-rt             # Linux + the official big-core RT-Smart from p1
 ./run.sh test k230-sharefs                 # Linux <-> RT-Smart sharefs round trip
 ```
 
@@ -323,9 +324,14 @@ PLIC (208 external sources) with four contexts, `ttyS0`/`ttyS1`, the Linux
 memory map, and the `RHETSIM_INIT_*` markers. `test k230-image` extracts the
 official image bundle and checks the Linux 5.10.4 boot, the SDHCI host, the
 `mmcblk0p3` ext4 mount, `/sbin/init` and the `canaan login:` prompt.
-`test k230-rtos` runs the official Linux image on CPU0 and the big-core
-RT-Smart firmware on CPU1 and checks both consoles, including RT-Smart's
-`msh />` shell on UART3. `test k230-sharefs` scripts both consoles: the
+`test k230-rtos` runs the official Linux image on CPU0 and the self-built
+no-V RT-Smart firmware on CPU1 and checks both consoles, including
+RT-Smart's `msh />` shell on UART3. `test k230-official-rt` does the same
+with the unmodified big-core firmware extracted from the image's p1
+partition (OpenSBI + RT-Smart + MPP, console on UART3); the firmware's
+built-in `fastboot_app.elf` demo uses RVV and is killed by the kernel on
+this no-V model, which is the separate K3b compatibility goal.
+`test k230-sharefs` scripts both consoles: the
 Linux login writes `/sharefs/linux.txt`, RT-Smart reads it and writes
 `/sharefs/rt.txt`, and Linux reads that file back; the markers
 `SHAREFS_LINUX_OK`/`SHAREFS_RT_OK` prove both directions.

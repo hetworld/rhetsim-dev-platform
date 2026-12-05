@@ -34,35 +34,3 @@
  #define TIMER_CLK_FREQ  (27000000)
  
  int tick_isr(void);
---- a/bsp/maix3/c908/plic.c	2026-12-05 13:55:34.118411763 +0800
-+++ b/bsp/maix3/c908/plic.c	2026-12-05 13:55:34.131412524 +0800
-@@ -134,7 +134,7 @@
-         return;
-     }
- 
--    nr_context = C908_NR_CONTEXT;
-+    nr_context = C908_PLIC_S_CONTEXT + 1;
- 
-     c908_plic_regs = (void *)C908_PLIC_PHY_ADDR;
- 
-@@ -146,7 +146,7 @@
- 
-     nr_irqs = C908_PLIC_NR_EXT_IRQS;
- 
--    for (i = 0; i < nr_context; i ++)
-+    for (i = C908_PLIC_S_CONTEXT; i < nr_context; i ++)
-     {
-         struct plic_handler *handler;
-         uint32_t threshold = 0;
---- a/bsp/maix3/c908/plic.h	2026-12-05 13:55:34.118411763 +0800
-+++ b/bsp/maix3/c908/plic.h	2026-12-05 13:55:34.118411763 +0800
-@@ -21,6 +21,9 @@
- /* M and S mode context. */
- #define C908_NR_CONTEXT                 (2)
- 
-+/* The K230 SiP runs RT-Smart on CPU1: its supervisor context is 3. */
-+#define C908_PLIC_S_CONTEXT             (3)
-+
- #define MAX_DEVICES                     1024
- #define MAX_CONTEXTS                    15872
- 
