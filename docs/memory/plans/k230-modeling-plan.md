@@ -321,6 +321,9 @@ machine 一致）。
   L2 bank × 4 MiB + 4 MiB DDR）与厂商 C-model 逐字节一致**，仅 fn4
   剩 4/25600 个 fp16 乘加舍入点（235/279 字节）。fn6 的非对称 fetch
   padding（sspad）修复同时解决了 fn5–fn31 的其余组卷积函数。
+  **KPU 设备已接入解释器**：enable 时同步 L2 表窗口镜像并执行
+  start/end PC 之间的程序，错误置位并拉中断；有 3 个总线级功能测试
+  （成功作业、未知指令错误、L2 窗口镜像）。
   K3.2 的 AI2D 像素流水线与真实 KPU enable 路径接入仍待实现。
   详见 [[k230-kpu-isa]]。
 

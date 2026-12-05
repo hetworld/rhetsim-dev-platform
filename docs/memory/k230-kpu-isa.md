@@ -266,6 +266,13 @@ metadata:
   27 个单测覆盖循环、符号/无符号比较、链接、除零、步数上限、PC 越界、
   float16 转换、L2 读写与累计 stride、权重行间隙保留、linefit 量化、
   MFU 复制 + i16 输出与 conv/pool 数学。
+- **设备执行路径**：KPU 设备在 `ctrl.enable` 上升沿用解释器执行
+  `start_pc..end_pc` 之间运行时 patch 过的程序；执行前把 CPU 可见的
+  L2 表窗口（物理 `0x8000_0000` 起 512 字节，runtime 经 `/dev/mem`
+  mmap 写入张量地址表）镜像到内部 bank0 偏移 0。`END`/`INTR`/
+  越过 end PC 视为完成（idle + 中断）；未知指令、步数超限置
+  `WORK_ERROR`+exception 并仍拉中断，绝不挂死。`time_out` 寄存器
+  （µs）按 ×1000 转步数预算，上限 2e8。
 - **31 个官方函数全部执行到 `END`**（`kpu-vm-run` 逐函数重放）。其中
   fn1–fn3、fn5–fn31（除 fn4）的**全量终态**（16 个 L2 bank 各 4 MiB + 4 MiB DDR）与
   厂商 C-model 逐字节一致；fn5 的首段 conv 边界一致。
