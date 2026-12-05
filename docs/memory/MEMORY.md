@@ -40,3 +40,4 @@
 - [K230 K0 spike](k230-kpu-spike.md) — K0 结论：GNNE 寄存器/指令集与 AI2D 寄存器公开，KPU A/C + AI2D A 可行；DRAM 0x0、PLIC source=TRM bit+16、UART0/3、SD 镜像布局、IPCM/PDMA；RVV 是官方 RT-Smart/AI demo 的关键缺口 [active]
 - [K230 IPCM](k230-ipcm.md) — IPCM zones 0x100000/0x180000 + descriptor 0x1fd000, test finisher collision at 0x100000, dual core hart-id namespaces + local CLINT/PLIC view, auto-completing claims, mailbox register/IRQ semantics, sharefs test
 - [K230 official RT-Smart](k230-official-rt.md) — p1 firmware extraction (gzip method byte 9→8), UART3 console, K230 CLINT S-mode STIMECMP/SSIP window and the dead-tick idle hang it caused, official firmware booting to msh as-is, fastboot_app RVV gap (K3b)
+- [K230 RVV subset](k230-rvv.md) — RVV 1.0 VLEN=128 state/CSRs, mstatus.VS lazy-enable contract (illegal traps must carry the instruction bits), load/store lumop encodings (0x10 = fault-only-first), implemented integer/compare/move subset, official demo run progress

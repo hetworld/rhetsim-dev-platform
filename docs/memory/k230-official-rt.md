@@ -39,12 +39,13 @@ metadata:
   `thread_stats_scheduler_hook <addr>` 高频调度器 hook 输出（模拟器
   的 mtime 按批次推进，同一次 tick 内的多次调度会走该 hook 的
   "时间未前进" 分支），日志会很大，测试脚本按标记匹配。
-- **RVV 缺口**：固件内嵌的 `fastboot_app.elf`（nncase AI demo）使用 RVV。
-  内核拉起它后，用户态在 vaddr `0x20055F7D6` 执行 `0x058076D7`
-  （OP-V）触发非法指令，被内核杀掉
-  （`User Fault, killing thread: fastboot_app.elf`）。RT-Smart 内核与
-  msh 不受影响；RVV 子集仍是计划中的 K3b 兼容目标（此前"官方固件
-  无 RVV"的结论只对内核段成立，demo 用户程序有向量）。
+- **RVV**：固件内嵌的 `fastboot_app.elf`（nncase AI demo）使用 RVV 1.0。
+  最初用户态在 vaddr `0x20055F7D6` 执行 `0x058076D7`（vsetvli）触发
+  非法指令并被内核杀掉；实现 RVV 子集（见 [[k230-rvv]]）后，demo 可
+  运行到 `press 'q' to exit application!!` 与
+  `terminate:load_model failed`（后者是模型资源路径问题，不是向量
+  语义）。此前"官方固件无 RVV"的结论只对内核段成立，demo 用户程序有
+  向量。
 - **验收**：`./run.sh test k230-official-rt` 检查 UART0 的 Linux 登录和
   UART3 的官方 OpenSBI/MPP/Hello/msh 标记，以及 IPCM 共享区握手的
   `<ipcm> phys 0x180000`。

@@ -272,6 +272,13 @@ machine 一致）。
   人脸检测）；L1 性能报告。
 - 验收：与 nncase PC Simulator 在量化误差内一致；`test k230-ai` 输出
   JSON/Markdown。
+- **进展（2026-12-05，K3b 起步）**：CPU 实现 RVV 1.0 子集（VLEN=128），
+  官方 `fastboot_app.elf` 可越过 libstdc++/nncase 的向量初始化，运行到
+  `press 'q' to exit application!!` 与 `terminate:load_model failed`
+  （模型加载失败是 RT 侧文件系统/资源路径问题）。关键语义：RT-Smart 靠
+  `stval` 的指令字做 VS 懒使能和重试，非法指令 trap 必须携带指令字；
+  vector load/store 的 lumop `0x10` 是 fault-only-first（不是保留值）。
+  详见 [[k230-rvv]]。K3 的 KPU/AI2D 功能模型仍待实现。
 
 ### K4 可选增强
 
