@@ -260,11 +260,15 @@ metadata:
   产出检查点，是 K3.1 逐阶段对账的 oracle。
 - 已实现：`src/vm.rs` 解释标量/控制/配置子集（ALU、分支、JAL/JALR、
   bank 化 load/store、CCR/SS/MMU、`END`/`INTR`/fence、`L2_LOAD`/
-  `L2_STORE`/`L2_LOAD_W`、`MFU_ACT1_*` 量化激活、DM/PU/ACT0/PDP0
-  卷积流水线），故障集合 `Memory/UnknownInstruction/Unsupported/
-  DivideByZero/L2OutOfRange`；23 个单测覆盖循环、符号/无符号比较、
-  链接、除零、步数上限、PC 越界、float16 转换、L2 读写、linefit
-  量化与 conv/pool 数学。
+  `L2_STORE`/`L2_LOAD_W`、`MFU_ACT1_*` 反量化/分段线性量化/空间复制、
+  DM/PU/ACT0/PDP0 卷积与池化流水线），故障集合
+  `Memory/UnknownInstruction/Unsupported/DivideByZero/L2OutOfRange`；
+  27 个单测覆盖循环、符号/无符号比较、链接、除零、步数上限、PC 越界、
+  float16 转换、L2 读写与累计 stride、权重行间隙保留、linefit 量化、
+  MFU 复制 + i16 输出与 conv/pool 数学。
+- **31 个官方函数全部执行到 `END`**（`kpu-vm-run` 逐函数重放）。其中
+  fn1/fn2/fn3 的**全量终态**（16 个 L2 bank 各 4 MiB + 4 MiB DDR）与
+  厂商 C-model 逐字节一致；fn5 的首段 conv 边界一致。
 
 ## 内部内存与 L2 指令语义
 
@@ -272,9 +276,12 @@ metadata:
   偏移。插件把 shm2（4 MiB）作为 bank0，其余 15 个 bank 在匿名映射中
   各 4 MiB；bank0 开头是运行时写的张量 DDR 偏移表。
 - `L2_LOAD_CONF`/`L2_STORE_CONF`：两个 shape 寄存器操作数分别给出
-  目的/源 stride，按 `SS_PACK_STRIDE` 解包为 (n,c,h)；`l2_datatype`
-  枚举 i8=0/fp16=1/i16=2，`ddr_datatype` 枚举 i8=0/fp16=1/fp32=2/
-  i4=3/i6=4/i16=5。
+  目的/源 stride，按 `SS_PACK_STRIDE` 打包为 `(rn<<32)|(rc<<16)|rh`。
+  **这三个字段是维度计数而不是元素 stride**：厂商 `L2Load::Load` /
+  `L2Store::Store` 用累积乘积得到元素 stride——行 stride = `rh`，
+  通道 stride = `rc*rh`，批量 stride = `rn*rc*rh`（因此连续 NCHW
+  张量正好打包 `(c,h,w)`）。`l2_datatype` 枚举 i8=0/fp16=1/i16=2，
+  `ddr_datatype` 枚举 i8=0/fp16=1/fp32=2/i4=3/i6=4/i16=5。
 - `L2_LOAD(raddr_d, raddr_s, rshape)`：`raddr_d` 是内部 L2 地址、
   `raddr_s` 是 DDR 字节地址；`rshape` 解包为 (n,c,h,w)。按 n/c/h
   三重循环、每行 w 个元素复制：`l2=i8` 时 1 字节元素，否则 2 字节；
@@ -286,8 +293,9 @@ metadata:
   缓冲（元素大小按 ddr dtype），再按
   `dst_index = (i/(cnum+1))*24 + i%(cnum+1)` 写入 L2（权重行按 24
   元素对齐；cnum=23 时退化为顺序复制），随后按 l2 dtype 做 1/2 字节
-  存储或 f32→f16 转换。压缩（`enable_decompress`）与 i4/i6 打包路径
-  暂未建模，遇到返回 `Unsupported`。
+  存储或 f32→f16 转换。**未触及的行内间隙保持 L2 原值**（厂商只写
+  变换后的元素，不清零目标缓冲）。压缩（`enable_decompress`）与
+  i4/i6 打包路径暂未建模，遇到返回 `Unsupported`。
 - **交叉验证**：抓取厂商 `.sc` 的 `/dev/shm` 镜像（PATH 包装脚本在
   unlink 前复制）后，可用 gdb 在指定的 `*Instruction::operation`
   断点读取 L2Load/L2Store 单例（`0x54c440`/`0x53a6c0`）里的指针与
@@ -299,27 +307,36 @@ metadata:
 ## MFU_ACT1（逐通道分段线性量化）
 
 - 配置：`MFU_ACT1_CONF_STRIDE/SRC1/SRC2/DEST/DEQ/QUANT/CONF` 写入
-  MeshNet 单例；本模型使用 `DEST(rlen, rshape)`、`QUANT(quant_type,
-  rshift_bits)`、`DEQ(sid, quant_type)` 与 `CONF(funct4, is_by_channel,
-  is_16_segments)`。`MFU_ACT1_COMPUTE(raddr_d1, raddr_s1, raddr_s2,
-  raddr_arg)` 的四个操作数按 `vpshufd 0xc9` 重排为 (src1, src2, dst,
-  arg) 存入单例 +0x106c..+0x1078。
+  MeshNet 单例；本模型使用 `DEST(rlen, rshape)`、
+  `SRC1(rright_repeats, rslice_repeats, sid)`、
+  `SRC2(rshape, sid)`、`QUANT(quant_type, rshift_bits)`、
+  `DEQ(sid, quant_type, rscale, rbias, rshift_bits)` 与
+  `CONF(funct4, is_by_channel, is_16_segments)`。
+  `MFU_ACT1_COMPUTE(raddr_d1, raddr_s1, raddr_s2, raddr_arg)` 的四个
+  操作数按 `vpshufd 0xc9` 重排为 (src1, src2, dst, arg) 存入单例。
+- **反量化**（`sid=0`，`DEQ.quant_type`）：0=fp16 原样，1=u8，2=i8，
+  3=i16；整数源按 `x = fp16(fp16(int) * 2^-shift * scale)` 转成 fp16
+  （`scale` 取 `rscale` GPR 的低 16 位，C-model 存为 short）。
+- **空间复制**：`SRC1.rright_repeats/rslice_repeats` 把源张量横向/
+  纵向重复到 `DEST.rshape`：`src = (oh/slice)*w_src + ow/right`。
+  fn5 用 2×2 复制把 20×20 上采样到 40×40。
 - arg 是逐通道参数块，每通道 7 个 fp16，共 14 字节：
   `[threshold, slope_lo, slope_hi, intercept_lo, intercept_hi,
   clamp_min, clamp_max]`。通道号对连续 NCHW 张量为
   `(i / (h*w)) % c`；`is_by_channel=0` 时用块 0。厂商 C-model 由
-  `act1_linefit(ptr, out, arg_addr, bank, channel, quant_type)` 按
-  `base = channel * 14` 读取（`a5` 即通道号）。
-- 计算（每个元素）：
-  `y = fp16(fp16(x * slope + intercept) * 2^shift)`（乘法/加法/移位
-  每一步都回舍到 fp16，`shift` 来自 `QUANT.rshift_bits`；C-model 的
-  `fp16_2exp_shift` 在 shift=0 时为恒等），再 clamp 到
-  `[clamp_min, clamp_max]`，最后按 RNE 取整并 clamp 到 `[0,255]`
-  写成 u8。
-- 验证：toy 第一条 `MFU_ACT1_COMPUTE`（输入 fp16 0x10000000 →
-  目标 u8 0x10002000，3072 元素）的输出与厂商 C-model **3072/3072
-  字节一致**；用 numpy 复刻同一公式也完全一致。`funct4=mul`、DEQ
-  非 disable、`is_16_segments` 与非 u8 量化暂返回 `Unsupported`。
+  `act1_linefit` 按 `base = channel * 14` 读取。
+- 计算（每个元素）：`x >= threshold` 取 hi 段
+  `(slope_hi, intercept_hi)`，否则取 lo 段；
+  `y = fp16(fp16(x * slope) * 2^shift + intercept)`（乘法/加法各回舍
+  到 fp16），再 clamp 到 `[clamp_min, clamp_max]`。
+- **输出类型**（`QUANT.quant_type`）：1=u8（RNE，clamp 0..255），
+  2=i8（-127..127），3=i16（RNE，±32767），0=fp16 位模式直接存。
+  fn5 的第二条 MFU 即 quant_type=3 的 i16 输出。
+- 验证：toy 第一条 `MFU_ACT1_COMPUTE` 3072/3072 字节一致；fn2 第一段
+  MFU（64 ch × 40×40，u8）38400 字节一致；fn5 第一段
+  （u8→fp16 复制）262144 字节一致；fn5 第二段（i16 输出）在全 bank
+  对账中间接验证。`funct4=mul`、`is_16_segments` 暂返回
+  `Unsupported`。
 - 调试技巧：在 `MfuAct1ComputeInstruction::operation` 断点后
   `finish`，再 dump 16 个 bank；`bank1+0x2000` 即目标输出。用输入
   DDR 的 f32 张量与 arg（DDR 0x3000，经 `L2_LOAD_W` 进 bank6）
@@ -351,27 +368,27 @@ toy 模型是 3→8→16→16 的三段式量化 CNN，全部由“配置指令 
     输出 16×16×16），供 PDP0 使用。
   - `dest_datatype=fp16`（stage3）：负值 clamp 到 0，再转 fp16 存储
     （16×8×8 @0x10000000）。
-- **PDP0**：`PU_PDP0_MODE_CONF(max)` + 2×2 stride2 max-pool psum，
-  再走一次 ACT0（shift 15、参数在 `DM_LOAD_ACT0` 的 pdp0 地址），
-  u8 结果由 `DM_STORE_OF(src_channel=pdp0)` 写到 0x10002000。
+- **PDP0**：toy 用 `PU_PDP0_MODE_CONF(max)` + 2×2 stride2 无填充
+  max-pool psum，再走一次 ACT0（shift 15、参数在 `DM_LOAD_ACT0` 的
+  pdp0 地址），u8 结果由 `DM_STORE_OF(src_channel=pdp0)` 写到
+  0x10002000。官方 fn2 则用 `mode=0` 的 3×3 depthwise 分支（见下）。
 - **收尾**：最终 `L2_STORE_CONF(fp16→fp32)` + `L2_STORE` 把 16×8×8
   fp16 输出转成 f32 写到 DDR 0x3E80。
 - **验证**（toy 模型，全程序 340 条指令可在 VM 中执行到 `END`）：
-  stage1 8159/8192 字节精确、其余 ±1；stage2 以厂商 stage1 输出为
-  输入时 1019/1024 精确、其余 ±1；stage3 以厂商 stage2 输出为输入时
-  最大误差 1 个 fp16 ulp（负数 clamp 后）；**全链路最终输出与厂商
-  C-model cosine = 0.9999994，max abs = 0.03125，mean abs = 0.00143**。
-  残余差异来自 C-model ACT0 定点乘法的舍入细节（PE/FP24 路径），
-  在量化容差内。`kpu-vm-run` 现在可直接跑完整 gmodel 镜像并 dump
-  任意 L2/DDR。
+  拆分卷积的逐行 psum 与厂商逐 i32 一致后，最终 DDR 输出与 stage3
+  的 L2 fp16 缓冲均与厂商**逐字节一致**。`kpu-vm-run` 可直接跑完整
+  gmodel 镜像并 dump 任意 L2/DDR。
 
 ## 官方 test.kmodel 的拆分卷积（已闭环）
 
 官方 kmodel 的 stackvm 入口逐函数调用 k230 模块的 31 个函数；可用 PATH
-包装脚本抓取每次 `.sc` 调用的 shm1/shm2 镜像。实现 psum 拆分卷积与
-精确 ACT0 后，31 个函数中 11 个可运行到 `END`；剩余缺口：8 个
-`ACT0_COMPUTE.dest_datatype=3`（非 u8/fp16 输出）、4 个输入通道数大于
-权重组（`rgroups>1`）、7 个非 u8 `MFU_ACT1` 量化、1 个 MFU dequant。
+包装脚本抓取每次 `.sc` 调用的 shm1/shm2 镜像。**31 个函数现在全部可
+执行到 `END`**（`kpu-vm-run` 逐函数重放），且 fn1/fn2/fn3 的终态
+（16 个 L2 bank 各 4 MiB + 4 MiB DDR）与厂商 C-model 逐字节一致。
+覆盖这些函数所需的语义：L2_LOAD/STORE 的累计 stride、L2_LOAD_W 的
+行间隙保留、DM_STORE_OF 的步长窗口写入（间隙保留原值）、MFU 的
+u8/i8/i16/fp16 反量化与 u8/i8/i16/fp16 量化、SRC1 复制、PDP0 的
+max-pool(mode=2) 与 3×3 depthwise(mode=0)、以及 ACT0 的 i16 输出。
 
 ### fn15 的完整结构（20×20、16 通道、3×3 卷积）
 
@@ -417,33 +434,43 @@ toy 模型是 3→8→16→16 的三段式量化 CNN，全部由“配置指令 
   测出全部 2304 个权重；`kpu-vm-run --dump-psum` 导出 VM 的
   i32 psum 便于对照。
 
-### 剩余缺口的具体语义（已调研）
+### 官方模型其它语义（已验证）
 
-- **ACT0 `dest_datatype=3` = i16 输出**：Tensor4D 版 `Act0::Activate`
-  在 fp16 结果后用 `vcvttss2si`（向零截断）转换，并以常量
-  `32767`/`-32767` 做 `vpminsd`/`vpmaxsd` 饱和，再存 2 字节。
-  参数 clamp `[p4,p5]` 仍应在 fp16 域先执行（待用“PU 前/后 L2
-  对比”排除旧数据后确认）。
+- **ACT0 `dest_datatype=3` = i16 输出**：fp16 结果按 **RNE** 取整，
+  以 `32767`/`-32767` 饱和后存 2 字节。fn2 的 store 与厂商逐字节
+  一致；此前“向零截断”的猜测被数据否定。
 - **分组卷积**：`DM_LOAD_W_CONF2.rgroups` 是组数、`rgoc` 是每组
-  输出通道数；组内输入通道数 = 最近一次 `L2_LOAD_W` 的
-  `rvalid_c_num+1`。L2 权重行仍为 `oc*kernel + kpos`，行内字节为
-  组内输入通道号；输出通道 `oc` 的组 = `oc / rgoc`，输入通道基址 =
-  组号 * 组内通道数。深度卷积即 `rgroups = c_in, rgoc = 1,
-  组内通道数 = 1`。
-- **剩余 12 个 PU 函数的真正阻塞点是输入 fetch 布局**，不是分组
-  本身：`PU_FETCHIF_CONF1.rstride_s` 与 `DM_LOAD_L1` 的 shape/stride
-  描述的是非 NCHW 布局（fn2 首个 PU：DM_LOAD_L1 shape
-  `1×24×24×40`、stride `(64,40,40)`，fetch shape `1×24×25×41`、
-  stride 2）。需要先按 `TCU::FillIf`/fetch 的 slice/repeat 规则
-  建模，否则分组路径会静默算错。
-- **MFU 非 u8 量化/反量化**：`quant_new_MemSt` 中 `quant_type=0`
-  直接存 fp16（2 字节），`=3` 走 fp16 路径，`=1` 存 u8，
-  `=2` 存 i8（截断 + 饱和）。反量化
-  `MFU::dequant_new_MemAt` 按 `quant_type` 读 u8(1)/i8(2)/i16(3)/
-  fp16(0)，转 fp16 后乘 `2^-shift` 和 fp16 scale（bias 字段在该
-  版本 helper 中未参与）。MFU 还支持 `CONF_SRC1` 的
-  `rslice/rright_repeats/rslice_repeats` 复制（例如 10×10 源
-  复制成 20×20 目标），这也是 fn4/fn10/fn19 等的必要语义。
+  输出通道数；组内输入通道数**取该权重块自己的 `L2_LOAD_W`**
+  （`rvalid_c_num+1`）——同一个函数里会先后加载多个块（权重、
+  zero point、ACT0 参数），不能用“最近一次 L2_LOAD_W”。L2 权重行
+  仍为 `oc*kernel + kpos`，行内字节为组内输入通道号；输出通道
+  `oc` 的组 = `oc / rgoc`，输入通道基址 = 组号 * 组内通道数。
+  深度卷积即 `rgroups = c_in, rgoc = 1, 组内通道数 = 1`。
+- **输入 fetch 布局**：`DM_LOAD_L1_CONF.rstride_s` 的累计语义给出
+  源通道 stride = `rc*rh`、行 stride = `rh`；`PU_FETCHIF_CONF3` 的
+  rshape 是**填充后**的 fetch shape，填充量取
+  `PU_FETCHIF_CONF4.sspad`——其四个 shape 字段依次是
+  `(top, bottom, left, right)`（conv 的 `(1,0,1,0)` = 左上各 1，
+  PDP0 的 `(1,1,1,1)` = 四周各 1）。窗口起点 = `oh*stride - top`，
+  越界读 0。
+- **PDP0 mode 0 = 3×3 depthwise 卷积**（不是池化）：输入是 ACT0
+  量化后的 u8 psum（`DM_LOAD_ACT0 dest_channel=1` 之前由
+  `ACT0_COMPUTE target=0` 写入），权重块由 `DM_LOAD_W dest_type=1`
+  指向：每通道 `rstride_oc/kernel` 字节一行、行内第 `c` 字节是
+  通道 `c` 的权重，权重 = `u8_byte - zp[c]`（zp 表来自
+  `raddr_bw`），输入 = `u8_psum - fetch_zp`，补齐窗口贡献 0；
+  累加 i64 后走 PDP 的 ACT0（shift 取自 `ACT0_SRC1_CONF
+  channel=1`），由 `DM_STORE_OF(src_channel=1)` 按其 stride 存
+  （datatype 2 / ACT0 datatype 3 = i16）。fn2/fn1/fn3 的该路径全部
+  逐字节一致。
+- **PDP0 mode 2 = max-pool**：toy 的 2×2 stride2、无填充版本保持
+  原行为；fetch shape 同样含填充（`in = fetch - 2*pad`）。
+- **MFU 双源加**：`MFU_ACT1_COMPUTE.raddr_s2 != 0` 时，单元把两个源
+  各自反量化后的 fp16 值**逐元素相加**（funct4=0 的 add 路径；不是
+  乘），再走 linefit。两侧的复制因子与 shape 各自由 sid0/sid1 配置
+  给出；fn4 在 0xaf104 的该路径此前被忽略，补齐后终态差异从
+  87619+67594 字节降到 **235+279 字节**（残余为 25600 个元素中
+  4 个 fp16 乘加舍入差，待解）。
 
 ### PU fetch/store 布局（fn2 首个 PU 的实测）
 
@@ -463,19 +490,25 @@ toy 模型是 3→8→16→16 的三段式量化 CNN，全部由“配置指令 
 - 结合分组/深度卷积（L2 权重行 `oc*9+kpos`、行内字节 0、zp 无符号）
   与 i16 ACT0，fn2 的输出通道 0 与厂商 **228/240 精确、max diff 1**
   （仅 fetch 右/下边界的 12 个点差 1），说明卷积主体已正确。
-- **仍未闭环**：DM_STORE_OF / `Tensor4DHelper` 的地址布局。store
-  stride `(64,20,20)` 与 shape `1×24×12×20` 的组合不符合简单的
-  `oc*240 + oh*20 + ow`；缓冲中第二个平面（240 起）与任何
-  (输入通道, 权重行, 参数块) 组合都无法匹配，说明还存在通道配对或
-  存储步长语义。下一步：按 `Act0::Activate` Tensor4D 的
-  `imul 0x14/0x18/0x1c/0x20(%rsi)` 地址公式解码 helper 字段，或用
-  脉冲输入拟合 store 映射。
+- **DM_STORE_OF 已闭环**：元素地址 = `oc*store_c_stride +
+  oh*store_row_stride + ow`，store stride 同样按累计语义（`rh` 行
+  步长、`rc*rh` 通道步长）；store 只写自己覆盖的 `h_out*w_out`
+  窗口，**步长留出的间隙保持 L2 原值**（厂商不清零）。fn2 首个
+  conv 的 20480 字节 store 区域（含间隙里的上一级 fp16 数据）与
+  厂商逐字节一致。
+- **本阶段验证方法**：对单个官方函数做完整重放（`run_fn.py` 方式
+  准备 shm），在 `munmap` 断点 dump 16 个 bank 与 DDR，与
+  `kpu-vm-run` 同一函数终态逐字节比较。fn1/fn2/fn3 全 0 差异；
+  fn5 首段 conv 边界全 0（后续 1×1 组卷积段仍有差异，下一步）。
 
-## 下一步（K3.1 计算语义）## 下一步（K3.1 计算语义）
+## 下一步（K3.1 计算语义）
 
-- 按类移植 `parser_operation`：`L2_LOAD`/`L2_STORE`、DM/PU/MFU/ACT；
-  用 `.sc` 检查点（`+debug_pc_x`/`+dump_L2_data`/`+dump_reg`）逐函数
-  对齐。
+- fn4 残余 4/25600 个 fp16 乘加舍入差（`.25/.5` 边界，`quant_type=3`
+  的 i16 取整）；需要精确复刻厂商 `FP16::operator*` 的舍入。
+- 排查 fn5 等 1×1 组卷积函数的后续段差异（fn5 首段 conv 已逐字节
+  一致，终态仍差 299636/159809 字节）；fn6 的 3×3 组卷积同样待查。
+- 端到端 `test k230-ai`：把逐函数 VM 接到 kmodel harness，与
+  `nncase.simulator.k230.sc` 比较整模型输出。
 - 打通 KPU `enable` → 执行内存程序 → 完成/IRQ 的路径（当前 MMIO 仍
   保持 K3.0 立即完成，避免官方 runtime 在计算模型缺失时挂死）。
 - typed memory（按 dtype 的多态读写）与 bank/MMU 语义；未知 opcode 或

@@ -310,11 +310,18 @@ machine 一致）。
   fp16 输出与最终 L2_STORE）已实现，toy 全程序 340 条指令可执行到
   `END`。官方 `test.kmodel` 的 31 个 k230 函数已全部抓取：实现 psum
   拆分卷积与精确 ACT0（截断转 fp16、逐卷积行移位、7 字段分段线性
-  clamp）后，11 个函数可运行到 `END`，fn15 的 6400 个输出与厂商逐位
-  一致，toy 全程序输出也逐位一致；剩余缺口：8 个 ACT0
-  `dest_datatype=3`、4 个多权重组、7 个非 u8 MFU 量化、1 个 MFU
-  dequant。K3.2 的 AI2D 像素流水线与真实 KPU enable 路径接入仍待
-  实现。详见 [[k230-kpu-isa]]。
+  clamp）后，fn15 的 6400 个输出与厂商逐位一致，toy 全程序输出也逐位
+  一致。
+- **进展（2026-12-05，K3.1 官方模型全函数执行）**：补齐
+  L2_LOAD/L2_STORE 的累计 stride（`rh`/`rc*rh`/`rn*rc*rh`）、
+  L2_LOAD_W 与 DM_STORE_OF 的间隙保留、MFU 的 u8/i8/i16/fp16
+  反量化与 u8/i8/i16/fp16 量化及 SRC1 空间复制、PDP0 mode 0
+  （3×3 depthwise）与 mode 2（max-pool）、分组卷积的按权重块行宽，
+  **31/31 个官方函数执行到 `END`**。逐字节对账：fn1/fn2/fn3 的终态
+  （16 个 L2 bank × 4 MiB + 4 MiB DDR）与厂商 C-model 完全一致；
+  fn5 首段 conv 边界完全一致，后续 1×1 组卷积段仍有差异待排查。
+  K3.2 的 AI2D 像素流水线与真实 KPU enable 路径接入仍待实现。
+  详见 [[k230-kpu-isa]]。
 
 ### K4 可选增强
 
