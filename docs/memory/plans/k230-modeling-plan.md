@@ -281,7 +281,18 @@ machine 一致）。
   与 `vfirst.m` 必须按掩码位向量语义实现（否则 nncase 的模块名比较
   误判，表现为 `terminate:load_model failed`）；`vsetvl`（bit30 判别）
   是内核向量上下文恢复路径；段加载 `vlseg/vsseg` 用于 nncase kernel。
-  详见 [[k230-rvv]]。K3 的 KPU/AI2D 功能模型仍待实现。
+  详见 [[k230-rvv]]。
+- **进展（2026-12-05，K3.0 平台/寄存器）**：新增
+  `rhetsim-accel-kpu`/`rhetsim-accel-ai2d`（寄存器文件、ctrl 值+写掩码、
+  status 握手、电平 IRQ、timeout/intr 影子），canmv-k230 清单加入
+  KPU L2 `0x80000000`(2MiB)、SRAM `0x80200000`(2MiB)、KPU
+  `0x80400000`(0xC00)、AI2D `0x80400C00`(0x400)，PLIC 189/191，并在
+  `boot_riscv_linux` 手工装配；`MemBus` 增加 DMA 字节接口、
+  `TraceCategory::Mmio`。guest 探针 `software/k230-ai/probe` 经
+  `--romfs` 打入自建 RT-Smart，`test k230-probe` 验证 `/dev/mem` 映射、
+  KPU handshake（IRQ 189）、AI2D 触发（IRQ 191）与 L2/SRAM 可写。
+  Realizer 集成测试覆盖总线/IRQ 装配。K3.1 的闭源 32 位 ISA 闭环与
+  解释器、K3.2 的 AI2D 像素流水线仍待实现。
 
 ### K4 可选增强
 

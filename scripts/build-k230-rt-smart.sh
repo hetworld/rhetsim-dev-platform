@@ -21,6 +21,7 @@ source "$ROOT/scripts/lib/common.sh"
 SDK="${RHETSIM_K230_SDK:-$REPOS_DIR/k230_sdk}"
 DTS="$ROOT/env/instances/canmv-k230/rt-smart.dts"
 PATCH="$ROOT/env/instances/canmv-k230/patches/rt-smart/k230-rt-smart.patch"
+ROMFS=""
 TOOLCHAIN="${RHETSIM_K230_RTT_TOOLCHAIN:-$SHARED_DIR/toolchain/k230-rtt/riscv64-linux-musleabi_for_x86_64-pc-linux-gnu}"
 TOOLCHAIN_URL="https://download.rt-thread.org/rt-smart/riscv64/riscv64-unknown-linux-musl-rv64imafdcv-lp64d-20230420.tar.bz2"
 TOOLCHAIN_MD5="e6c0ce95844595eb0153db8dfaa74bcb"
@@ -30,9 +31,12 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --toolchain) TOOLCHAIN="$2"; shift 2 ;;
         --toolchain=*) TOOLCHAIN="${1#*=}"; shift ;;
+        --romfs) ROMFS="$2"; shift 2 ;;
+        --romfs=*) ROMFS="${1#*=}"; shift ;;
         --help|-h)
-            echo "usage: $0 [--toolchain DIR]"
+            echo "usage: $0 [--toolchain DIR] [--romfs DIR]"
             echo "  env: RHETSIM_K230_SDK, RHETSIM_K230_RTT_TOOLCHAIN, RHETSIM_SCONS"
+            echo "  --romfs DIR  copy DIR into the kernel romfs (guest test apps)"
             exit 0
             ;;
         *) die "unknown argument: $1" ;;
@@ -87,7 +91,14 @@ patch_sha="$(sha256_of "$PATCH")"
 dts_sha="$(sha256_of "$DTS")"
 toolchain_md5="$(md5sum "$TOOLCHAIN/bin/riscv64-unknown-linux-musl-gcc" 2>/dev/null | awk '{print $1}')"
 [ -n "$toolchain_md5" ] || toolchain_md5="missing"
-build_id="$(make_build_id "${sdk_commit:-unknown}" "$patch_sha" "$dts_sha" "$toolchain_md5" "k230-rt-smart-v2")"
+if [ -n "$ROMFS" ]; then
+    require_dir "$ROMFS"
+    romfs_sha="$(cd "$ROMFS" && find . -type f -print0 | sort -z |
+        xargs -0 sha256sum | sha256sum | awk '{print $1}')"
+    build_id="$(make_build_id "${sdk_commit:-unknown}" "$patch_sha" "$dts_sha" "$toolchain_md5" "k230-rt-smart-v2" "$romfs_sha")"
+else
+    build_id="$(make_build_id "${sdk_commit:-unknown}" "$patch_sha" "$dts_sha" "$toolchain_md5" "k230-rt-smart-v2")"
+fi
 out="$SHARED_DIR/build/k230-rt-smart/$build_id"
 artifact="$out/fw_payload.bin"
 
@@ -127,6 +138,9 @@ require_file "$cdk/kernel/ipcm/out/node_1/libipcm.a"
 # The kernel mounts a romfs at "/"; without built musl userapps the tree is
 # empty, which still lets msh start and keeps the image self-contained.
 mkdir -p "$out/romfs-root"
+if [ -n "$ROMFS" ]; then
+    cp -a "$ROMFS"/. "$out/romfs-root/"
+fi
 python3 "$SDK/src/big/rt-smart/tools/mkromfs.py" \
     "$out/romfs-root" "$src/bsp/maix3/applications/romfs.c"
 

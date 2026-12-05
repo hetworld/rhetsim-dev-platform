@@ -317,6 +317,7 @@ size never reach DRAM and the Linux master loops forever in
 ./run.sh test k230-rtos                    # Linux on CPU0 + self-built RT-Smart on CPU1
 ./run.sh test k230-official-rt             # Linux + the official big-core RT-Smart from p1
 ./run.sh test k230-sharefs                 # Linux <-> RT-Smart sharefs round trip
+./run.sh test k230-probe                   # K3.0 KPU/AI2D register handshake guest probe
 ```
 
 `test k230` boots the instance and checks the OpenSBI banner, the 223-source
@@ -329,12 +330,17 @@ no-V RT-Smart firmware on CPU1 and checks both consoles, including
 RT-Smart's `msh />` shell on UART3. `test k230-official-rt` does the same
 with the unmodified big-core firmware extracted from the image's p1
 partition (OpenSBI + RT-Smart + MPP, console on UART3); the firmware's
-built-in `fastboot_app.elf` demo uses RVV and is killed by the kernel on
-this no-V model, which is the separate K3b compatibility goal.
+built-in `fastboot_app.elf` demo uses RVV, and the modelled RVV subset
+runs it through model loading to its input prompt (K3b).
 `test k230-sharefs` scripts both consoles: the
 Linux login writes `/sharefs/linux.txt`, RT-Smart reads it and writes
 `/sharefs/rt.txt`, and Linux reads that file back; the markers
 `SHAREFS_LINUX_OK`/`SHAREFS_RT_OK` prove both directions.
+`test k230-probe` bakes the K3.0 guest probe into the RT-Smart romfs and
+runs `/bin/probe.elf` from msh: it maps the KPU/AI2D windows through
+`/dev/mem`, completes the KPU ctrl/status handshake via `/dev/gnne_device`
+(IRQ 189), triggers AI2D through `/dev/ai_2d_device` (IRQ 191), and
+checks the KPU L2/shared SRAM windows.
 
 Simulator validation:
 

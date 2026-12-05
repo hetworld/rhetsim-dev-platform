@@ -76,15 +76,25 @@ done
 # for this boot so the DTB/manifest topology check passes.
 manifest="$ws/bin/platform-1hart.toml"
 python3 - "$ws/bin/platform.toml" "$manifest" <<'PY'
+import re
 import sys
 
 src, dst = sys.argv[1], sys.argv[2]
 text = open(src, encoding="utf-8").read()
+# Remove only the rv-core1 unit block; other SoC units and the bus map follow.
 start = text.index('[[units]]\nid = "rv-core1"')
-end = text.index('[[units]]\nid = "dram0"')
+end = text.index('[[units]]', start + len('[[units]]'))
 text = text[:start] + text[end:]
 text = text.replace("num_harts = 2", "num_harts = 1")
-text = text.replace('initiators = ["rv-core0", "rv-core1"]', 'initiators = ["rv-core0"]')
+
+
+def drop_core1(match):
+    entries = [item.strip() for item in match.group(1).split(",")]
+    kept = [item for item in entries if item != '"rv-core1"']
+    return "initiators = [" + ", ".join(kept) + "]"
+
+
+text = re.sub(r"initiators = \[(.*?)\]", drop_core1, text, count=1)
 open(dst, "w", encoding="utf-8").write(text)
 PY
 
