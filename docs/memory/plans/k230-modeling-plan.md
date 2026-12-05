@@ -302,11 +302,15 @@ machine 一致）。
   清单逐操作数 340/340 一致；97 条穷举往返单测保证每个 selector 可达。
   解释器核心（标量/分支/JAL/load-store/CCR/SS/MMU/END/INTR + 内部
   16×4MiB bank 内存 + L2_LOAD/L2_STORE/L2_LOAD_W + float16 转换，
-  22 个单测）已落地；toy 模型首个 L2_LOAD/L2_LOAD_W 后的 L2 内容与
+  23 个单测）已落地；toy 模型首个 L2_LOAD/L2_LOAD_W 后的 L2 内容与
   厂商 `.sc` C-model 逐字节一致；`MFU_ACT1` 的逐通道 linefit 量化
   （每通道 7 个 fp16 参数、fp16 逐步舍入、RNE 转 u8）也已实现并与
-  厂商输出 3072/3072 字节一致。DM/PU/ACT0/PDP0 计算语义与 K3.2 的
-  AI2D 像素流水线仍待实现。详见 [[k230-kpu-isa]]。
+  厂商输出 3072/3072 字节一致。DM/PU/ACT0/PDP0 量化卷积流水线
+  （权重 24 字节行布局、zero point、ACT0 定点缩放、psum、max-pool、
+  fp16 输出与最终 L2_STORE）已实现，toy 全程序 340 条指令可执行到
+  `END`，最终输出与厂商 cosine 0.9999994、max abs 0.03125。K3.2 的
+  AI2D 像素流水线与真实 KPU enable 路径接入仍待实现。详见
+  [[k230-kpu-isa]]。
 
 ### K4 可选增强
 

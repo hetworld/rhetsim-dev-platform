@@ -260,10 +260,11 @@ metadata:
   产出检查点，是 K3.1 逐阶段对账的 oracle。
 - 已实现：`src/vm.rs` 解释标量/控制/配置子集（ALU、分支、JAL/JALR、
   bank 化 load/store、CCR/SS/MMU、`END`/`INTR`/fence、`L2_LOAD`/
-  `L2_STORE`/`L2_LOAD_W`、`MFU_ACT1_*` 量化激活），故障集合
-  `Memory/UnknownInstruction/Unsupported/DivideByZero/L2OutOfRange`；
-  22 个单测覆盖循环、符号/无符号比较、链接、除零、步数上限、PC 越界、
-  float16 转换、L2 读写与逐通道 linefit 量化。
+  `L2_STORE`/`L2_LOAD_W`、`MFU_ACT1_*` 量化激活、DM/PU/ACT0/PDP0
+  卷积流水线），故障集合 `Memory/UnknownInstruction/Unsupported/
+  DivideByZero/L2OutOfRange`；23 个单测覆盖循环、符号/无符号比较、
+  链接、除零、步数上限、PC 越界、float16 转换、L2 读写、linefit
+  量化与 conv/pool 数学。
 
 ## 内部内存与 L2 指令语义
 
@@ -323,6 +324,46 @@ metadata:
   `finish`，再 dump 16 个 bank；`bank1+0x2000` 即目标输出。用输入
   DDR 的 f32 张量与 arg（DDR 0x3000，经 `L2_LOAD_W` 进 bank6）
   做受控实验可快速拟合公式。
+
+## DM/PU/ACT0/PDP0 量化卷积流水线
+
+toy 模型是 3→8→16→16 的三段式量化 CNN，全部由“配置指令 + PU_COMPUTE
+触发”的延迟执行模型实现：
+
+- `DM_LOAD_L1` 把 L2 的 u8 张量平铺复制到 `_IF_L1`（0x9ec980），无重排；
+  `DM_LOAD_W` 只记录 WeightsHelper 指针（权重仍在 L2）；`DM_STORE_OF`
+  配置输出地址，`ACT0_COMPUTE` 配置量化参数，`PU_COMPUTE` 才同时执行
+  conv + ACT0 + DM store。
+- **权重布局**：`L2_LOAD_W` 按 `rvalid_c_num`（C-model 中 x12/x4 等）
+  把每组 `cnum+1` 个源字节写到 24 字节行的开头，行内其余补零；
+  第 g 个组 = `oc*kernel_h*kernel_w + kh*kernel_w + kw`，组内是输入
+  通道。stage1 为 3 字节/行、stage2 为 8 字节/行、stage3 为 16 字节/行。
+- **卷积**：3×3（stage1/2）或 1×1（stage3）互相关，stride 1/2，
+  对称 padding = ceil((padded_dim - input_dim)/2)（padded 维来自
+  `PU_FETCHIF_CONF3` 的 rshape）；每输出通道从 `raddr_bw` 缓冲取 1 字节
+  zero point，`acc += act_u8 * (w_u8 - zp[oc])`（int32/int64），
+  输入 act 的 zero point 为 0。
+- **ACT0**：`y = acc * scale_fp16[oc] / 2^rshift`（scale 为 ACT0 参数块
+  `[scale, scale, 0,0,0, clamp_min, clamp_max]` 的第 0 个 fp16）。
+  - `target=dm` 且 `dest_datatype=u8`：RNE 取整并 clamp 0..255，写 L2
+    （stage1 输出 8×32×32 @0x10000000）。
+  - `target=psum`（u8）：量化结果留在内部 psum 缓冲（stage2 conv
+    输出 16×16×16），供 PDP0 使用。
+  - `dest_datatype=fp16`（stage3）：负值 clamp 到 0，再转 fp16 存储
+    （16×8×8 @0x10000000）。
+- **PDP0**：`PU_PDP0_MODE_CONF(max)` + 2×2 stride2 max-pool psum，
+  再走一次 ACT0（shift 15、参数在 `DM_LOAD_ACT0` 的 pdp0 地址），
+  u8 结果由 `DM_STORE_OF(src_channel=pdp0)` 写到 0x10002000。
+- **收尾**：最终 `L2_STORE_CONF(fp16→fp32)` + `L2_STORE` 把 16×8×8
+  fp16 输出转成 f32 写到 DDR 0x3E80。
+- **验证**（toy 模型，全程序 340 条指令可在 VM 中执行到 `END`）：
+  stage1 8159/8192 字节精确、其余 ±1；stage2 以厂商 stage1 输出为
+  输入时 1019/1024 精确、其余 ±1；stage3 以厂商 stage2 输出为输入时
+  最大误差 1 个 fp16 ulp（负数 clamp 后）；**全链路最终输出与厂商
+  C-model cosine = 0.9999994，max abs = 0.03125，mean abs = 0.00143**。
+  残余差异来自 C-model ACT0 定点乘法的舍入细节（PE/FP24 路径），
+  在量化容差内。`kpu-vm-run` 现在可直接跑完整 gmodel 镜像并 dump
+  任意 L2/DDR。
 
 ## 下一步（K3.1 计算语义）
 
