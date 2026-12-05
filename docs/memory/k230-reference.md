@@ -228,13 +228,15 @@ RTT/Linux/MMZ/AI model/face/散斑分区）。
 2. **启动链**：BootROM → SPL → U-Boot/快启 → OpenSBI → Linux（小核）/
    RT-Smart（大核）；K230 SDK 镜像分区/压缩/硬件解压。当前 riscv-virt
    只跑单一 Linux，无 RT-Smart/双系统启动。
-3. **KPU 兼容性**：K230 公开文档没有 KPU 寄存器级编程接口；实际由
-   nncase runtime + 板端驱动使用。要跑真实 kmodel，需要研究开源的
-   `kendryte/k230_sdk` 中 KPU 驱动/nncase runtime 的 ABI，或先把
-   nncase runtime 调用映射到现有 NPU 模型；这是 K230 NPU demo 的关键未知。
-4. **RVV**：CPU1 的 RVV 1.0 是 nncase CPU 算子、OpenCV/OpenBLAS 优化的
-   前置；当前 CPU 无 V 扩展（GPGPU/RVV 为 parked）。若模型全部 offload 到
-   KPU 且前后处理用 AI2D，可先绕开；否则需要 RVV 子集。
+3. **KPU 兼容性（K0 已解）**：TRM 没有 KPU 寄存器，但 nncase 2.10.0 的
+   K230 runtime 包公开了 **GNNE 寄存器布局、指令 opcode 与 kmodel
+   `k230` 模块 `.text` 指令流**；运行时通过 `gnne_enable` 执行指令流，
+   路线 A/C 可行。剩余未知是首函数位流对齐/DSP IL 分派/重定位，见
+   [[k230-kpu-spike]]。
+4. **RVV（关键）**：CPU1 的 RT-Smart 内核/AI demo 用
+   `-march=rv64imafdcv` 编译，官方 K2b/K3 二进制会执行向量指令；
+   Linux CanMV defconfig 未启用 VECTOR。先自建 no-V RT-Smart/测试
+   app，官方二进制兼容需 RVV 子集前移。
 5. **媒体/外设**：VICAP/ISP/DPU/GPU/codec/display/audio、USB/SD/SPI 等
    板级模型；P1 阶段只需最小 UART/PLIC/内存和启动，其余按场景增量。
 
@@ -242,14 +244,18 @@ RTT/Linux/MMZ/AI model/face/散斑分区）。
 - **K1 板级最小系统**：双 C908 hart + K230 内存 map + 双 UART/PLIC/CLINT +
   512MB/128MB DDR；同一 Linux 在 CPU0 启动，CPU1 跑简单固件/空转；
   boot matrix 增加 k230 双核签名。
-- **K2 K230 SDK 启动**：分区/镜像布局、BootROM/SPL/U-Boot 简化模型、
-  OpenSBI + Linux（小核）+ RT-Smart（大核）、IPCM/sharefs。
-- **K3 KPU 兼容**：研究 k230_sdk 的 KPU 驱动/nncase runtime；实现
-  kmodel 加载与一个小模型（人脸检测/MobileNet）在 KPU 模型上推理。
+- **K2 K230 SDK 启动**：K2a 分区/镜像布局、BootROM/SPL/U-Boot 简化
+  模型、OpenSBI + Linux（小核）；K2b RT-Smart（大核）+ IPCM/sharefs
+  （官方 RT-Smart 需 RVV，先自建 no-V）。
+- **K3 KPU 兼容**：按公开的 GNNE 寄存器/指令集实现指令流解释器 +
+  AI2D 寄存器模型；用 `test.kmodel`/`fastboot_app` 跑一个人脸检测/
+  MobileNet 模型，与 nncase K230 Simulator 对齐。
 - **K4 媒体/外设与 RVV**：按 demo 需要补 AI2D/DPU/VICAP 或 RVV 子集。
 
 ## 相关
 
+- [[k230-modeling-plan]] — K230 建模计划（machine/board/soc、K0–K4）
+- [[k230-kpu-spike]] — K0 可行性结论与接口表（GNNE/AI2D/启动/IPCM）
 - [[platform-support-plan]] — K230 经典板定位（P2 板级）
 - [[p1-dev-plan]] — NPU 锚点与 k230 参考
 - [[hetero-riscv-soc]] — 现有 RISC-V SoC/PCIe 设备模型
