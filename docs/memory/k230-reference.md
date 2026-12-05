@@ -144,6 +144,26 @@ RTT/Linux/MMZ/AI model/face/散斑分区）。
 - **PCB**：DDR 走线/去耦、USB2.0、MIPI 差分阻抗与 ESD 按参考设计；
   本指南主要是原理图/PCB 建议，具体引脚见单独的 `K230_PINOUT` 文档。
 
+### 5.2 K230 DEMO BOARD 资源
+
+- **核心区**：K230-USIP；LPDDR3 `NT6CL128M32DM-H0`（南亚，4Gb=512MB，
+  32-bit，2133Mbps）；eMMC `KLM4G1FETE-B041`（三星，4GB，8-bit，eMMC5.1，
+  200MHz）；OSPI NOR `GD25LX256E`（兆易，256Mb=32MB）。
+- **电源/启动**：SW1 拨码选择 BOOT0/BOOT1；K2 复位（低有效）；K3 开关机；
+  K1 中断测试键；DC 5V/2A Type-C 供电；J1 PMU 扩展；LED1 电源指示。
+  正常开机：SW1 选启动位置 → 5V 上电 → K3 ON → LED 亮 → 复位为高。
+- **视频**：J4 MIPI DSI（30-pin FPC 接 DSI 触摸屏转接板）；J3 MIPI CSI
+  （板对板接 IMX335 模组）。
+- **音频**：J7 耳机、U29 麦克风（模拟）；数字音频经 J8（GPIO26–37，
+  1.8V）接 I2S/PDM 子卡。
+- **通用接口**：J11=USB0、J13=USB1（均 USB2.0 OTG）；U4=TF 卡槽/WiFi
+  子卡复用；J6=Type-C UART 调试（115200）。
+- **排针**：J5 USB/串口控制（短接 1-2 使 USB0 为 HOST，3-4 使 USB1 为
+  HOST；8/10 可作额外 UART TX/RX）；J8 SDIO/I2S/PDM/IOMUX（GPIO26–37，
+  1.8V）；J12 JTAG；J15 6 路 ADC（ADC5 与耳机复用）；J10 电源监测。
+- 与 CanMV-K230/K230D-Zero 的区别：DEMO BOARD 是 512MB LPDDR3 + 4GB
+  eMMC + 32MB OSPI NOR 的完整评估板；K230D-Zero 为 128MB 集成 DDR。
+
 ## 6. 对 RhetSim 的映射与缺口
 
 **已有**：
