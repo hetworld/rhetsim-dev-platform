@@ -18,11 +18,13 @@
 //   struct kai_record { u32 kind; u32 dtype; u32 bytes; u32 offset;
 //                       u32 rank; u32 reserved[3]; u32 dims[4]; };   // 48 B
 //
-// `offset` is relative to the scratch base; kind 0 = input, 1 = output.
+// `offset` is relative to the scratch base; kind 0 = input, 1 = output,
+// 2 = AI2D output (the --full path).
 //
 // Markers (one per line):
 //   AI_BEGIN model=... bytes=... inputs=... outputs=...
 //   AI_IN  <i> dtype=... bytes=... phys=0x... hash=... shape=n,c,h,w
+//   AI_AI2D dtype=... bytes=... phys=0x... hash=... shape=n,c,h,w
 //   AI_OUT <i> dtype=... bytes=... phys=0x... hash=... shape=n,c,h,w
 //   AI_BIN base=0x... total=... count=...
 //   AI_DONE
@@ -31,6 +33,7 @@
 // --dump-mem-bin exports those regions for the host comparison.
 
 #include <gsl/gsl-lite.hpp>
+#include <nncase/functional/ai2d/ai2d_builder.h>
 #include <nncase/runtime/interpreter.h>
 #include <nncase/runtime/runtime_tensor.h>
 
@@ -45,6 +48,8 @@
 
 using namespace nncase;
 using namespace nncase::runtime;
+using namespace nncase::runtime::k230;
+using namespace nncase::F::k230;
 
 #define KAI_SCRATCH_MAGIC 0x3149414Bu /* "KAI1" */
 #define KAI_SCRATCH_VERSION 1u
@@ -117,8 +122,85 @@ static bool scratch_put(std::vector<kai_record> &records, uint32_t &used,
     return true;
 }
 
+// --full path: resize the deterministic 720x1280x3 source image into the
+// model input tensor (320x320) through the vendor AI2D builder, using the
+// official demo's configuration (tf_bilinear half_pixel, constant pad 70).
+static bool ai2d_prepare(interpreter &interp, size_t index,
+                         runtime_tensor &dst) {
+    dims_t in_shape{1, 3, 720, 1280};
+    auto out_shape = interp.input_shape(index);
+    if (dst.datatype() != dt_uint8) {
+        printf("AI_ERROR ai2d dst dtype %u\n",
+               static_cast<unsigned>(dst.datatype()));
+        return false;
+    }
+    ai2d_datatype_t datatype{ai2d_format::NCHW_FMT, ai2d_format::NCHW_FMT,
+                             typecode_t::dt_uint8, typecode_t::dt_uint8};
+    ai2d_crop_param_t crop{false, 0, 0, 0, 0};
+    ai2d_shift_param_t shift{false, 0};
+    ai2d_pad_param_t pad{true,
+                         {{0, 0}, {0, 0}, {70, 70}, {0, 0}},
+                         ai2d_pad_mode::constant,
+                         {0, 0, 0}};
+    ai2d_resize_param_t resize{true, ai2d_interp_method::tf_bilinear,
+                               ai2d_interp_mode::half_pixel};
+    ai2d_affine_param_t affine{false};
+
+    ai2d_builder builder(in_shape, out_shape, datatype, crop, shift, pad,
+                         resize, affine);
+    auto scheduled = builder.build_schedule();
+    if (!scheduled.is_ok()) {
+        printf("AI_ERROR ai2d schedule\n");
+        return false;
+    }
+
+    auto created = hrt::create(dt_uint8, in_shape, hrt::pool_shared_first);
+    if (!created.is_ok()) {
+        printf("AI_ERROR create ai2d input\n");
+        return false;
+    }
+    auto image = created.unwrap();
+    auto mapped_result = hrt::map(image, map_access_t::map_write);
+    if (!mapped_result.is_ok()) {
+        printf("AI_ERROR map ai2d input\n");
+        return false;
+    }
+    auto mapped = std::move(mapped_result).unwrap();
+    auto span = mapped.buffer();
+    // Deterministic NCHW pattern: value = (x*3 + y*5 + c*7) & 0xff.
+    size_t offset = 0;
+    for (size_t c = 0; c < 3; ++c) {
+        for (size_t y = 0; y < 720; ++y) {
+            for (size_t x = 0; x < 1280; ++x) {
+                span[offset++] =
+                    static_cast<gsl::byte>((x * 3 + y * 5 + c * 7) & 0xff);
+            }
+        }
+    }
+    uint32_t hash =
+        fnv1a(reinterpret_cast<const uint8_t *>(span.data()), span.size());
+    unsigned long long phys = mmz_shim_phys(span.data());
+    print_tensor("AI2D_IN", 0, dt_uint8, in_shape, span.size(), phys, hash);
+    auto unmapped = mapped.unmap();
+    (void)unmapped;
+
+    auto invoked = builder.invoke(image, dst);
+    if (!invoked.is_ok()) {
+        printf("AI_ERROR ai2d invoke\n");
+        return false;
+    }
+    return true;
+}
+
 int main(int argc, char **argv) {
-    const char *model_path = argc > 1 ? argv[1] : "/bin/test.kmodel";
+    const char *model_path = "/bin/test.kmodel";
+    bool full = false;
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--full") == 0)
+            full = true;
+        else
+            model_path = argv[i];
+    }
 
     // Load through the stream overload like the official K230 demo app:
     // the runtime then reads the k230 module's text section into a shared
@@ -157,6 +239,12 @@ int main(int argc, char **argv) {
             return 1;
         }
         auto tensor = created.unwrap();
+        bool ai2d_out = false;
+        if (full && i == 0) {
+            if (!ai2d_prepare(interp, i, tensor))
+                return 1;
+            ai2d_out = true;
+        }
         auto mapped_result = hrt::map(tensor, map_access_t::map_write);
         if (!mapped_result.is_ok()) {
             printf("AI_ERROR map input %zu\n", i);
@@ -164,20 +252,27 @@ int main(int argc, char **argv) {
         }
         auto mapped = std::move(mapped_result).unwrap();
         auto span = mapped.buffer();
-        if (desc.datatype == dt_float32) {
-            float *values = reinterpret_cast<float *>(span.data());
-            size_t count = span.size() / sizeof(float);
-            for (size_t k = 0; k < count; ++k)
-                values[k] = static_cast<float>(static_cast<int>(k % 256) - 128) / 128.0f;
-        } else {
-            for (size_t k = 0; k < span.size(); ++k)
-                span[k] = static_cast<gsl::byte>((k * 7 + 3) & 0xff);
+        if (!ai2d_out) {
+            if (desc.datatype == dt_float32) {
+                float *values = reinterpret_cast<float *>(span.data());
+                size_t count = span.size() / sizeof(float);
+                for (size_t k = 0; k < count; ++k)
+                    values[k] = static_cast<float>(static_cast<int>(k % 256) - 128) / 128.0f;
+            } else {
+                for (size_t k = 0; k < span.size(); ++k)
+                    span[k] = static_cast<gsl::byte>((k * 7 + 3) & 0xff);
+            }
         }
         uint32_t hash =
             fnv1a(reinterpret_cast<const uint8_t *>(span.data()), span.size());
         unsigned long long phys = mmz_shim_phys(span.data());
         print_tensor("IN", i, desc.datatype, shape, span.size(), phys, hash);
         bool stored = scratch_put(records, used, 0, desc.datatype, shape, span, scratch);
+        if (ai2d_out) {
+            print_tensor("AI2D", i, desc.datatype, shape, span.size(), phys, hash);
+            stored = stored &&
+                     scratch_put(records, used, 2, desc.datatype, shape, span, scratch);
+        }
         auto unmapped = mapped.unmap();
         (void)unmapped;
         if (!stored)

@@ -135,6 +135,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scratch", required=True, help="guest --dump-mem-bin export")
     parser.add_argument("--gold", required=True, help="reference .bin from gen_gold.py")
+    parser.add_argument(
+        "--ai2d-gold",
+        help="raw AI2D output bytes; when given, the guest kind-2 record (the "
+        "--full path's AI2D result) must match byte-exactly",
+    )
     parser.add_argument("--max-abs-diff", type=float, default=0.05)
     parser.add_argument("--min-cosine", type=float, default=0.9999)
     parser.add_argument("--report", help="write the JSON report to this path")
@@ -175,6 +180,23 @@ def main():
     for i, (g, r) in enumerate(zip(guest_out, gold_out)):
         item = compare_pair(i, g, r, args.max_abs_diff, args.min_cosine)
         report["outputs"].append(item)
+        passed = passed and item["pass"]
+
+    if args.ai2d_gold:
+        ai2d_guest = [r for r in guest if r["kind"] == 2]
+        with open(args.ai2d_gold, "rb") as f:
+            ai2d_gold = f.read()
+        item = {"gold_bytes": len(ai2d_gold)}
+        if len(ai2d_guest) != 1:
+            item["error"] = f"guest AI2D records {len(ai2d_guest)} != 1"
+            item["pass"] = False
+        else:
+            rec = ai2d_guest[0]
+            item["guest_bytes"] = rec["bytes"]
+            item["fnv1a"] = f"{rec['fnv1a']:08x}"
+            item["exact"] = rec["data"] == ai2d_gold
+            item["pass"] = item["exact"]
+        report["ai2d"] = item
         passed = passed and item["pass"]
 
     report["pass"] = passed

@@ -123,6 +123,11 @@ def main():
         default=os.environ.get("NNCASE_ORACLE_PY", "/tmp/nncase-py"),
         help="directory containing _nncase and libnncase.simulator.k230.so",
     )
+    parser.add_argument(
+        "--input",
+        help="raw input tensor bytes (e.g. the AI2D output) instead of the "
+        "deterministic harness pattern",
+    )
     args = parser.parse_args()
 
     sys.path.insert(0, args.oracle)
@@ -142,7 +147,16 @@ def main():
     count = 1
     for dim in shape:
         count *= dim
-    raw = fill_input(dtype_name, count)
+    if args.input:
+        with open(args.input, "rb") as f:
+            raw = f.read()
+        if len(raw) != count * np.dtype(desc.dtype).itemsize:
+            raise SystemExit(
+                f"input file has {len(raw)} bytes, expected "
+                f"{count * np.dtype(desc.dtype).itemsize}"
+            )
+    else:
+        raw = fill_input(dtype_name, count)
     array = np.frombuffer(raw, dtype=np.dtype(desc.dtype)).reshape(shape)
     sim.set_input_tensor(0, _nncase.RuntimeTensor.from_numpy(array))
     sim.run()
@@ -170,6 +184,7 @@ def main():
         "schema": "rhetsim-k230-ai-gold-v1",
         "model": os.path.abspath(args.model),
         "model_sha256": hashlib.sha256(model).hexdigest(),
+        "input_source": os.path.abspath(args.input) if args.input else "pattern",
         "input": {
             "dtype": TYPECODE[dtype_name],
             "shape": shape,

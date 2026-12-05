@@ -553,12 +553,51 @@ max-pool(mode=2) 与 3×3 depthwise(mode=0)、以及 ACT0 的 i16 输出。
   `--full` 预留 K3.2 AI2D 路径），报告写到
   `logs/k230-ai/k230-ai-report.{json,md}`。
 
-## 下一步（K3.2 / 收尾）
+## K3.2 AI2D 功能路径（2026-12-05 闭环）
+
+- **寄存器窗口**：AI2D 在 `0x8040_0C00` 的 9×128 位配置。runtime 的
+  `ai2d_builder` 把一次 resize 拆成 64×64 的瓦片（demo 的
+  720×1280→320×320 为 5×3=15 次触发，最后一行 52 行高），每次写完整
+  36 字后由 `0x8C` 的 bit31 触发。
+- **字段解码**（字下标 = 偏移/4）：
+  - `0..3`/`4..7`：源/目的通道物理地址；`8` 源行宽、`10` 目的行宽
+    （16 位各两通道）；`18` channel/dst_channel、interpolation
+    (1=tf_bilinear)、pad_mode、src/dst_format (3=NCHW)。
+  - `12/15/32/33` = M0/M4/M2/M5（f32 位型，Q10）；纯 resize 时 M1=M3=0，
+    缩放 = `M0/1024`、`M4/1024`。
+  - `24` 的 bit24..31 = const_pad_ch0；`25` 的 byte0..2 =
+    const_pad_ch1..3，bit26 = cmd_id；`28` 低 10 位 = 顶 padding（第一
+    行瓦片），bit16..25 = 底 padding（最后一行瓦片），中间行两字段为 0；
+    `29` 为水平 padding（demo 为 0，暂不支持）。
+  - `30` 源瓦片跨度（13 位×2）；`31` 低 13 = 瓦片宽、bit16..28 =
+    瓦片高；`34` 源瓦片原点 x/y；`35` 目的原点 x/y + bit31 calc_enable。
+- **像素语义**（与厂商 C-model 逐字节一致）：内容坐标
+  `src = (c + 0.5) * scale - 0.5`，fp64 双线性、边界 clamp、每通道
+  uint8；四舍五入为 **.5 向上**（用 43,441 个随机平局点验证，ties-to-
+  even 不符）。pad 区域按 const_pad 值填充：首行瓦片写内容上方
+  `pad_top` 行、末行瓦片写内容下方 `pad_bottom` 行，x 范围 = 该瓦片列。
+  demo 输出 = 320×320，内容 320×180（y=70..249），上下各 70 行常量 0。
+- **厂商 oracle**：`.sc` 的 AI2D 引擎可由 KPU 程序驱动——每条寄存器字用
+  `EXTRW`（opcode 22，字段 extrd=窗口字节偏移、rs=值所在 GPR）写入，
+  引擎在写 `0x8C` 时执行；`--start` 参数按**十进制**解析
+  （`strtol(...,10)`）。把 runtime 触发的 15 份 36 字配置 + 确定性
+  720×1280×3 图像放入 shm1 运行，即得金标；guest 输出与其逐字节一致。
+- **CPU RVV 缺口**（AI2D builder 路径暴露）：`vid.v`（funct6 0x14）、
+  `vmv1r.v..vmv8r.v`（funct6 0x27/OPIVI，N=vs1+1）、分数 LMUL
+  mf2/mf4/mf8（vtype 编码 7/6/5）与 `vncvt.x.x.w`（funct6 0x2C，
+  截断窄化 2*SEW→SEW）。libstdc++ 的 locale widen 表和 nncase 的
+  tensor_ops 内核依赖这些指令。
+- **验收**：`./run.sh test k230-ai --full` 通过——AI2D 输出 307200 字节
+  与厂商引擎逐字节一致；模型输出与用该 AI2D 结果生成的金标对比：
+  3/9 逐字节一致，其余 max abs diff ≤0.0137、cosine ≥0.9999993
+  （fn4 残差经量化网格放大）。
+
+## 下一步（收尾）
 
 - fn4 残余 4/25600 个 fp16 乘加舍入差（`.25/.5` 边界，`quant_type=3`
   的 i16 取整）；需要精确复刻厂商 `FP16::operator*` 的舍入。
-- K3.2 AI2D 功能路径（bilinear half-pixel + constant pad），接通
-  `--full` 链路。
-- RVV 其余未建模的向量形式按需补（当前 census 集合已覆盖推理路径）。
+- 其余 AI2D 配置（水平 padding、crop、shift、YUV、nearest/align_corner、
+  affine）按需补齐；当前不支持的配置返回 `intr_num=2` 且正常完成中断。
+- RVV 其余未建模的向量形式按需补（量化/反量化内核已覆盖）。
 
 相关：[[k230-k3-kpu]]、[[k230-kpu-spike]]、[[k230-modeling-plan]]。

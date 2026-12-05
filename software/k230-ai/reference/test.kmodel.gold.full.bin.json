@@ -1,0 +1,127 @@
+{
+  "input": {
+    "bytes": 307200,
+    "dtype": 6,
+    "fnv1a": "e9b965c5",
+    "shape": [
+      1,
+      3,
+      320,
+      320
+    ]
+  },
+  "input_source": "/tmp/ai2d_vendor_full.bin",
+  "model": "/home/leo/leo/workspace/rhetsim-dev-platform/repos/k230-images/app/APP/test.kmodel",
+  "model_sha256": "082f76bec6db39ee7a9c4c83c2d8196fdfa0ba487b7d07831647df01dee8d808",
+  "outputs": [
+    {
+      "bytes": 51200,
+      "dtype": 11,
+      "fnv1a": "46e0595e",
+      "index": 0,
+      "shape": [
+        1,
+        8,
+        40,
+        40
+      ]
+    },
+    {
+      "bytes": 12800,
+      "dtype": 11,
+      "fnv1a": "60498fd1",
+      "index": 1,
+      "shape": [
+        1,
+        8,
+        20,
+        20
+      ]
+    },
+    {
+      "bytes": 3200,
+      "dtype": 11,
+      "fnv1a": "afe81038",
+      "index": 2,
+      "shape": [
+        1,
+        8,
+        10,
+        10
+      ]
+    },
+    {
+      "bytes": 25600,
+      "dtype": 11,
+      "fnv1a": "bb40c54d",
+      "index": 3,
+      "shape": [
+        1,
+        4,
+        40,
+        40
+      ]
+    },
+    {
+      "bytes": 6400,
+      "dtype": 11,
+      "fnv1a": "1f6f53d3",
+      "index": 4,
+      "shape": [
+        1,
+        4,
+        20,
+        20
+      ]
+    },
+    {
+      "bytes": 1600,
+      "dtype": 11,
+      "fnv1a": "6a50262d",
+      "index": 5,
+      "shape": [
+        1,
+        4,
+        10,
+        10
+      ]
+    },
+    {
+      "bytes": 128000,
+      "dtype": 11,
+      "fnv1a": "89d6b0e3",
+      "index": 6,
+      "shape": [
+        1,
+        20,
+        40,
+        40
+      ]
+    },
+    {
+      "bytes": 32000,
+      "dtype": 11,
+      "fnv1a": "6ac0fc75",
+      "index": 7,
+      "shape": [
+        1,
+        20,
+        20,
+        20
+      ]
+    },
+    {
+      "bytes": 8000,
+      "dtype": 11,
+      "fnv1a": "29d42f1a",
+      "index": 8,
+      "shape": [
+        1,
+        20,
+        10,
+        10
+      ]
+    }
+  ],
+  "schema": "rhetsim-k230-ai-gold-v1"
+}

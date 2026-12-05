@@ -339,6 +339,16 @@ machine 一致）。
   期间修复 CPU RVV 子集缺少 OPMVV `vmul.vv`/`vredsum.vs` 语义的问题
   （nncase CPU kernel 依赖，错误时输出合理但全错）。详见
   [[k230-kpu-isa]]。
+- **进展（2026-12-05，K3.2 AI2D 功能路径）**：实现 AI2D 9×128 位寄存器
+  窗口解码与 64×64 瓦片执行：tf_bilinear half_pixel（fp64 采样、边界
+  clamp、.5 向上取整）与逐通道 constant padding（顶/底 pad 分别位于
+  首/末行瓦片的 `w28` 低/高字段）。用 `.sc` 的 AI2D 引擎作为金标
+  （KPU `EXTRW` 写寄存器 + 十进制 `--start` 驱动），`--full` 路径的
+  AI2D 输出 307200 字节逐字节一致；模型输出与 AI2D 整链金标 3/9
+  逐字节一致、其余 max abs diff ≤0.0137。期间补齐 CPU RVV 的
+  `vid.v`、`vmvNr.v`、分数 LMUL（mf2/mf4/mf8）与 `vncvt.x.x.w`
+  （libstdc++ locale 与 tensor_ops 内核依赖）。`test k230-ai --full`
+  已加入报告。详见 [[k230-kpu-isa]]。
 
 ### K4 可选增强
 

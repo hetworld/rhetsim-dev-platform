@@ -84,10 +84,11 @@ stage="$out/romfs"
 mkdir -p "$stage/bin"
 cp "$elf" "$stage/bin/harness.elf"
 cp "$KMODEL" "$stage/bin/test.kmodel"
-cat >"$stage/bin/init.sh" <<'EOF'
+harness_args="${HARNESS_ARGS:-}"
+cat >"$stage/bin/init.sh" <<EOF
 # RT-Smart init script: run the K230 AI harness once at boot.
 echo "AI_INIT start"
-/bin/harness.elf /bin/test.kmodel
-echo "AI_INIT exit $?"
+/bin/harness.elf $harness_args /bin/test.kmodel
+echo "AI_INIT exit \$?"
 EOF
 echo "$stage"

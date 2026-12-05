@@ -1,0 +1,8 @@
+{
+  "schema": "rhetsim-k230-ai-ai2d-gold-v1",
+  "source": "vendor nncase.simulator.k230.sc AI2D engine, driven with the 15 tile register windows the runtime ai2d_builder wrote for /bin/test.kmodel",
+  "config": "NCHW uint8 1x3x720x1280 -> 1x3x320x320, tf_bilinear half_pixel, constant pad 70 top/bottom",
+  "input": "((x*3 + y*5 + c*7) & 0xff), NCHW",
+  "bytes": 307200,
+  "fnv1a": "e9b965c5"
+}
