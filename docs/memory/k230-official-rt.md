@@ -1,10 +1,10 @@
 ---
 name: k230-official-rt
-description: "官方 CanMV big-core RT-Smart 原样启动：p1 固件提取、UART3 控制台、K230 CLINT S 模式定时器扩展（STIMECMP/SSIP）、RVV 缺口"
+description: "官方 CanMV big-core RT-Smart 原样启动：p1 固件提取、UART3 控制台、K230 CLINT S 模式定时器扩展（STIMECMP/SSIP）、nncase demo 已能加载模型"
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-05T14:45:00+08:00
+  modified: 2026-12-05T16:25:00+08:00
 ---
 
 # 官方 CanMV big-core RT-Smart（K2c）
@@ -42,12 +42,16 @@ metadata:
 - **RVV**：固件内嵌的 `fastboot_app.elf`（nncase AI demo）使用 RVV 1.0。
   最初用户态在 vaddr `0x20055F7D6` 执行 `0x058076D7`（vsetvli）触发
   非法指令并被内核杀掉；实现 RVV 子集（见 [[k230-rvv]]）后，demo 可
-  运行到 `press 'q' to exit application!!` 与
-  `terminate:load_model failed`（后者是模型资源路径问题，不是向量
-  语义）。此前"官方固件无 RVV"的结论只对内核段成立，demo 用户程序有
-  向量。
+  运行到 `press 'q' to exit application!!`。之后曾出现
+  `terminate:load_model failed`，根因不是资源路径，而是
+  `runtime_module::create` 的自动向量化 strncmp 用到的 `vmor.mm`/
+  `vfirst.m` 未被正确建模，导致模块名误判；补齐掩码逻辑、归约、
+  段加载（vlseg/vsseg）和 `vsetvl`（寄存器形式，内核向量上下文恢复
+  用）后，模型加载成功、demo 持续运行，IPCM 握手也照常完成。此前
+  "官方固件无 RVV"的结论只对内核段成立，demo 用户程序有向量。
 - **验收**：`./run.sh test k230-official-rt` 检查 UART0 的 Linux 登录和
-  UART3 的官方 OpenSBI/MPP/Hello/msh 标记，以及 IPCM 共享区握手的
-  `<ipcm> phys 0x180000`。
+  UART3 的官方 OpenSBI/MPP/Hello/msh 标记、IPCM 共享区握手的
+  `<ipcm> phys 0x180000`，以及 nncase demo 打印
+  `press 'q' to exit application!!` 且不出现 `terminate:load_model failed`。
 
 相关：[[k230-ipcm]]、[[k230-modeling-plan]]、[[k230-reference]]。

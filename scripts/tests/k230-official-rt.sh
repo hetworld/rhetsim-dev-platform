@@ -8,10 +8,10 @@
 #   * UART0: Linux 5.10.4, the official rootfs and the Buildroot login prompt
 #   * UART3: big-core OpenSBI, MPP init and the RT-Smart hello + msh shell
 #
-# The firmware's built-in fastboot_app.elf uses RVV vector instructions; the
-# kernel kills it with an illegal-instruction fault on this no-V model. The
-# RVV subset remains the separate K3b compatibility goal, so this test checks
-# the unmodified RT-Smart kernel through its shell, not the demo app.
+# The firmware's built-in fastboot_app.elf uses RVV vector instructions. The
+# simulator models an RVV 1.0 subset (K3b), so the test also asserts the demo
+# reaches its input prompt and loads its kmodel, besides the unmodified
+# RT-Smart kernel and the Linux IPCM handshake.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -112,8 +112,11 @@ marker "RT-Smart boot" "RT-SMART Hello RISC-V" "$rt_log"
 marker "RT-Smart shell" "msh />" "$rt_log"
 marker "RT-Smart IPCM zone" "<ipcm> phys 0x180000" "$rt_log"
 
-if grep -aq "fastboot_app.elf" "$rt_log"; then
-    log_msg "note: built-in fastboot_app.elf faulted (RVV, K3b compatibility goal)"
+# The built-in nncase demo exercises the RVV subset: it must reach its input
+# prompt and load /bin/test.kmodel.
+marker "nncase demo prompt" "press 'q' to exit application!!" "$rt_log"
+if grep -aq "terminate:load_model failed" "$rt_log"; then
+    fail "nncase demo failed to load its model"
 fi
 
 log_msg "PASS canmv-k230 K2c official RT-Smart boot"

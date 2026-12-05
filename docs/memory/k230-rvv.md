@@ -1,10 +1,10 @@
 ---
 name: k230-rvv
-description: "K230 大核 RVV 1.0 子集：VLEN=128 向量状态/CSR、mstatus.VS 懒使能契约（stval 必须带指令字）、load/store lumop 编码、官方 demo 运行进度"
+description: "K230 大核 RVV 1.0 子集：VLEN=128 向量状态/CSR、mstatus.VS 懒使能契约（stval 必须带指令字）、load/store lumop 编码、掩码逻辑/vfirst/vsetvl/段加载、官方 demo 运行进度"
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-05T15:30:00+08:00
+  modified: 2026-12-05T16:25:00+08:00
 ---
 
 # K230 大核 RVV 1.0 子集（K3b）
@@ -24,27 +24,49 @@ metadata:
   `stval`/`mtval`（此前填 0 导致内核误判为不可恢复并杀掉进程）。
   执行任何向量指令后把 VS 置 Dirty（0x600）；VS=Off 时向量指令和向量
   CSR 访问都按非法指令处理（这是内核懒切换依赖的语义）。
+  JIT 以 `EXIT_TRAP` 退出时 `cur_raw` 还是旧值，现在退出路径会重新取指
+  （`fetch_raw_insn`），否则解释器与 JIT 的 `mtval` 不一致（JIT
+  difftest 的 seed 10 暴露过）。
+- **vsetvl 编码陷阱**：三种形式用 **bit30** 区分（bit31=0 → vsetvli；
+  bit31=1 且 bit30=1 → vsetivli，vtypei 在 bits[29:20]、uimm 在 rs1
+  字段；bit31=1 且 bit30=0 → vsetvl，vtype 取 rs2 寄存器）。最初误用
+  bit25 判别，把内核恢复向量上下文的 `vsetvl x0, xVl, xVtype` 当成
+  vsetivli（寄存器号变 vtype）→ vill → 后续 vse32 非法。RT-Smart 的
+  `vector_encoding.h` 用 `vsetvl` 做 context restore，这个 bug 只在
+  发生向量上下文切换后才会出现。
 - **load/store 编码**（opcode 0x07/0x27，funct3 000/101/110/111 =
   e8/e16/e32/e64，bit25=vm，bits24:20）：
   `0x00` 普通 vle/vse，`0x08` whole-register（转 16×LMUL 字节），
   `0x0B` mask load/store（vlm/vsm），`0x10` **fault-only-first**
   （vle*ff，fault 时截断 vl、不陷入）。mop=00 unit-stride、10 strided
   （bits24:20 是 stride GPR）、01/11 indexed（bits24:20 是 index 向量）。
-  先实现 unit-stride/whole-register/strided/fault-only-first；indexed
-  尚未实现。
+  **段访问**（bits31:29 = nf，nf+1 个字段）已支持 unit-stride 的
+  `vlseg*/vsseg*`（含 fault-only-first）：元素 i 的字段 f 在内存
+  `base + i*SEW*(nf+1) + f*SEW`，目标寄存器组起始于
+  `vd + f*LMUL`。indexed/strided 段形式尚未实现。
+- **掩码逻辑与归约**：OPMVV funct6=0x18..0x1F、funct3=2 是
+  vmandn/vmand/vmor/vmxor/vmorn/vmnand/vmnor/vmxnor（操作数是掩码
+  位向量，不是元素）；funct6=0x10、funct3=2 由 **vs1 字段**区分
+  0=vmv.x.s、16=vcpop.m、17=vfirst.m。最初把这些当成普通比较/
+  vmv.x.s，导致 `runtime_module::create` 的 GCC 自动向量化 strncmp
+  （vle8ff/vmseq.vi/vmsne.vv/**vmor.mm**/**vfirst.m**）误判模块名
+  "stackvm"，走了 activator 分支构造 k230 runtime，再用错配的模块头
+  去 `find_section` → ENOENT → `terminate:load_model failed`。
 - **已实现的运算**：vsetvli/vsetivli/vsetvl（含 vtype 合法化与 vill）、
   整数 vadd/vsub/vrsub/vmin(u)/vmax(u)/vand/vor/vxor/vsll/vsrl/vsra、
   比较（vmseq…vmsgt 写 mask 位向量）、vmerge/vmv.v.v/.x/.i、
-  vmv.x.s/vmv.s.x；支持 vm=0 掩码（v0 位向量布局：元素 i 对应 v0 的
-  bit i）。
+  vmv.x.s/vmv.s.x、vcpop.m/vfirst.m、8 种掩码逻辑、段加载/存储；
+  支持 vm=0 掩码（v0 位向量布局：元素 i 对应 v0 的 bit i）。
 - **JIT**：包含向量指令的块直接 `return None`，回落到解释器；性能后续
   再优化。
-- **运行进度**：官方 demo 现在能执行到打印 `press 'q' to exit
-  application!!`、`terminate:load_model failed`（模型加载失败是 RT 侧
-  文件系统/资源路径问题，不是向量语义）。随后 terminate 路径有大量
-  内核向量代码在 VS=0 下触发非法指令、由内核懒使能后重试（每次系统
-  调用/切换都会发生），属当前实现的已知热路径开销。
-- **验证**：`cargo test -p rhetsim-cpu-riscv` 含 4 个向量用例（vsetvli+
-  vmv+vse8、vle8+vadd.vx+vse8、VS=Off 非法且 stval=指令字）。
+- **运行进度**：修复掩码逻辑/vfirst 后模型加载成功，官方 demo 能打印
+  `press 'q' to exit application!!` 并持续运行（推理/等待输入），不再
+  出现 `terminate:load_model failed`；RT-Smart 的 IPCM 握手
+  `<ipcm> phys 0x180000` 也能正常完成。之前把 load_model 失败误判为
+  "RT 侧文件系统/资源路径问题"，实际是向量语义错误。
+- **验证**：`cargo test -p rhetsim-cpu-riscv` 含 6 个向量用例
+  （vsetvli+vmv+vse8、vle8+vadd.vx+vse8、掩码逻辑+vcpop/vfirst、
+  vlseg2/vsseg2 段访问、vsetvl/vsetivli 三种形式、VS=Off 非法且
+  stval=指令字）；JIT difftest 与 TCG 单测全过。
 
 相关：[[k230-official-rt]]、[[k230-modeling-plan]]、[[k230-ipcm]]。
