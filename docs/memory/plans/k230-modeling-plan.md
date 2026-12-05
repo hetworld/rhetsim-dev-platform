@@ -189,6 +189,18 @@ machine 一致）。
 - K2b：RT-Smart、IPCM/mailbox/sharefs（自建 no-V 或 RVV 前移，见 10.4）。
 - 验收：K2a Linux 控制台；K2b sharefs 双向可见。官方 RT-Smart 原样运行
   作为 K2c。
+- **进展（2026-12-05，K2a 进行中）**：已解析官方 `linux_system.bin`
+  （528 B 固件头 + 4 B 版本号 + legacy multi-uImage：`fw_payload.bin.gz`
+  的压缩方法字节是厂商私有值，改成标准 8 后可解压）、`rd` 是 2 字节
+  占位、DTB 加载到 `0x0A000000`；内核在 payload `+0x200000`。官方
+  Linux 5.10.4 已能在模型上启动，跑过 PLIC/时钟源/SCSI/USB/media 和
+  K230 powerdomain/clock 驱动，停在后续驱动初始化（缺 K230 PLL 锁定与
+  SDHCI/DW-MSHC 模型）。为跑官方镜像补齐的模型：UART 支持 DesignWare
+  APB 32-bit 寄存器布局（`reg_shift=2`、`reg-io-width=4`、earlycon
+  `mmio32`）；T-Head PTE 属性位（59–63，含与 Svnapot 冲突的 bit 63）
+  按 CPU profile 掩码；M-mode idle 启发式只在 WFI 时停止，避免大 DTB
+  扫描被误判为卡死。下一步：SDHCI/DW-MSHC + 块设备、K230 clock/PLL
+  桩，然后走 BootROM/SPL/U-Boot 完整链路。
 
 ### K3 AI2D + KPU（4–6 周）
 

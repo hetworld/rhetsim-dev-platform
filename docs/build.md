@@ -234,8 +234,12 @@ the platform build follows `scripts/lib/x86.sh`: `RHETSIM_X86_KERNEL`, then
 `env/instances/canmv-k230/` defines the K1 board bring-up: the simulator
 machine `canmv-k230` layers the CanMV-K230 board over the `k230` SoC with two
 T-Head C908 harts, 512 MiB DRAM at `0x0`, a 223-source PLIC at `0xf00000000`
-and CLINT at `0xf04000000`, and UART0/UART3 at `0x91400000`/`0x91403000`. The
-definition selects `[platform] profile = "canmv-k230"`, which flattens
+and CLINT at `0xf04000000`, and UART0/UART3 at `0x91400000`/`0x91403000`.
+The UARTs are DesignWare APB UARTs with 32-bit-spaced registers
+(`reg-shift=2`, `reg-io-width=4`), so the kernel uses
+`earlycon=uart8250,mmio32,0x91400000`; the UART model takes its register
+stride from the board manifest's `reg_shift`. The definition selects
+`[platform] profile = "canmv-k230"`, which flattens
 `platforms/reference/embedded/canmv-k230/machine.toml` to `bin/platform.toml`
 and copies `soc/k230.dtb` to `bin/k230.dtb`.
 
