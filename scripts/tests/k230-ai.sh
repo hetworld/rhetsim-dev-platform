@@ -18,9 +18,12 @@
 #
 # Modes:
 #   --handshake-only  run the K3.0 KPU/AI2D register probe test instead
-#   --kpu-only        (default) deterministic input straight into the model
-#   --full            deterministic 720x1280x3 image -> AI2D (tf_bilinear
-#                     half_pixel, constant pad 70) -> model
+#   --kpu-only        deterministic input straight into the model
+#   --full            (default) deterministic 720x1280x3 image -> AI2D
+#                     (tf_bilinear half_pixel, constant pad 70) -> model
+#
+# --repeat N boots the same configuration N times and requires every run to
+# produce the same tensor hashes (deterministic behaviour).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -29,7 +32,8 @@ source "$ROOT/scripts/lib/common.sh"
 
 INSTANCE="canmv-k230"
 BUILD=1
-MODE="kpu-only"
+MODE="full"
+REPEAT="${K230_AI_REPEAT:-1}"
 STEPS="${BOOT_STEPS:-12000000000}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-1200}"
 IMAGE="${RHETSIM_K230_IMAGE:-$REPOS_DIR/k230-images/CanMV-K230_sdcard_v2.0_nncase_v2.10.0.img}"
@@ -42,7 +46,7 @@ usage() {
     cat <<EOF
 usage: $0 [--instance NAME] [--no-build] [--steps N] [--timeout SEC]
           [--image PATH] [--handshake-only|--kpu-only|--full]
-          [--max-abs-diff F] [--min-cosine F]
+          [--repeat N] [--max-abs-diff F] [--min-cosine F]
 EOF
 }
 
@@ -58,8 +62,10 @@ while [ $# -gt 0 ]; do
         --image) IMAGE="$2"; shift 2 ;;
         --image=*) IMAGE="${1#*=}"; shift ;;
         --handshake-only) MODE="handshake-only"; shift ;;
-        --kpu-only) MODE="kpu-only"; shift ;;
+        --kpu-only) MODE="kpu"; shift ;;
         --full) MODE="full"; shift ;;
+        --repeat) REPEAT="$2"; shift 2 ;;
+        --repeat=*) REPEAT="${1#*=}"; shift ;;
         --max-abs-diff) MAX_ABS_DIFF="$2"; shift 2 ;;
         --max-abs-diff=*) MAX_ABS_DIFF="${1#*=}"; shift ;;
         --min-cosine) MIN_COSINE="$2"; shift 2 ;;
@@ -71,6 +77,10 @@ while [ $# -gt 0 ]; do
 done
 
 validate_instance_name "$INSTANCE"
+case "$REPEAT" in
+    ''|*[!0-9]*) die "--repeat expects a positive integer" ;;
+esac
+[ "$REPEAT" -ge 1 ] || die "--repeat expects a positive integer"
 
 if [ "$MODE" = "handshake-only" ]; then
     probe_args=(--instance "$INSTANCE" --steps "$STEPS" --timeout "$BOOT_TIMEOUT"
@@ -145,40 +155,66 @@ if [ "$staged_model_sha" != "$gold_model_sha" ]; then
 fi
 log_msg "kmodel matches the gold reference ($gold_model_sha)"
 
-rm -f "$scratch"
-log_msg "booting Linux (CPU0) and the AI harness firmware (CPU1) steps=$STEPS"
-set +e
-RHETSIM_FIRMWARE="$linux_bundle/fw_payload.bin" \
-RHETSIM_KERNEL="$linux_bundle/official-Image" \
-RHETSIM_DTB="$linux_bundle/official-patched.dtb" \
-RHETSIM_INITRD= \
-    timeout "$BOOT_TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
-    --batch --steps "$STEPS" --sd-image "$IMAGE" \
-    --big-core-firmware "$rt_bundle/fw_payload.bin" \
-    --uart-log "$linux_log" --aux-uart-log "$rt_log" \
-    --dump-mem-bin "0x14000000:0x800000:$scratch" \
-    >"$runlog" 2>&1
-rc=$?
-set -e
-if [ "$rc" -ne 0 ]; then
-    tail -40 "$runlog" >&2 || true
-    tail -40 "$linux_log" >&2 || true
-    tail -60 "$rt_log" >&2 || true
-    fail "canmv-k230 AI boot failed (exit $rc)"
-fi
+declare -a run_hashes=()
+for ((run = 1; run <= REPEAT; run++)); do
+    suffix=""
+    if [ "$run" -gt 1 ]; then
+        suffix="-r$run"
+    fi
+    linux_log="$logdir/k230-ai-linux$suffix.log"
+    rt_log="$logdir/k230-ai-rt$suffix.log"
+    runlog="$logdir/k230-ai-run$suffix.log"
+    scratch="$logdir/k230-ai-scratch$suffix.bin"
+    rm -f "$scratch"
+    log_msg "run $run/$REPEAT: booting Linux (CPU0) and the AI harness firmware (CPU1) steps=$STEPS"
+    set +e
+    RHETSIM_FIRMWARE="$linux_bundle/fw_payload.bin" \
+    RHETSIM_KERNEL="$linux_bundle/official-Image" \
+    RHETSIM_DTB="$linux_bundle/official-patched.dtb" \
+    RHETSIM_INITRD= \
+        timeout "$BOOT_TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
+        --batch --steps "$STEPS" --sd-image "$IMAGE" \
+        --big-core-firmware "$rt_bundle/fw_payload.bin" \
+        --uart-log "$linux_log" --aux-uart-log "$rt_log" \
+        --dump-mem-bin "0x14000000:0x800000:$scratch" \
+        >"$runlog" 2>&1
+    rc=$?
+    set -e
+    if [ "$rc" -ne 0 ]; then
+        tail -40 "$runlog" >&2 || true
+        tail -40 "$linux_log" >&2 || true
+        tail -60 "$rt_log" >&2 || true
+        fail "canmv-k230 AI boot failed (run $run, exit $rc)"
+    fi
 
-marker "RT-Smart shell" "msh />" "$rt_log"
-marker "AI harness start" "AI_INIT start" "$rt_log"
-marker "AI model loaded" "AI_BEGIN" "$rt_log"
-marker "AI output table" "AI_BIN" "$rt_log"
-if [ "$MODE" = "full" ]; then
-    marker "AI2D output" "AI_AI2D " "$rt_log"
+    marker "RT-Smart shell" "msh />" "$rt_log"
+    marker "AI harness start" "AI_INIT start" "$rt_log"
+    marker "AI model loaded" "AI_BEGIN" "$rt_log"
+    marker "AI output table" "AI_BIN" "$rt_log"
+    if [ "$MODE" = "full" ]; then
+        marker "AI2D output" "AI_AI2D " "$rt_log"
+    fi
+    marker "AI harness done" "AI_DONE" "$rt_log"
+    if grep -aq "AI_ERROR" "$rt_log"; then
+        fail "the harness reported AI_ERROR (run $run)"
+    fi
+    require_file "$scratch"
+    run_hashes+=("$(grep -aE '^AI_(IN|AI2D|OUT) ' "$rt_log" |
+        sed -E 's/ phys=0x[0-9a-f]+//')")
+done
+
+deterministic=true
+for ((run = 1; run < REPEAT; run++)); do
+    if [ "${run_hashes[$run]}" != "${run_hashes[0]}" ]; then
+        deterministic=false
+    fi
+done
+if [ "$deterministic" != true ]; then
+    fail "repeated runs produced different tensor hashes"
 fi
-marker "AI harness done" "AI_DONE" "$rt_log"
-if grep -aq "AI_ERROR" "$rt_log"; then
-    fail "the harness reported AI_ERROR"
+if [ "$REPEAT" -gt 1 ]; then
+    log_msg "deterministic across $REPEAT runs"
 fi
-require_file "$scratch"
 
 count="$(grep -ac '^AI_OUT ' "$rt_log" || true)"
 [ "$count" -gt 0 ] || fail "no AI_OUT markers in $rt_log"
@@ -200,17 +236,19 @@ if [ ! -f "$compare_json" ]; then
 fi
 
 python3 - "$compare_json" "$report_json" "$report_md" "$GOLD" "$rt_log" \
-    "$scratch" "$count" "$MODE" <<'PY'
+    "$scratch" "$count" "$MODE" "$REPEAT" "$deterministic" <<'PY'
 import json
 import sys
 
-compare_path, report_json, report_md, gold, rt_log, scratch, count, mode = sys.argv[1:]
+compare_path, report_json, report_md, gold, rt_log, scratch, count, mode, runs, deterministic = sys.argv[1:]
 with open(compare_path) as f:
     compare = json.load(f)
 report = {
     "schema": "rhetsim-k230-ai-v1",
     "mode": mode,
-    "pass": bool(compare.get("pass")),
+    "runs": int(runs),
+    "deterministic": deterministic == "true",
+    "pass": bool(compare.get("pass")) and deterministic == "true",
     "guest_outputs": int(count),
     "gold": gold,
     "logs": {"rt": rt_log, "scratch": scratch},
@@ -231,6 +269,7 @@ lines = [
     f"- result: **{'PASS' if report['pass'] else 'FAIL'}**",
     f"- mode: {mode} ({mode_text})",
     f"- guest output tensors: {count}",
+    f"- runs: {runs} (tensor hashes {'identical' if deterministic == 'true' else 'DIFFER'})",
     f"- gold reference: `{gold}`",
     "",
     "| # | shape | bytes | max abs diff | cosine | exact | pass |",

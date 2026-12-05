@@ -198,6 +198,8 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--full") == 0)
             full = true;
+        else if (strcmp(argv[i], "--kpu-only") == 0)
+            full = false;
         else
             model_path = argv[i];
     }

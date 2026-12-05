@@ -349,6 +349,13 @@ machine 一致）。
   `vid.v`、`vmvNr.v`、分数 LMUL（mf2/mf4/mf8）与 `vncvt.x.x.w`
   （libstdc++ locale 与 tensor_ops 内核依赖）。`test k230-ai --full`
   已加入报告。详见 [[k230-kpu-isa]]。
+- **进展（2026-12-05，K3.3 收口）**：`test k230-ai` 的默认模式改为
+  完整链路（720×1280×3 → AI2D → KPU；`--kpu-only` 保留为直接输入
+  路径），新增 `--repeat N`：多次启动要求所有 `AI_IN`/`AI_AI2D`/
+  `AI_OUT` 哈希一致，报告记录 `runs`/`deterministic`。验收运行
+  `--repeat 2` 两次均 PASS 且张量哈希一致；最终报告
+  `k230-ai-report.{json,md}`（schema `rhetsim-k230-ai-v1`）包含 AI2D
+  逐字节一致与模型 ≤0.0137 的对比结论。K3 里程碑完成。
 
 ### K4 可选增强
 

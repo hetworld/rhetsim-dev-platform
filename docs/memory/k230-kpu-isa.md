@@ -550,7 +550,7 @@ max-pool(mode=2) 与 3×3 depthwise(mode=0)、以及 ACT0 的 i16 输出。
   `software/k230-ai/reference/test.kmodel.gold.bin` 对比（gold 由
   `gen_gold.py` 用厂商 simulator 生成，随 kmodel sha256 绑定）。
 - **入口**：`./run.sh test k230-ai`（`--handshake-only` 转 K3.0 探针；
-  `--full` 预留 K3.2 AI2D 路径），报告写到
+  默认完整链路，`--kpu-only` 为直接输入路径，见 K3.2 收口），报告写到
   `logs/k230-ai/k230-ai-report.{json,md}`。
 
 ## K3.2 AI2D 功能路径（2026-12-05 闭环）
@@ -587,10 +587,12 @@ max-pool(mode=2) 与 3×3 depthwise(mode=0)、以及 ACT0 的 i16 输出。
   mf2/mf4/mf8（vtype 编码 7/6/5）与 `vncvt.x.x.w`（funct6 0x2C，
   截断窄化 2*SEW→SEW）。libstdc++ 的 locale widen 表和 nncase 的
   tensor_ops 内核依赖这些指令。
-- **验收**：`./run.sh test k230-ai --full` 通过——AI2D 输出 307200 字节
+- **验收**：`./run.sh test k230-ai`（默认即完整链路）与
+  `--repeat 2` 均通过——AI2D 输出 307200 字节
   与厂商引擎逐字节一致；模型输出与用该 AI2D 结果生成的金标对比：
   3/9 逐字节一致，其余 max abs diff ≤0.0137、cosine ≥0.9999993
-  （fn4 残差经量化网格放大）。
+  （fn4 残差经量化网格放大）；两次启动的所有张量哈希一致
+  （报告 `deterministic: true`）。
 
 ## 下一步（收尾）
 
