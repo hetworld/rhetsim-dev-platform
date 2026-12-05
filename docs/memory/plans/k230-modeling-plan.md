@@ -308,9 +308,13 @@ machine 一致）。
   厂商输出 3072/3072 字节一致。DM/PU/ACT0/PDP0 量化卷积流水线
   （权重 24 字节行布局、zero point、ACT0 定点缩放、psum、max-pool、
   fp16 输出与最终 L2_STORE）已实现，toy 全程序 340 条指令可执行到
-  `END`，最终输出与厂商 cosine 0.9999994、max abs 0.03125。K3.2 的
-  AI2D 像素流水线与真实 KPU enable 路径接入仍待实现。详见
-  [[k230-kpu-isa]]。
+  `END`，最终输出与厂商 cosine 0.9999994、max abs 0.03125。官方
+  `test.kmodel` 的 31 个 k230 函数已全部抓取并逐函数运行，缺口分类：
+  21 个 psum 拆分卷积、7 个非 u8 MFU 量化、2 个非 u8 ACT0、1 个 MFU
+  dequant；fn15 的 i16 低/高字节平面布局与 right_shift_4/left_shift_4
+  组合已通过受控实验确认，权重/ACT0 参数布局待用 `TCU::FillWeight`
+  反编译闭环。K3.2 的 AI2D 像素流水线与真实 KPU enable 路径接入仍待
+  实现。详见 [[k230-kpu-isa]]。
 
 ### K4 可选增强
 

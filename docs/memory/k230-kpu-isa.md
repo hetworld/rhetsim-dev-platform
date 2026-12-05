@@ -365,6 +365,38 @@ toy 模型是 3→8→16→16 的三段式量化 CNN，全部由“配置指令 
   在量化容差内。`kpu-vm-run` 现在可直接跑完整 gmodel 镜像并 dump
   任意 L2/DDR。
 
+## 官方 test.kmodel 的拆分卷积（分析中）
+
+- 官方 kmodel 的 stackvm 入口逐函数调用 k230 模块的 31 个函数；用 PATH
+  包装脚本可抓取每次 `.sc` 调用的 shm1/shm2 镜像（共 31 份）。VM 逐函数
+  运行后的缺口分类：21 个需要 `PU_COMPUTE` 的 psum 目标（拆分卷积）、
+  7 个需要非 u8 的 `MFU_ACT1` 量化、2 个需要非 u8 ACT0 输出、1 个需要
+  MFU dequantization。
+- 以 fn15 为例（输入/输出均 20×20、16 通道）：`L2_LOAD` 以 i16→i16
+  复制 10496 个元素；`DM_LOAD_L1(datatype=i16)` 把输入转成按通道的
+  **低/高字节平面**布局：通道 stride 0x400，低字节平面 +0x000、高字节
+  平面 +0x200（20×20=400 字节，平面按 0x200 对齐）。
+- 该函数有两条 `PU_COMPUTE`：
+  1. `PU_FETCHIF_CONF3.raddr_s=0`（低字节平面）、`quant_type=u8`、
+     `dest_target=psum`、`of_shift_mode=right_shift_4`
+     （`psum = acc_low >> 4`）；
+  2. `raddr_s=0x200`（高字节平面）、`quant_type=i8`、`load_psum=1`、
+     `dest_target=act0`、`of_shift_mode=left_shift_4`
+     （`(psum << 4) + acc_high`）、ACT0 datatype=fp16、shift 26。
+- 受控实验确认：清零 DDR 输入会改变输出；单元素 +1（低字节）与 +256
+  （高字节）引起的输出变化比约 256（fp16 舍入噪声较大）；把第一遍
+  right_shift_4 改为 none 输出最多变化 ~60，把第二遍 left_shift_4
+  改为 none 变化 ~4.5，与 `psum = acc_low>>4`、`(psum<<4)+acc_high`
+  的假设一致。
+- **未闭环**：fn15 的权重区是 `table[2]+1564` 起 6400 个 i8（不是
+  2304），经 `L2_LOAD_W` 以 16 字节组/24 字节行变换后由 DM_LOAD_W
+  使用；ACT0 参数块 `[0, -2047, 2047, 0, 0, 227.625, 0]` 与 toy 的
+  `[49344,49344,0,0,0,255,0]` 字段语义不同，且逐字段修改
+  `table[2]+1340` 处的 224 字节对 fn15 输出无影响，说明参数的真实
+  读取地址/解释仍需通过 `TCU::FillWeight`/`Act0` 反编译确认。下一步
+  优先反编译 `TCU::FillWeight` 与 `Act0::Activate`，再以 fn15 的
+  vendor 输出为金标实现拆分卷积。
+
 ## 下一步（K3.1 计算语义）
 
 - 按类移植 `parser_operation`：`L2_LOAD`/`L2_STORE`、DM/PU/MFU/ACT；
