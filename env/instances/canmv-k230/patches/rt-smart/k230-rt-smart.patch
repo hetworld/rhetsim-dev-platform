@@ -1,0 +1,46 @@
+--- a/bsp/maix3/rtconfig.py	2026-12-05 13:18:00.253667904 +0800
++++ b/bsp/maix3/rtconfig.py	2026-12-05 13:18:00.253667904 +0800
+@@ -41,7 +41,7 @@
+     OBJDUMP = PREFIX + 'objdump'
+     OBJCPY  = PREFIX + 'objcopy'
+ 
+-    DEVICE  = ' -mcmodel=medany -march=rv64imafdcv -mabi=lp64d'
++    DEVICE  = ' -mcmodel=medany -march=rv64imafdc -mabi=lp64d'
+     CFLAGS  = DEVICE + ' -fvar-tracking -ffreestanding -fno-common -ffunction-sections -fdata-sections -fstrict-volatile-bitfields '
+     AFLAGS  = ' -c' + DEVICE + ' -x assembler-with-cpp'
+     LFLAGS  = DEVICE + ' -nostartfiles -Wl,--gc-sections,-Map=rtthread.map,-cref,-u,_start -T link.lds'
+--- a/bsp/maix3/rtconfig.h	2026-12-05 13:18:00.255667922 +0800
++++ b/bsp/maix3/rtconfig.h	2026-12-05 13:18:00.255667922 +0800
+@@ -86,7 +86,7 @@
+ 
+ #define RT_USING_DFS
+ #define RT_USING_DFS_TMPFS
+-#define RT_USING_DFS_SHAREFS
++// #define RT_USING_DFS_SHAREFS
+ #define RT_USING_DEV_BUS
+ #define DFS_USING_WORKDIR
+ #define DFS_FILESYSTEMS_MAX 6
+@@ -362,9 +362,9 @@
+ // #define UTEST_GPIO
+ #define BOARD_fpgac908
+ #define ENABLE_FPU
+-#define ENABLE_VECTOR
++// #define ENABLE_VECTOR
+ #define __STACKSIZE__ 65536
+ 
+-#define RT_USING_MPP
+-#define RT_USING_IPCM
++// #define RT_USING_MPP
++// #define RT_USING_IPCM
+ #endif
+--- a/bsp/maix3/c908/tick.h	2026-12-05 13:18:00.255667922 +0800
++++ b/bsp/maix3/c908/tick.h	2026-12-05 13:18:00.255667922 +0800
+@@ -11,7 +11,7 @@
+ #ifndef TICK_H__
+ #define TICK_H__
+ 
+-// #define TICK_USE_SBI
++#define TICK_USE_SBI
+ #define TIMER_CLK_FREQ  (27000000)
+ 
+ int tick_isr(void);

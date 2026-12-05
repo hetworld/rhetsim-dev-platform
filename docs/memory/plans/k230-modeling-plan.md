@@ -214,6 +214,18 @@ machine 一致）。
   MSR（`MCR_LOOP|0x0A` → `MSR=0x90`），否则 5.10 的 8250 autoconfig 把
   DW 串口判为 `PORT_UNKNOWN`，ttyS0 控制台不注册、getty 无法启动。
   `test k230-image` 覆盖该链路。下一步：K2b（RT-Smart、IPCM/sharefs）。
+- **进展（2026-12-05，K2b-0 完成）**：CPU1 运行自建 no-V RT-Smart。大核
+  固件复用 SDK generic OpenSBI（`FW_TEXT_START=0x0020_0000`、payload
+  offset `0x2_0000`、内嵌 K230 大核 DTB），RT-Smart 链接在 `0x22_0000`；
+  RT-Smart 以 `-march=rv64imafdc`、关闭 `ENABLE_VECTOR`、改走
+  `TICK_USE_SBI` 构建（补丁在
+  `env/instances/canmv-k230/patches/rt-smart/`，构建脚本
+  `scripts/build-k230-rt-smart.sh`），控制台经 SBI 输出到 UART3。CLI
+  增加 `--big-core-firmware`/`--big-core-addr`/`--aux-uart <id>`/
+  `--aux-uart-log`，支持大核固件与副 UART 捕获；`test k230-rtos` 同时
+  检查 CPU0 的 Linux 登录提示与 CPU1 的 `RT-SMART Hello RISC-V`、
+  `msh />`。下一步：IPCM mailbox（0x9110_4000，PLIC 109–112）与
+  sharefs 双向可见。
 
 ### K3 AI2D + KPU（4–6 周）
 

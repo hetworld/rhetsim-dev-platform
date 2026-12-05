@@ -274,12 +274,25 @@ loopback bits into MSR, which the vendor 5.10 8250 autoconfig needs to detect
 the DesignWare ports as real UARTs; without it `ttyS0` is never registered
 as a console and getty cannot start.
 
+The K2b big-core boot builds a no-V RT-Smart from the SDK source with
+`scripts/build-k230-rt-smart.sh`: the script copies the RT-Smart kernel tree,
+applies `env/instances/canmv-k230/patches/rt-smart/k230-rt-smart.patch`
+(drop RVV, select the SBI timer path, disable the media/inter-core
+components for this milestone), links RT-Smart at `0x0022_0000` and wraps it
+in a generic OpenSBI payload (`FW_TEXT_START=0x0020_0000`, payload offset
+`0x2_0000`, embedded `env/instances/canmv-k230/rt-smart.dts`). On first use
+it downloads the RT-Thread musl toolchain (108 MiB, MD5-checked) and fetches
+scons from the distribution package when it is not installed. The CLI
+supports the dual-firmware boot with `--big-core-firmware`,
+`--big-core-addr` and `--aux-uart-log`.
+
 ```bash
 ./run.sh create canmv-k230
 ./run.sh build  canmv-k230
 ./run.sh start  canmv-k230 --batch --steps 300000000
 ./run.sh test k230                         # OpenSBI 2 harts, PLIC 223, ttyS0/1, init markers
 ./run.sh test k230-image                   # official image to the Buildroot login
+./run.sh test k230-rtos                    # Linux on CPU0 + RT-Smart on CPU1
 ```
 
 `test k230` boots the instance and checks the OpenSBI banner, the 223-source
@@ -287,6 +300,9 @@ PLIC (208 external sources) with four contexts, `ttyS0`/`ttyS1`, the Linux
 memory map, and the `RHETSIM_INIT_*` markers. `test k230-image` extracts the
 official image bundle and checks the Linux 5.10.4 boot, the SDHCI host, the
 `mmcblk0p3` ext4 mount, `/sbin/init` and the `canaan login:` prompt.
+`test k230-rtos` runs the official Linux image on CPU0 and the big-core
+RT-Smart firmware on CPU1 and checks both consoles, including RT-Smart's
+`msh />` shell on UART3.
 
 Simulator validation:
 
