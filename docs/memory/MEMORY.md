@@ -36,3 +36,4 @@
 - [AI chip platform vision](plans/ai-chip-platform-vision.md) — parked: AI-native pre-silicon chip development/verification platform; LLM front-end + simulator/evidence backend + scenario SDK; P0-P3 roadmap aligned with the P1 NPU anchor; actual form: workspace/CI/scenario-SDK surfaces, private-deploy first [parked]
 - [Pull latest means platform repo too](pull-latest-platform-repo.md) — fetch/pull rhetsim-dev-platform before ./run.sh fetch; remote may already contain the pin/rename
 - [K230 reference](k230-reference.md) — dual C908 (CPU0 800MHz rv64gcb, CPU1 1.6GHz RVV1.0 128-bit), KPU/AI2D/DPU, default 512MB memory map, BootROM/SPL/OpenSBI + Linux(small core)/RT-Smart(big core), nncase v2.11/KPU runtime, RVV, board variants; RhetSim gaps and K1-K4 split
+- [K230 modeling plan](plans/k230-modeling-plan.md) — machine=board=canmv-k230, soc=k230; model inventory (CPU0/CPU1, PLIC 208, KPU/AI2D, PDMA, DRAM 512MB, TF), KPU route A/B/C, K0-K4 and acceptance [draft]

@@ -212,6 +212,10 @@ RTT/Linux/MMZ/AI model/face/散斑分区）。
 
 ## 6. 对 RhetSim 的映射与缺口
 
+> 分层已确认（2026-12-05）：machine = board = `canmv-k230`，soc = `k230`，
+> machine 引用 board、board 引用 SoC；详细建模计划见
+> [[k230-modeling-plan]]。
+
 **已有**：
 - `riscv-virt` 的 `k230` 参考 machine（C908-full CPU 档）已用于 boot matrix；
 - `rhetsim-accel-npu` 有自定义 NPU ABI、INT8 GEMM/softmax、分析式 timing；

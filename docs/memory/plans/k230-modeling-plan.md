@@ -1,0 +1,214 @@
+---
+name: k230-modeling-plan
+description: "K230 建模计划：machine=board=canmv-k230、soc=k230 的分层、模型清单、KPU/AI2D 接口、保真等级与 K0-K4 阶段"
+status: draft
+metadata:
+  type: project
+---
+
+# K230 建模计划（2026-12-05）
+
+**分层决策（已确认）**：遵循 `machine ⊃ board ⊃ soc` 契约。
+
+- **SoC = `k230`**：芯片级单元与地址映射（CPU0/CPU1、PLIC、CLINT、KPU、
+  AI2D、PDMA/SDMA、SRAM），不含板卡器件型号。
+- **Board = `canmv-k230`**：CanMV-K230 V1.x 实体板（LPDDR3 512MB、TF、
+  OSPI NOR、双调试 UART、USB、以太网、OV5647/HDMI、PMU/RTC、启动 strap）。
+- **Machine = `canmv-k230`**：与 board 同名；`machine.toml` 引用
+  `board.toml`，持有 firmware/OpenSBI、kernel、initrd、DTB、bootargs 与
+  启动介质。
+
+即：**machine 引用 board，board 引用 SoC；machine 与 board 同名同身份但
+仍是两层，`k230` 只作为芯片名出现在 SoC 层。**
+
+## 1. 目标与非目标
+
+**目标**
+
+- 功能：CanMV-K230 / K230 SDK 镜像能启动（CPU0 Linux + CPU1 RT-Smart），
+  能加载 kmodel 并在 KPU 上完成一次推理（分类/人脸检测），能通过
+  sharefs/IPCM 在大小核间交换文件与消息。
+- 性能：KPU/AI2D/DRAM 给出 L1 分析式延迟/带宽，校准到 datasheet 典型
+  FPS；CPU 保持功能级/宽松时序。
+- 证据：`fast/balanced/accurate` 预设、JSON+Markdown 报告、可复现假设。
+
+**非目标（首期）**
+
+- CPU/KPU 周期精确、完整缓存一致性、功耗/热/电气模型；
+- VICAP/ISP/DSI/DPU(Depth)/GPU/codec/audio 全量媒体链路；
+- 完整 RVV 1.0（K3 用全 KPU offload + AI2D 绕开，K4 再补）；
+- K230D-Zero/DEMO BOARD 等其它板卡（board 层可后续替换）。
+
+## 2. 目录与分层
+
+```text
+platforms/reference/embedded/canmv-k230/
+├── machine.toml        # name = "canmv-k230"; board = "board.toml"
+├── board.toml          # name = "canmv-k230"; soc = "soc/k230.toml"
+└── soc/
+    ├── k230.toml       # name = "k230"; CPU0/CPU1、PLIC、CLINT、KPU、AI2D、PDMA、SRAM
+    ├── k230.dts
+    └── k230.dtb
+```
+
+| 层 | 归属 | 内容 |
+|---|---|---|
+| SoC `k230` | 芯片 | CPU0/CPU1 C908、PLIC 208、CLINT、KPU、AI2D、PDMA/SDMA、2MB 共享 SRAM + 2MB KPU SRAM、芯片地址映射、CPU profile/ISA、SoC DTS |
+| Board `canmv-k230` | 板卡 | DRAM（LPDDR3 512MB）、OSPI NOR、TF/SD、UART0/1、USB0/1、以太网、OV5647/DSI/HDMI、PMU/RTC、GPIO/I2C/PWM/ADC、启动 strap、板级窗口与 board DTS |
+| Machine `canmv-k230` | 可启动组合 | `board` 引用、OpenSBI/firmware、kernel、initrd、DTB、bootargs、启动介质（TF）、场景默认值 |
+
+**迁移**：现有 `platforms/reference/embedded/k230/` 是占位（machine 名
+`k230`、通用 virt board、`soc/c908-full`），迁到 `canmv-k230/`；`k230`
+只保留为 SoC/CPU 配置档概念。同步更新 boot matrix、实例 profile 与文档中的
+`k230/machine.toml` 引用。实例建议 `env/instances/canmv-k230/`（实例名与
+machine 一致）。
+
+## 3. 模型清单
+
+| 模块 | K230 能力 | RhetSim 模型 | 层 | 保真 | 阶段 |
+|---|---|---|---|---|---|
+| CPU0 | C908 800MHz，rv64gcb | `rhetsim-cpu-riscv` 新 profile | SoC | L0/L1 | K1 |
+| CPU1 | C908 1.6GHz + RVV1.0 | 同上；RVV 仅声明/桩，K4 子集 | SoC | L0/L1 | K1/K4 |
+| CLINT | 定时器/IPI | 复用 `rhetsim-intc-clint` | SoC | L0 | K1 |
+| PLIC | 208 源 | 复用 `rhetsim-intc-plic`（扩到 208） | SoC | L0 | K1 |
+| KPU | INT8/INT16、稀疏、2MB SRAM | **新 `rhetsim-accel-kpu`** | SoC | L0+L1 | K3 |
+| AI2D | Resize/Crop/Affine/Pad/CSC/Shift | **新 `rhetsim-accel-ai2d`** | SoC | L0+L1 | K3 |
+| PDMA/SDMA | 8/4 通道 | 新 DMA 引擎（描述符+DMA+IRQ） | SoC | L0/L1 | K1/K2 |
+| 共享/KPU SRAM | 2MB + 2MB | `rhetsim-mem-sram` 或专用 bank | SoC | L0 | K1/K3 |
+| DRAM | LPDDR3 512MB | `rhetsim-mem-dram` + 带宽/延迟 timing | Board | L0/L1 | K1 |
+| OSPI NOR | 32MB 级 | Flash 块设备 | Board | L0 | K2 |
+| TF/SD | TF 启动/数据 | 块设备/镜像 | Board | L0 | K1/K2 |
+| UART0/1 | 双调试串口 | 复用 `rhetsim-io-uart` | Board | L0 | K1 |
+| USB0/1 | USB2.0 OTG | 功能模型（按需） | Board | L0 | K4 |
+| 以太网 | 100M/1000M | 功能模型（按需） | Board | L0 | K4 |
+| 摄像头/显示 | OV5647/DSI/HDMI | 功能占位（图片输入优先） | Board | L0 | K4 |
+| PMU/RTC/GPIO/I2C/PWM/ADC | 低速外设 | 简单功能模型 | Board | L0 | K1/K4 |
+| IPCM/mailbox | 大小核共享内存+邮箱 | 新小模型 | SoC/Board | L0 | K2 |
+| 解压单元 | GZIP ≥400MB/s | 功能加速器（启动镜像） | SoC | L0 | K2 |
+| DPU(Depth)/GPU/codec/audio/FFT/SHA | 可选加速器 | 按需增量 | SoC | L0 | K4 |
+
+> 注意：K230 的 KPU 与现有 `rhetsim-accel-npu` 不是同一 ABI；新建
+> `rhetsim-accel-kpu`，复用 NPU 的 GEMM/softmax 内核与 timing 模式，但
+> 不复用其自定义 MMIO ABI。K230 的 “DPU” 是深度引擎，与平台里的
+> “DPU=数据处理单元” 命名区分。
+
+## 4. 接口建模
+
+### 4.1 内存/寄存器
+
+- K230 SDK 默认 512MB 布局（物理地址）：PARAM 0x0、IPCM 0x0010_0000、
+  RT-Smart 0x0020_0000、Linux 0x0800_0000、MMZ 0x1000_0000、
+  AI_MODEL 0x1FC0_0000；CLINT 0x0200_0000、PLIC 0x0C00_0000。
+- **DRAM 基址待 K0 从 K230 DTS/U-Boot 确认**（SDK 配置看起来从 0x0 起，
+  而现有参考板用 0x8000_0000；board.toml 必须用真实值）。
+- UART/KPU/AI2D/PDMA/IPCM 的基址与中断号从 `k230_sdk` 驱动/头文件确认。
+
+### 4.2 CPU 与契约
+
+- CPU0：rv64gcb，最高 800MHz；CPU1：RVV1.0（128-bit），最高 1.6GHz。
+- **契约缺口**：当前 SoC 校验假定所有 `cpu_type` 与单一 `cpu_profile`
+  一致；K230 大小核不同。K1 先用同构 `c908`（两核同 ISA）满足现有契约，
+  K4 再扩展 per-CPU profile/RVV，或提前扩展 `cpu_profile` 为列表。
+- 频率是 timing 元数据（L1），不影响功能；SoC 层声明，machine 的 DTB
+  `riscv,isa` 必须与 SoC 声明一致。
+
+### 4.3 KPU / AI2D
+
+K0 spike 决定路线：
+
+- **A. 官方寄存器/命令队列/DMA/IRQ 模型**：最真实，工作量最大；
+- **B. nncase runtime shim/hypercall**：最快，但偏离硬件；
+- **C. 混合**：官方 MMIO/DMA 框架 + 功能内核（推荐先按 A 调研，再落 C）。
+
+统一对外接口：kmodel 加载、tensor 描述/内存、命令提交、完成/中断、
+性能计数器。AI2D 按 runtime 的配置寄存器/指令建模，功能覆盖
+resize/crop/pad/affine/CSC/shift。
+
+### 4.4 双系统与启动
+
+- 启动介质：TF/SD（CanMV-K230）；K1 可先直接加载 kernel/initrd，K2
+  再模型 SPL/U-Boot/OpenSBI/压缩镜像/分区。
+- 双系统：CPU0 Linux、CPU1 RT-Smart；IPCM 共享内存 + mailbox IPI；
+  sharefs 由 guest 协议实现，模拟器提供共享内存和块设备。
+- 中断：KPU/AI2D/PDMA/UART 走 PLIC；大小核 IPI 走 CLINT/mailbox。
+
+## 5. 保真与性能模型
+
+- **L0**：所有启动/推理路径功能正确。
+- **L1 分析式**：
+  - KPU：MAC 阵列利用率、INT8/INT16、SRAM/DDR 带宽、DMA 延迟、队列深度；
+    用 datasheet 的 ResNet50 ≥85fps、MobileNetV2 ≥670fps、YOLOv5S ≥38fps
+    校准，报告校准误差。
+  - AI2D：像素/周期 + 内存带宽；DRAM：3200Mbps 双通道/延迟。
+- **L2/L3**：CPU/总线按需，不做全周期精确。
+- 报告沿用 N4/D4：`fast/balanced/accurate`、JSON+Markdown、确定性 digest。
+
+## 6. 阶段与验收
+
+### K0 可行性 spike（1–2 周）
+
+- 固定 `kendryte/k230_sdk`；研究 KPU 驱动、nncase runtime、kmodel、
+  AI2D 配置、启动镜像/内存 map、RT-Smart sharefs/IPCM。
+- 产出 `k230-kpu-spike.md`：接口清单、路线 A/B/C 结论、go/no-go。
+- **出口**：确定 K3 第一模型与 KPU 建模路线。
+
+### K1 双核最小平台（3–4 周）
+
+- `canmv-k230` machine/board/soc 落地：CPU0/CPU1、512MB DRAM、PLIC 208、
+  CLINT、双 UART、PDMA、TF、SRAM；boot Linux 于 CPU0 + CPU1 桩。
+- 验收：`test k230` 双核启动、两路串口、内存 map；boot matrix 加入
+  `canmv-k230` 双核签名。
+
+### K2 K230 SDK 镜像启动（3–4 周）
+
+- TF 镜像/分区、SPL/U-Boot/OpenSBI、解压、RT-Smart、IPCM/mailbox/sharefs。
+- 验收：官方 `sysimage-sdcard.img` 启动到两个控制台，sharefs 双向可见。
+
+### K3 AI2D + KPU（4–6 周）
+
+- 按 K0 实现 KPU/AI2D；跑通 `main.elf + .kmodel`（图片输入，先分类/
+  人脸检测）；L1 性能报告。
+- 验收：与 nncase PC Simulator 在量化误差内一致；`test k230-ai` 输出
+  JSON/Markdown。
+
+### K4 可选增强
+
+- RVV 1.0 子集、VICAP/ISP/DSI、DPU(Depth)/GPU/codec/audio、
+  K230D-Zero/DEMO BOARD、功耗/DVFS。
+
+## 7. 验证与证据
+
+- 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。
+- 平台：boot matrix `canmv-k230`；`test k230`（双核）、`test k230-ai`
+  （推理）；全量 closeout 纳入 P2 门禁。
+- 功能：kmodel 输出与 PC Simulator 对齐；sharefs 双向。
+- 性能：延迟分解可复算；典型网络 FPS 与 datasheet 同量级；确定性报告。
+- checker：DMA 越界/对齐、KPU tensor 范围等基础规则。
+
+## 8. 风险
+
+1. **KPU ABI 不公开**：公开文档无寄存器级接口；需从 SDK 源码/驱动反推，
+   nncase runtime 可能依赖精确行为。K0 先行；K3 先用功能模型 + PC 对齐。
+2. **RT-Smart 不熟悉**：K1 先用桩/双 Linux，K2 再换真实 RT-Smart。
+3. **RVV 缺失**：K3 选全 KPU offload + AI2D 的模型，RVV 推 K4。
+4. **媒体链路**：K3 用图片输入，摄像头/显示 K4。
+5. **启动镜像/分区复杂**：K2 按 SDK 配置逐步替换。
+6. **契约缺口**：异构 CPU profile、DRAM 基址、PLIC 208 源需要扩展。
+7. **许可**：K230 SDK/nncase 的再分发条款需在集成/发布前确认；官方镜像
+   与 kmodel 作为用户提供/下载资源，不提交仓库。
+
+## 9. 待确认
+
+1. KPU 路线：K0 调研后定（推荐）还是直接 runtime shim？
+2. 首期是否要求真实 RT-Smart：K1 桩/双 Linux（推荐）→ K2 官方。
+3. RVV：K1 不做（推荐），K4 补？
+4. 资产：官方镜像/kmodels 作为外部资源，还是自建最小镜像？
+5. 实例名：`env/instances/canmv-k230/`（推荐，与 machine 一致）。
+
+## 相关
+
+- [[k230-reference]] — K230 文档学习笔记
+- [[platform-support-plan]] — K230 经典板定位
+- [[p1-dev-plan]] — NPU 锚点与 k230 参考
+- [[npu-abi]] — 现有 NPU ABI（自定义，非 KPU 兼容）
+- [[hetero-riscv-soc]] — 现有 RISC-V SoC/PCIe 设备模型
