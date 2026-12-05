@@ -291,8 +291,17 @@ machine 一致）。
   `TraceCategory::Mmio`。guest 探针 `software/k230-ai/probe` 经
   `--romfs` 打入自建 RT-Smart，`test k230-probe` 验证 `/dev/mem` 映射、
   KPU handshake（IRQ 189）、AI2D 触发（IRQ 191）与 L2/SRAM 可写。
-  Realizer 集成测试覆盖总线/IRQ 装配。K3.1 的闭源 32 位 ISA 闭环与
-  解释器、K3.2 的 AI2D 像素流水线仍待实现。
+  Realizer 集成测试覆盖总线/IRQ 装配。
+- **进展（2026-12-05，K3.1 ISA 编码闭环）**：从 nncase 2.10.0 的
+  `Nncase.Modules.K230.dll` 反编译源码提取完整编码表：48 个 opcode、
+  97 个编码类，16/32 位混合、7 位 opcode、字段 LSB-first、
+  `funct3/4/5` selector；伪指令 `LoadImm`/`LoadDdrAddr` 在汇编期展开。
+  新增 `components/accel/rhetsim-accel-kpu/src/isa.rs`（表 + `decode()`）
+  与 `kpu-disasm` 工具；toy kmodel 340/340、官方 `test.kmodel` 31 函数
+  43547 条全部解码（0 unknown），与 nncase `dump_asm` 的 `.sc` 汇编
+  清单逐操作数 340/340 一致；97 条穷举往返单测保证每个 selector 可达。
+  解释器（标量/CCR/MMU/DM/PU/MFU/END/INTR）与 K3.2 的 AI2D 像素
+  流水线仍待实现。详见 [[k230-kpu-isa]]。
 
 ### K4 可选增强
 

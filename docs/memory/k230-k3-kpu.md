@@ -71,11 +71,12 @@ metadata:
 
 ## 下一步（K3.1/K3.2）
 
-- K3.1：闭源 32 位内部 ISA 的编码闭环（`.sc` C-model/`compile.text.asm`/
-  gmodel dump），实现解释器子集；官方 demo 不是推理 harness，需用
-  still-image app。
+- K3.1：闭源 32 位内部 ISA 的编码闭环已完成（97 个编码类、`kpu-disasm`、
+  与 `.sc` 逐操作数一致，见 [[k230-kpu-isa]]）；下一步实现解释器
+  （标量/CCR/MMU/DM/PU/MFU/END/INTR），官方 demo 不是推理 harness，
+  需用 still-image app。
 - K3.2：AI2D 像素流水线（bilinear half-pixel + constant pad 优先）。
 - 验收：`test k230-ai` 与 nncase K230 x86 模拟器输出对齐。
 
 相关：[[k230-kpu-spike]]、[[k230-rvv]]、[[k230-official-rt]]、
-[[k230-modeling-plan]]。
+[[k230-kpu-isa]]、[[k230-modeling-plan]]。
