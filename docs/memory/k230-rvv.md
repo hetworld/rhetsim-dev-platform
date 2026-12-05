@@ -111,10 +111,14 @@ metadata:
   `mstatus.VS != 0` 时记录——VS=Off 的向量 trap 是内核懒使能信号，重试
   仍会再 trap 并记录。
 - **基线结果（硬化后构建）**：`k230-ai` 执行 21 个唯一向量编码、0 trap；
-  `k230-official-rt` 18 个编码，唯一 TRAP 是 `0x003073d7`（vsetvli）在
+  `k230-official-rt` 18 行 census，唯一 TRAP 是 `0x003073d7`（vsetvli）在
   VS=Off 时的懒使能信号。census 文件 SHA-256：
   ai `1619e8e8fe334717d695a65c16d59c440fdc44c714001d0d3a50a477f7d797ca`，
   official `49d6c4c11f9e8927155fb01faf1dc5655f01a02f48095b40df4fc1852a7d5acf`。
+- **最终构建（含 K4.2 与 trap 过滤）**：`k230-ai` 21 HIT/0 TRAP（SHA
+  `1619e8e8…d797ca`）；`k230-official-rt` 17 HIT/0 TRAP（SHA
+  `989392f3c0915d28535cb031b7abae8aa229d4f463a2be17314f18d06d135a70`）。
+  四个平台测试 `k230`/`k230-rtos`/`k230-official-rt`/`k230-ai` 全部 PASS。
 - **静默误译（已修）**：旧实现按 funct6 单独分派，导致 FP 向量
   （OPFVV/OPFVF, funct3 1/5）被当整数执行（vfadd→vadd、vmfeq→vmseq 等）、
   定点 vaadd/vasub（0x09–0x0B, f3 2/6）被当逻辑运算、vnsrl.wv/wx 被当

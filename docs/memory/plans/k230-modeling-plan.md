@@ -372,8 +372,9 @@ machine 一致）。
     `rv64imac`/`rv64imafdcv`。
   - K4.1：`RHETSIM_RVV_CENSUS` 编码 census；先测基线再硬化，修掉 FP 向量
     误当整数、定点误当逻辑、vnsrl 误当 vncvt、`vl=0` 不 trap、跨步 segment
-    静默降级等静默误译。基线：`k230-ai` 21 编码/0 trap，
-    `k230-official-rt` 18 编码/仅有 VS=Off 的懒使能 trap。
+    静默降级等静默误译。最终构建：`k230-ai` 21 编码/0 trap，
+    `k230-official-rt` 17 编码/0 trap（基线中的唯一 trap 是 VS=Off 的
+    懒使能信号，已由 census 过滤）。
   - K4.2：补全 whole-register NREG/vlm/vsm、zext/sext、viota/gather/slide、
     div/rem、indexed load/store、跨步 segment、宽化整数；FP 向量、
     vwmulsu、vnsra/vnclip、SEW=64 宽化等显式 trap 留待后续。
