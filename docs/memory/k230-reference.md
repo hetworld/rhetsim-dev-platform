@@ -4,7 +4,7 @@ description: "K230 平台学习笔记：双 C908 大小核、KPU/AI2D/DPU、512M
 metadata:
   node_type: memory
   type: reference
-  modified: 2026-12-06T10:00:00+08:00
+  modified: 2026-12-06T10:40:00+08:00
 ---
 
 # K230 平台学习笔记
@@ -113,6 +113,36 @@ RTT/Linux/MMZ/AI model/face/散斑分区）。
 - 大核 RT-Smart 启动后默认跑人脸检测 demo（可注释 `init.sh` 关闭）；
   大小核通过 **sharefs** 共享文件系统、IPCM 共享内存通信。
 - RVV：大核 RT-Smart 上可用；nncase/OpenCV/OpenBLAS 有 RVV 优化路径。
+
+### 5.1 硬件设计要点（Hardware Design Guide）
+
+- **时钟/复位**：主时钟 24MHz、RTC 32.768kHz，均 20ppm/1.8V；可用无源或
+  有源晶振。硬件复位 RSTN 低有效，按键复位建议 100nF 去抖。
+- **启动方式**：BOOT0/BOOT1 选择：00=NOR FLASH、10=NAND FLASH、
+  01=MMC0、11=MMC1；四种都失败时回退 USB/UART 启动。K230/K230D 相同。
+  JTAG 只支持平头哥 CKLink。
+- **DDR**：K230 外置 LPDDR3/LPDDR4，2 rank，16/32-bit；K230D 封装内
+  1Gb LPDDR4。已验证 4/8/16Gb 颗粒（南亚、华邦、三星、钰创、晶存、兆易、
+  佰维等）；VREF/校准电阻（DDR_ZN 240Ω）按参考设计。
+- **Flash**：OSPI 4/8-bit NOR（DDR200/SDR166）；QSPI 1/2/4-bit NAND/NOR
+  （SDR100）。QSPI 与 OSPI 的 CS/CLK/D0-D3 管脚复用。
+- **MMC**：MMC0 支持 eMMC5.0（8/4/1-bit、HS200）和 SDIO3.0（3.3/1.8V
+  切换）；MMC1 仅用于 SD/TF 卡（SDIO3.0、4/1-bit、SDR104）。
+- **USB**：2×USB2.0 OTG（Host 480/12/1.5Mbps、Device 480/12Mbps）；
+  VBUS 需串 30kΩ 到 5V，TXRTUNE 接 200Ω 到地，USB_ID 决定 Host/Slave。
+- **音频**：1×I2S（2 入 2 出，8–384kHz），4 路 PDM 输入（8–384kHz），
+  2×DAC + 2×ADC 模拟接口。
+- **视频**：MIPI DSI 1/2/4 lane，最高 1.5Gbps；MIPI CSI 最多 3 路
+  （3×2-lane 或 1×4 + 1×2-lane），最高 1.5Gbps。
+- **低速外设**：5×I2C（主模式、7/10-bit、最高 3.4Mbps）、5×UART
+  （2/4 线、RS485、最高 3.125Mbps）、6×PWM、3×MCLK、6×ADC
+  （11-bit 有效、≥1MS/s、0–1.8V）、PMU 6 入 2 出（含 RTC/长按/边沿计数）。
+- **电源/时序**：0.8V CORE/CPU/KPU/DDR_CORE，1.1V DDR IO，1.8V/3.3V IO，
+  3.3V/1.8V USB，0.8/1.8V MIPI 等。上电顺序要求 VDD0P8_CORE 早于
+  1.8V/3.3V IO，AVDD0P8_MIPI 早于 AVDD1P8_MIPI，RTC 不晚于 LDO；
+  CPU/KPU 支持 DVFS（0.7/0.8/0.9/1.0V，DDR retention 0.48V）。
+- **PCB**：DDR 走线/去耦、USB2.0、MIPI 差分阻抗与 ESD 按参考设计；
+  本指南主要是原理图/PCB 建议，具体引脚见单独的 `K230_PINOUT` 文档。
 
 ## 6. 对 RhetSim 的映射与缺口
 
