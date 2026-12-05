@@ -201,6 +201,19 @@ machine 一致）。
   按 CPU profile 掩码；M-mode idle 启发式只在 WFI 时停止，避免大 DTB
   扫描被误判为卡死。下一步：SDHCI/DW-MSHC + 块设备、K230 clock/PLL
   桩，然后走 BootROM/SPL/U-Boot 完整链路。
+- **进展（2026-12-05，K2a 完成）**：新增 SDHCI/DW-MSHC 主机模型
+  `rhetsim-io-sdhci`（SDHCI 3.0 寄存器、PIO、SD 卡），CLI `--sd-image`
+  以 MemoryDisk 挂载官方 513 MiB TF 镜像；官方 Linux 5.10.4 以 rw 挂载
+  `/dev/mmcblk0p3` 的 ext4 rootfs，运行 `/sbin/init` 与 Buildroot rcS，
+  到达 `canaan login:`。过程中补齐三个兼容点：R2（136-bit）响应按
+  `sdhci_read_rsp_136()` 的移位做逆变换，CSD 容量按镜像扇区数生成；
+  卡的写保护位按 `sdhci_check_ro()` 的语义置位（bit 19 = 可写），否则
+  rootfs 只能只读挂载；K230 TRNG 模型 `rhetsim-io-rng`（读 0x2a0）配合
+  bootargs `rng_core.default_quality=1024` 让 hwrng 线程为 CRNG 供熵，
+  否则 ssh-keygen 的 getrandom() 无超时阻塞；16550 的 MCR 回环位反射到
+  MSR（`MCR_LOOP|0x0A` → `MSR=0x90`），否则 5.10 的 8250 autoconfig 把
+  DW 串口判为 `PORT_UNKNOWN`，ttyS0 控制台不注册、getty 无法启动。
+  `test k230-image` 覆盖该链路。下一步：K2b（RT-Smart、IPCM/sharefs）。
 
 ### K3 AI2D + KPU（4–6 周）
 

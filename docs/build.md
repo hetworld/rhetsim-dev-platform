@@ -262,16 +262,31 @@ the SBI timer unprogrammed and stalls any `sleep`. The simulator also keeps
 virtual time moving when an already-pending interrupt wakes WFI, so a parked
 secondary hart cannot freeze the clock.
 
+The K2a official-image boot is driven by `scripts/build-k230-image.sh` +
+`scripts/tests/k230-image.sh`: the former caches a boot bundle from the
+official SD image's firmware head, legacy multi-uImage payload, Linux 5.10
+Image and DTB and rewrites the DTB bootargs; the latter boots it with the
+full SD image attached to the SDHCI model. The machine also models the K230
+TRNG (`rhetsim-io-rng` at `0x91213000`, data register `0x2a0`); the bootargs
+pass `rng_core.default_quality=1024` so the hwrng core seeds the CRNG,
+otherwise `ssh-keygen` blocks in `getrandom()`. The 16550 model reflects MCR
+loopback bits into MSR, which the vendor 5.10 8250 autoconfig needs to detect
+the DesignWare ports as real UARTs; without it `ttyS0` is never registered
+as a console and getty cannot start.
+
 ```bash
 ./run.sh create canmv-k230
 ./run.sh build  canmv-k230
 ./run.sh start  canmv-k230 --batch --steps 300000000
-./run.sh test k230                         # OpenSBI 2 harts, PLIC 208, ttyS0/1, init markers
+./run.sh test k230                         # OpenSBI 2 harts, PLIC 223, ttyS0/1, init markers
+./run.sh test k230-image                   # official image to the Buildroot login
 ```
 
-`test k230` boots the instance and checks the OpenSBI banner, the 208-source
-PLIC with four contexts, `ttyS0`/`ttyS1`, the Linux memory map, and the
-`RHETSIM_INIT_*` markers.
+`test k230` boots the instance and checks the OpenSBI banner, the 223-source
+PLIC (208 external sources) with four contexts, `ttyS0`/`ttyS1`, the Linux
+memory map, and the `RHETSIM_INIT_*` markers. `test k230-image` extracts the
+official image bundle and checks the Linux 5.10.4 boot, the SDHCI host, the
+`mmcblk0p3` ext4 mount, `/sbin/init` and the `canaan login:` prompt.
 
 Simulator validation:
 
