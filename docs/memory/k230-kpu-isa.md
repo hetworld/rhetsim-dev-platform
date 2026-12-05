@@ -260,9 +260,10 @@ metadata:
   产出检查点，是 K3.1 逐阶段对账的 oracle。
 - 已实现：`src/vm.rs` 解释标量/控制/配置子集（ALU、分支、JAL/JALR、
   bank 化 load/store、CCR/SS/MMU、`END`/`INTR`/fence、`L2_LOAD`/
-  `L2_STORE`/`L2_LOAD_W`），故障集合 `Memory/UnknownInstruction/
-  Unsupported/DivideByZero/L2OutOfRange`；21 个单测覆盖循环、符号/
-  无符号比较、链接、除零、步数上限、PC 越界、float16 转换与 L2 读写。
+  `L2_STORE`/`L2_LOAD_W`、`MFU_ACT1_*` 量化激活），故障集合
+  `Memory/UnknownInstruction/Unsupported/DivideByZero/L2OutOfRange`；
+  22 个单测覆盖循环、符号/无符号比较、链接、除零、步数上限、PC 越界、
+  float16 转换、L2 读写与逐通道 linefit 量化。
 
 ## 内部内存与 L2 指令语义
 
@@ -293,6 +294,35 @@ metadata:
   L2 的 6144 字节、前 47 条指令（首个 `L2_LOAD_W`）后 L2 的 48 字节
   与厂商 C-model **逐字节一致**。`kpu-vm-run` 支持
   `--l2-image ADDR:PATH` 预载 bank0 与 `--dump-l2`/`--dump-ddr`。
+
+## MFU_ACT1（逐通道分段线性量化）
+
+- 配置：`MFU_ACT1_CONF_STRIDE/SRC1/SRC2/DEST/DEQ/QUANT/CONF` 写入
+  MeshNet 单例；本模型使用 `DEST(rlen, rshape)`、`QUANT(quant_type,
+  rshift_bits)`、`DEQ(sid, quant_type)` 与 `CONF(funct4, is_by_channel,
+  is_16_segments)`。`MFU_ACT1_COMPUTE(raddr_d1, raddr_s1, raddr_s2,
+  raddr_arg)` 的四个操作数按 `vpshufd 0xc9` 重排为 (src1, src2, dst,
+  arg) 存入单例 +0x106c..+0x1078。
+- arg 是逐通道参数块，每通道 7 个 fp16，共 14 字节：
+  `[threshold, slope_lo, slope_hi, intercept_lo, intercept_hi,
+  clamp_min, clamp_max]`。通道号对连续 NCHW 张量为
+  `(i / (h*w)) % c`；`is_by_channel=0` 时用块 0。厂商 C-model 由
+  `act1_linefit(ptr, out, arg_addr, bank, channel, quant_type)` 按
+  `base = channel * 14` 读取（`a5` 即通道号）。
+- 计算（每个元素）：
+  `y = fp16(fp16(x * slope + intercept) * 2^shift)`（乘法/加法/移位
+  每一步都回舍到 fp16，`shift` 来自 `QUANT.rshift_bits`；C-model 的
+  `fp16_2exp_shift` 在 shift=0 时为恒等），再 clamp 到
+  `[clamp_min, clamp_max]`，最后按 RNE 取整并 clamp 到 `[0,255]`
+  写成 u8。
+- 验证：toy 第一条 `MFU_ACT1_COMPUTE`（输入 fp16 0x10000000 →
+  目标 u8 0x10002000，3072 元素）的输出与厂商 C-model **3072/3072
+  字节一致**；用 numpy 复刻同一公式也完全一致。`funct4=mul`、DEQ
+  非 disable、`is_16_segments` 与非 u8 量化暂返回 `Unsupported`。
+- 调试技巧：在 `MfuAct1ComputeInstruction::operation` 断点后
+  `finish`，再 dump 16 个 bank；`bank1+0x2000` 即目标输出。用输入
+  DDR 的 f32 张量与 arg（DDR 0x3000，经 `L2_LOAD_W` 进 bank6）
+  做受控实验可快速拟合公式。
 
 ## 下一步（K3.1 计算语义）
 
