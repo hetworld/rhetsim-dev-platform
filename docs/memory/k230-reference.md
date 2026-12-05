@@ -164,6 +164,52 @@ RTT/Linux/MMZ/AI model/face/散斑分区）。
 - 与 CanMV-K230/K230D-Zero 的区别：DEMO BOARD 是 512MB LPDDR3 + 4GB
   eMMC + 32MB OSPI NOR 的完整评估板；K230D-Zero 为 128MB 集成 DDR。
 
+### 5.3 CanMV K230 教程流程
+
+**快速上手**
+1. 套件：CanMV-K230 主板、OV5647 摄像头、Type-C 线；自备 TF 卡、HDMI
+   显示器、以太网。
+2. 串口：板载 CH342 USB 转串口，两路 115200 8N1——小核 Linux、大核
+   RT-Smart 各一路（Linux 下 `/dev/ttyACM0/1`）。
+3. 固件：下载 `sysimage-sdcard.img`（`k230_canmv_defconfig` 双系统或
+   `k230_canmv_only_rtt_defconfig` 单系统），用 dd/rufus 写 TF 卡。
+4. 启动：TF 卡插入、Type-C 供电，默认运行人脸检测 demo（摄像头 + HDMI）。
+
+**系统开发**
+- 环境：Ubuntu 20.04 或官方 Docker；SDK 来自 GitHub/Gitee `k230_sdk`。
+- 编译：`make prepare_sourcecode` 下载 toolchain/AI 包；`make CONF=
+  k230_canmv_defconfig`（不支持 `-j` 多进程）；产物
+  `output/.../images/sysimage-sdcard.img`。
+- 示例：`sample_vicap`（VICAP/ISP/显示，源码 `src/big/mpp/userapps/
+  sample/sample_vicap`）、`fastboot_app`（默认人脸检测）。
+
+**nncase → 板上推理**
+1. PC 安装 nncase + nncase-kpu（dotnet-7），版本需与板端 runtime 一致。
+2. 编译 ONNX/TFLite：`CompileOptions(target="k230")` + PTQ 量化
+   （uint8/int8/int16）→ `.kmodel`；可用 Python Simulator 在 PC 验证。
+3. 板上 C++：AI2D 做 Pad/Resize 等前处理，输出 tensor 直接作为 KPU
+   输入 tensor；`interpreter::load_model` + `hrt::create` 输入 tensor +
+   `run()`，最后 CPU 后处理。
+
+**端到端 AI 开发（以蔬菜分类为例）**
+1. 训练环境：Linux + GPU + Anaconda + Docker + dotnet；数据按分类目录
+   组织；`config.yaml` 设 image_size/mean/std/epochs、`deploy.chip=k230`；
+   `python3 main.py` 产出 `best.kmodel`、`labels.txt`。
+2. 镜像：Docker 拉 `ghcr.io/kendryte/k230_sdk`，编译 SDK 镜像并烧录。
+3. C++ 部署：`k230_code`（`ai_base` 封装 nncase 加载/输入/推理/输出，
+   `classification` 做前后处理，`utils`/`vi_vo` 辅助），`build_app.sh`
+   交叉编译出 `main.elf`。
+4. 传输与运行：小核用 tftp/scp 把 kmodel/labels/图片/ELF 放到
+   `/sharefs`（大小核共享目录），**在大核 RT-Smart 上执行 `main.elf`**；
+   文件拷贝在小核完成，推理在大核完成。
+
+**关键约束**
+- 小核 Linux（CPU0）+ 大核 RT-Smart（CPU1）；两路串口、sharefs、
+  IPCM 是双系统交互基础。
+- AI 推理链路：VICAP/ISP → AI2D → KPU → CPU/RVV 后处理 → VO；
+  摄像头/显示是 demo 的外设依赖。
+- 固件版本、nncase/nncase-kpu、板端 runtime 三者版本必须匹配。
+
 ## 6. 对 RhetSim 的映射与缺口
 
 **已有**：
