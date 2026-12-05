@@ -130,14 +130,6 @@ if [ -f "$kbuild/.config" ] && \
     resource_id="$overlay_id"
 fi
 
-# K230 K1: replace /init with the no-sleep marker variant (the vendor
-# little-core OpenSBI does not deliver the S-mode timer interrupt).
-if [ "$profile" = "canmv-k230" ]; then
-    k230_cpio="$("$ROOT/scripts/build-k230-initramfs.sh" --base "$cpio" | tail -n1)"
-    cpio="$k230_cpio"
-    resource_id="$(basename "$(dirname "$k230_cpio")")"
-fi
-
 # Platform manifest and DTB follow the instance's selected profile. A
 # reference profile stages the layered machine as a flat manifest so runs do
 # not depend on the simulator source tree.

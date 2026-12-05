@@ -7,7 +7,7 @@ worktrees = ["rhetsim"]
 [platform]
 # `canmv-k230` selects the simulator's reference machine
 # platforms/reference/embedded/canmv-k230/: the real K230 map (DRAM 0x0,
-# PLIC 0xF00000000, CLINT 0xF0400000, UART0/UART3). The build flattens
+# PLIC 0xF00000000, CLINT 0xF04000000, UART0/UART3). The build flattens
 # machine.toml to platform.toml and copies the SoC DTB to k230.dtb.
 profile = "canmv-k230"
 manifest = "platform.toml"

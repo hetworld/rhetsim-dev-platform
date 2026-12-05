@@ -234,7 +234,7 @@ the platform build follows `scripts/lib/x86.sh`: `RHETSIM_X86_KERNEL`, then
 `env/instances/canmv-k230/` defines the K1 board bring-up: the simulator
 machine `canmv-k230` layers the CanMV-K230 board over the `k230` SoC with two
 T-Head C908 harts, 512 MiB DRAM at `0x0`, a 223-source PLIC at `0xf00000000`
-and CLINT at `0xf0400000`, and UART0/UART3 at `0x91400000`/`0x91403000`. The
+and CLINT at `0xf04000000`, and UART0/UART3 at `0x91400000`/`0x91403000`. The
 definition selects `[platform] profile = "canmv-k230"`, which flattens
 `platforms/reference/embedded/canmv-k230/machine.toml` to `bin/platform.toml`
 and copies `soc/k230.dtb` to `bin/k230.dtb`.
@@ -246,14 +246,17 @@ rejects the K230 device tree during domain sanitization).
 kernel embedded at `0x08000000 + 0x200000`; the build installs it as
 `bin/fw_jump.bin`. The K230 SDK is not part of `./run.sh fetch` (it is a
 large vendor tree): place a v2.0 checkout at `repos/k230_sdk` or point
-`RHETSIM_K230_SDK` at it. Only `src/common/opensbi` is built. Linux runs on CPU0 with `maxcpus=1` because the vendor
-firmware has no usable HSM for SMP, so CPU1 remains in OpenSBI as the big-core
-stub; the DTB still describes both harts.
+`RHETSIM_K230_SDK` at it. Only `src/common/opensbi` is built. Linux runs on
+CPU0 with `maxcpus=1` because the vendor firmware has no usable HSM for SMP,
+so CPU1 remains in OpenSBI as the big-core stub; the DTB still describes both
+harts.
 
-K1 known limitation: the S-mode timer interrupt is not delivered under the
-vendor firmware, so the base init's `sleep 1` waits forever.
-`scripts/build-k230-initramfs.sh` overlays a simple `/init` that keeps the
-`RHETSIM_INIT_*` markers without sleeping and leaves the shell available.
+The K230 CLINT sits at `0xf04000000` (above 4 GiB), which the two-cell `soc`
+node encodes as `<0xf 0x04000000>`; the machine manifest must map the CLINT
+unit and its bus target at the same base. Mapping it at `0xf0400000` leaves
+the SBI timer unprogrammed and stalls any `sleep`. The simulator also keeps
+virtual time moving when an already-pending interrupt wakes WFI, so a parked
+secondary hart cannot freeze the clock.
 
 ```bash
 ./run.sh create canmv-k230

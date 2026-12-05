@@ -3,7 +3,7 @@
 K1 CanMV-K230 bring-up: the simulator's `canmv-k230` reference machine (the
 CanMV-K230 board over the `k230` SoC) with two T-Head C908 harts, 512 MiB
 DRAM at `0x0`, a PLIC at `0xf00000000` with 223 sources (external IDs
-16–223, 208 sources) and four M/S contexts, CLINT at `0xf0400000`, and
+16–223, 208 sources) and four M/S contexts, CLINT at `0xf04000000`, and
 UART0/UART3 at `0x91400000`/`0x91403000`.
 
 Linux boots on CPU0 through the vendor K230 SDK little-core OpenSBI; CPU1
@@ -36,12 +36,14 @@ harts for the topology checks.
 
 ## K1 limitations
 
-- The S-mode timer interrupt is not delivered under the vendor firmware, so
-  the base initramfs' `sleep 1` would wait forever. The build overlays a
-  simple `/init` that keeps the `RHETSIM_INIT_*` markers without sleeping.
 - No PDMA, TF/SD or SRAM models yet (K2); KPU/AI2D are K3.
 - `syscon-poweroff` cannot claim `pm_power_off` (SBI SRST owns it); this
   warning is harmless.
+
+The CLINT is at `0xF_0400_0000` (the DTB encodes it as
+`<0xf 0x04000000>` under two address cells). The machine manifest must use
+that same base; `0xF0400000` leaves the SBI timer unprogrammed and stalls any
+`sleep`.
 
 `test k230` checks the OpenSBI banner (`Platform HART Count: 2`), PLIC
 223/4 contexts, `ttyS0`/`ttyS1`, the Linux memory map, the interrupt

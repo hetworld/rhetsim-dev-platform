@@ -176,8 +176,12 @@ machine 一致）。
   已覆盖 OpenSBI 2 harts、PLIC 223/4 contexts、ttyS0/ttyS1、内存 map
   和 `RHETSIM_INIT_*` 标记。K1 未建模 PDMA/TF/SRAM（顺延 K2）；
   boot matrix 集成也推迟到 K2——K230 固件内嵌内核、initramfs 专用，
-  与现有矩阵的共用工件模型不同。已知限制：S-mode timer 中断未投递，
-  K1 initramfs 用无 sleep 的 `/init` 规避。
+  与现有矩阵的共用工件模型不同。K1 期间修正了三个问题：PLIC
+  `riscv,ndev` 用最大源 ID 223；CLINT 机器映射改为官方基址
+  `0xF_0400_0000`（原误用 `0xF0400000`，导致 SBI timer 从未触发）；
+  `idle_wait` 在“已有 pending IRQ”唤醒 WFI 时不再冻结虚拟时间，避免
+  停在 OpenSBI 的 CPU1（MSIP pending）阻塞 guest 的 `sleep`。修正后标准
+  initramfs 的 `sleep 1` 正常，timer 中断计数非零。
 
 ### K2 K230 SDK 镜像启动（3–4 周）
 
