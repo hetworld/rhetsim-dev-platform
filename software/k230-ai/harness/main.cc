@@ -1,0 +1,240 @@
+// K230 AI still-image harness (K3.3).
+//
+// Runs as an RT-Smart user program on the big core: loads the nncase K230
+// kmodel through the vendor runtime, feeds it a deterministic tensor (or
+// the AI2D output in the full path), runs the model and prints markers the
+// host test script uses to dump and compare the tensors.
+//
+// The runtime allocates shared tensors through the vendor MMZ API; the
+// harness replaces it with mmz_shim.c so the KPU sees the same physical
+// bytes the CPU writes.
+//
+// The input and output tensors are also copied into a fixed physical
+// scratch window (mmz_shim_scratch_base()) with a small header, so the
+// simulator's --dump-mem-bin can export them from a known address:
+//
+//   struct kai_header { u32 magic; u32 version; u32 count; u32 data_offset;
+//                       u32 total; u32 reserved[3]; };                // 32 B
+//   struct kai_record { u32 kind; u32 dtype; u32 bytes; u32 offset;
+//                       u32 rank; u32 reserved[3]; u32 dims[4]; };   // 48 B
+//
+// `offset` is relative to the scratch base; kind 0 = input, 1 = output.
+//
+// Markers (one per line):
+//   AI_BEGIN model=... bytes=... inputs=... outputs=...
+//   AI_IN  <i> dtype=... bytes=... phys=0x... hash=... shape=n,c,h,w
+//   AI_OUT <i> dtype=... bytes=... phys=0x... hash=... shape=n,c,h,w
+//   AI_BIN base=0x... total=... count=...
+//   AI_DONE
+//
+// The physical addresses are guest DDR addresses; the simulator's
+// --dump-mem-bin exports those regions for the host comparison.
+
+#include <gsl/gsl-lite.hpp>
+#include <nncase/runtime/interpreter.h>
+#include <nncase/runtime/runtime_tensor.h>
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <fstream>
+#include <vector>
+
+#include "mmz_shim.h"
+
+using namespace nncase;
+using namespace nncase::runtime;
+
+#define KAI_SCRATCH_MAGIC 0x3149414Bu /* "KAI1" */
+#define KAI_SCRATCH_VERSION 1u
+#define KAI_DATA_OFFSET 4096u
+#define KAI_MAX_RECORDS 64u
+
+struct kai_header {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t count;
+    uint32_t data_offset;
+    uint32_t total;
+    uint32_t reserved[3];
+};
+
+struct kai_record {
+    uint32_t kind;
+    uint32_t dtype;
+    uint32_t bytes;
+    uint32_t offset;
+    uint32_t rank;
+    uint32_t reserved[3];
+    uint32_t dims[4];
+};
+
+static uint32_t fnv1a(const uint8_t *data, size_t len) {
+    uint32_t hash = 2166136261u;
+    for (size_t i = 0; i < len; ++i) {
+        hash ^= data[i];
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+
+static void print_tensor(const char *tag, size_t index, typecode_t dtype,
+                         gsl::span<const size_t> shape, size_t bytes,
+                         unsigned long long phys, uint32_t hash) {
+    printf("AI_%s %zu dtype=%u bytes=%zu phys=0x%llx hash=%08x shape=", tag,
+           index, static_cast<unsigned>(dtype), bytes, phys, hash);
+    for (size_t i = 0; i < shape.size(); ++i)
+        printf("%s%zu", i ? "," : "", shape[i]);
+    printf("\n");
+}
+
+// Copy one tensor into the export scratch and record its descriptor.
+static bool scratch_put(std::vector<kai_record> &records, uint32_t &used,
+                        uint32_t kind, typecode_t dtype,
+                        gsl::span<const size_t> shape, gsl::span<gsl::byte> data,
+                        uint8_t *scratch) {
+    if (records.size() >= KAI_MAX_RECORDS) {
+        printf("AI_ERROR too many tensors\n");
+        return false;
+    }
+    kai_record record = {};
+    record.kind = kind;
+    record.dtype = static_cast<uint32_t>(dtype);
+    record.bytes = static_cast<uint32_t>(data.size());
+    record.rank = static_cast<uint32_t>(shape.size());
+    for (size_t i = 0; i < shape.size() && i < 4; ++i)
+        record.dims[i] = static_cast<uint32_t>(shape[i]);
+    if (used + record.bytes > mmz_shim_scratch_size() - KAI_DATA_OFFSET) {
+        printf("AI_ERROR scratch exhausted\n");
+        return false;
+    }
+    record.offset = used;
+    memcpy(scratch + KAI_DATA_OFFSET + used, data.data(), data.size());
+    used += record.bytes;
+    records.push_back(record);
+    return true;
+}
+
+int main(int argc, char **argv) {
+    const char *model_path = argc > 1 ? argv[1] : "/bin/test.kmodel";
+
+    // Load through the stream overload like the official K230 demo app:
+    // the runtime then reads the k230 module's text section into a shared
+    // (MMZ) buffer whose physical address the KPU can execute from.
+    std::ifstream model(model_path, std::ios::binary | std::ios::ate);
+    if (!model) {
+        printf("AI_ERROR open %s\n", model_path);
+        return 1;
+    }
+    auto model_size = static_cast<size_t>(model.tellg());
+    model.seekg(0);
+
+    interpreter interp;
+    auto loaded = interp.load_model(model);
+    if (!loaded.is_ok()) {
+        printf("AI_ERROR load_model\n");
+        return 1;
+    }
+    printf("AI_BEGIN model=%s bytes=%zu inputs=%zu outputs=%zu\n", model_path,
+           model_size, interp.inputs_size(), interp.outputs_size());
+
+    uint8_t *scratch = static_cast<uint8_t *>(mmz_shim_scratch_ptr());
+    if (!scratch) {
+        printf("AI_ERROR scratch map\n");
+        return 1;
+    }
+    std::vector<kai_record> records;
+    uint32_t used = 0;
+
+    for (size_t i = 0; i < interp.inputs_size(); ++i) {
+        auto desc = interp.input_desc(i);
+        auto shape = interp.input_shape(i);
+        auto created = hrt::create(desc.datatype, shape, hrt::pool_shared_first);
+        if (!created.is_ok()) {
+            printf("AI_ERROR create input %zu\n", i);
+            return 1;
+        }
+        auto tensor = created.unwrap();
+        auto mapped_result = hrt::map(tensor, map_access_t::map_write);
+        if (!mapped_result.is_ok()) {
+            printf("AI_ERROR map input %zu\n", i);
+            return 1;
+        }
+        auto mapped = std::move(mapped_result).unwrap();
+        auto span = mapped.buffer();
+        if (desc.datatype == dt_float32) {
+            float *values = reinterpret_cast<float *>(span.data());
+            size_t count = span.size() / sizeof(float);
+            for (size_t k = 0; k < count; ++k)
+                values[k] = static_cast<float>(static_cast<int>(k % 256) - 128) / 128.0f;
+        } else {
+            for (size_t k = 0; k < span.size(); ++k)
+                span[k] = static_cast<gsl::byte>((k * 7 + 3) & 0xff);
+        }
+        uint32_t hash =
+            fnv1a(reinterpret_cast<const uint8_t *>(span.data()), span.size());
+        unsigned long long phys = mmz_shim_phys(span.data());
+        print_tensor("IN", i, desc.datatype, shape, span.size(), phys, hash);
+        bool stored = scratch_put(records, used, 0, desc.datatype, shape, span, scratch);
+        auto unmapped = mapped.unmap();
+        (void)unmapped;
+        if (!stored)
+            return 1;
+        auto set = interp.input_tensor(i, tensor);
+        if (!set.is_ok()) {
+            printf("AI_ERROR set input %zu\n", i);
+            return 1;
+        }
+    }
+
+    auto ran = interp.run();
+    if (!ran.is_ok()) {
+        printf("AI_ERROR run\n");
+        return 1;
+    }
+
+    for (size_t i = 0; i < interp.outputs_size(); ++i) {
+        auto got = interp.output_tensor(i);
+        if (!got.is_ok()) {
+            printf("AI_ERROR output %zu\n", i);
+            return 1;
+        }
+        auto tensor = got.unwrap();
+        auto mapped_result = hrt::map(tensor, map_access_t::map_read);
+        if (!mapped_result.is_ok()) {
+            printf("AI_ERROR map output %zu\n", i);
+            return 1;
+        }
+        auto mapped = std::move(mapped_result).unwrap();
+        auto span = mapped.buffer();
+        uint32_t hash =
+            fnv1a(reinterpret_cast<const uint8_t *>(span.data()), span.size());
+        unsigned long long phys = mmz_shim_phys(span.data());
+        print_tensor("OUT", i, tensor.datatype(), tensor.shape(), span.size(),
+                     phys, hash);
+        bool stored =
+            scratch_put(records, used, 1, tensor.datatype(), tensor.shape(),
+                        span, scratch);
+        auto unmapped = mapped.unmap();
+        (void)unmapped;
+        if (!stored)
+            return 1;
+    }
+
+    kai_header header = {};
+    header.magic = KAI_SCRATCH_MAGIC;
+    header.version = KAI_SCRATCH_VERSION;
+    header.count = static_cast<uint32_t>(records.size());
+    header.data_offset = KAI_DATA_OFFSET;
+    header.total = KAI_DATA_OFFSET + used;
+    memcpy(scratch, &header, sizeof(header));
+    memcpy(scratch + sizeof(header), records.data(),
+           records.size() * sizeof(kai_record));
+    printf("AI_BIN base=0x%llx total=%u count=%zu\n", mmz_shim_scratch_base(),
+           header.total, records.size());
+
+    printf("AI_DONE\n");
+    return 0;
+}

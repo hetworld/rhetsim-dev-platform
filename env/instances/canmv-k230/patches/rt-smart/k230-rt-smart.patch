@@ -34,3 +34,16 @@
  #define TIMER_CLK_FREQ  (27000000)
  
  int tick_isr(void);
+--- a/rt-thread/components/drivers/misc/rt_dev_mem.c	2026-12-05 21:50:00.000000000 +0800
++++ b/rt-thread/components/drivers/misc/rt_dev_mem.c	2026-12-05 21:50:00.000000000 +0800
+@@ -46,7 +46,9 @@
+     offset = mmap_args->pgoffset << PAGE_OFFSET_BIT;
+     void *mmap_addr;
+ 
+-    mmap_addr = lwp_map_user_phy(lwp_self(), RT_NULL,
++    /* Honor a fixed virtual address so device-visible buffers can map at
++     * a VA whose low 32 bits equal their physical address. */
++    mmap_addr = lwp_map_user_phy(lwp_self(), mmap_args->addr,
+                                 (void *)(size_t)(mmap_args->pgoffset << PAGE_OFFSET_BIT),
+                                 mmap_args->length, cached);
+     mmap_args->ret = mmap_addr;

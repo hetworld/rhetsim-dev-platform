@@ -1,0 +1,260 @@
+#!/usr/bin/env bash
+# K3.3 CanMV-K230 AI still-image test.
+#
+# Boots the self-built RT-Smart firmware (CPU1) with the nncase runtime
+# harness in its romfs.  The init script runs /bin/harness.elf, which loads
+# /bin/test.kmodel through the vendor K230 runtime, feeds it a deterministic
+# uint8 input, runs inference through the modelled KPU and exports the input
+# and output tensors through the simulator's --dump-mem-bin.
+#
+# The host then compares the tensors against the vendor nncase 2.10.0 K230
+# simulator reference in software/k230-ai/reference/test.kmodel.gold.bin
+# (regenerate with gen_gold.py when the model changes):
+#   * the input must be byte-identical
+#   * every output must match in dtype/shape/size
+#   * float outputs: max abs diff <= tolerance and cosine >= 0.9999
+#
+# The report is written to logs/k230-ai/k230-ai-report.{json,md}.
+#
+# Modes:
+#   --handshake-only  run the K3.0 KPU/AI2D register probe test instead
+#   --kpu-only        (default) deterministic input straight into the model
+#   --full            AI2D + KPU path (requires K3.2; not implemented yet)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
+
+INSTANCE="canmv-k230"
+BUILD=1
+MODE="kpu-only"
+STEPS="${BOOT_STEPS:-12000000000}"
+BOOT_TIMEOUT="${BOOT_TIMEOUT:-1200}"
+IMAGE="${RHETSIM_K230_IMAGE:-$REPOS_DIR/k230-images/CanMV-K230_sdcard_v2.0_nncase_v2.10.0.img}"
+MAX_ABS_DIFF="${MAX_ABS_DIFF:-0.05}"
+MIN_COSINE="${MIN_COSINE:-0.9999}"
+GOLD="${RHETSIM_K230_AI_GOLD:-$ROOT/software/k230-ai/reference/test.kmodel.gold.bin}"
+
+usage() {
+    cat <<EOF
+usage: $0 [--instance NAME] [--no-build] [--steps N] [--timeout SEC]
+          [--image PATH] [--handshake-only|--kpu-only|--full]
+          [--max-abs-diff F] [--min-cosine F]
+EOF
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --instance) INSTANCE="$2"; shift 2 ;;
+        --instance=*) INSTANCE="${1#*=}"; shift ;;
+        --no-build) BUILD=0; shift ;;
+        --steps) STEPS="$2"; shift 2 ;;
+        --steps=*) STEPS="${1#*=}"; shift ;;
+        --timeout) BOOT_TIMEOUT="$2"; shift 2 ;;
+        --timeout=*) BOOT_TIMEOUT="${1#*=}"; shift ;;
+        --image) IMAGE="$2"; shift 2 ;;
+        --image=*) IMAGE="${1#*=}"; shift ;;
+        --handshake-only) MODE="handshake-only"; shift ;;
+        --kpu-only) MODE="kpu-only"; shift ;;
+        --full) MODE="full"; shift ;;
+        --max-abs-diff) MAX_ABS_DIFF="$2"; shift 2 ;;
+        --max-abs-diff=*) MAX_ABS_DIFF="${1#*=}"; shift ;;
+        --min-cosine) MIN_COSINE="$2"; shift 2 ;;
+        --min-cosine=*) MIN_COSINE="${1#*=}"; shift ;;
+        --help|-h) usage; exit 0 ;;
+        -*) die "unknown argument: $1 (try --help)" ;;
+        *) INSTANCE="$1"; shift ;;
+    esac
+done
+
+validate_instance_name "$INSTANCE"
+
+if [ "$MODE" = "handshake-only" ]; then
+    probe_args=(--instance "$INSTANCE" --steps "$STEPS" --timeout "$BOOT_TIMEOUT"
+        --image "$IMAGE")
+    if [ "$BUILD" -eq 0 ]; then
+        probe_args+=(--no-build)
+    fi
+    exec "$ROOT/scripts/tests/k230-probe.sh" "${probe_args[@]}"
+fi
+if [ "$MODE" = "full" ]; then
+    die "--full needs the K3.2 AI2D path; use --kpu-only for now"
+fi
+
+[ "$BUILD" -eq 1 ] && "$ROOT/run.sh" build "$INSTANCE"
+ws="$(instance_workspace "$INSTANCE")"
+require_dir "$ws"
+require_file "$ws/bin/rhetsim-cli"
+require_file "$ws/bin/platform.toml"
+require_file "$IMAGE"
+require_file "$GOLD"
+require_file "$GOLD.json"
+require_file "$ROOT/software/k230-ai/reference/compare.py"
+
+logdir="$ws/logs/k230-ai"
+mkdir -p "$logdir"
+linux_log="$logdir/k230-ai-linux.log"
+rt_log="$logdir/k230-ai-rt.log"
+runlog="$logdir/k230-ai-run.log"
+scratch="$logdir/k230-ai-scratch.bin"
+compare_json="$logdir/k230-ai-compare.json"
+report_json="$logdir/k230-ai-report.json"
+report_md="$logdir/k230-ai-report.md"
+
+log_msg() { printf '[k230-ai] %s\n' "$*"; }
+fail() {
+    printf '::error::%s\n' "$*" >&2
+    exit 1
+}
+marker() {
+    local name="$1" text="$2" file="$3"
+    if ! grep -aq -- "$text" "$file"; then
+        fail "missing $name marker '$text' in $file"
+    fi
+    log_msg "ok: $name"
+}
+
+log_msg "preparing the official Linux bundle"
+linux_bundle="$("$ROOT/scripts/build-k230-image.sh" --image "$IMAGE" | tail -n1)"
+for f in fw_payload.bin official-Image official-patched.dtb; do
+    require_file "$linux_bundle/$f"
+done
+
+log_msg "building the AI harness and the RT-Smart firmware romfs"
+harness_romfs="$("$ROOT/scripts/build-k230-ai-harness.sh" | tail -n1)"
+require_file "$harness_romfs/bin/harness.elf"
+require_file "$harness_romfs/bin/test.kmodel"
+require_file "$harness_romfs/bin/init.sh"
+rt_bundle="$("$ROOT/scripts/build-k230-rt-smart.sh" --romfs "$harness_romfs" | tail -n1)"
+require_file "$rt_bundle/fw_payload.bin"
+
+# The reference tensors are only valid for the exact kmodel they were
+# generated from; refuse to compare across model changes silently.
+staged_model_sha="$(sha256sum "$harness_romfs/bin/test.kmodel" | awk '{print $1}')"
+gold_model_sha="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["model_sha256"])' "$GOLD.json")"
+if [ "$staged_model_sha" != "$gold_model_sha" ]; then
+    fail "staged kmodel $staged_model_sha does not match the gold reference ($gold_model_sha)"
+fi
+log_msg "kmodel matches the gold reference ($gold_model_sha)"
+
+rm -f "$scratch"
+log_msg "booting Linux (CPU0) and the AI harness firmware (CPU1) steps=$STEPS"
+set +e
+RHETSIM_FIRMWARE="$linux_bundle/fw_payload.bin" \
+RHETSIM_KERNEL="$linux_bundle/official-Image" \
+RHETSIM_DTB="$linux_bundle/official-patched.dtb" \
+RHETSIM_INITRD= \
+    timeout "$BOOT_TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
+    --batch --steps "$STEPS" --sd-image "$IMAGE" \
+    --big-core-firmware "$rt_bundle/fw_payload.bin" \
+    --uart-log "$linux_log" --aux-uart-log "$rt_log" \
+    --dump-mem-bin "0x14000000:0x800000:$scratch" \
+    >"$runlog" 2>&1
+rc=$?
+set -e
+if [ "$rc" -ne 0 ]; then
+    tail -40 "$runlog" >&2 || true
+    tail -40 "$linux_log" >&2 || true
+    tail -60 "$rt_log" >&2 || true
+    fail "canmv-k230 AI boot failed (exit $rc)"
+fi
+
+marker "RT-Smart shell" "msh />" "$rt_log"
+marker "AI harness start" "AI_INIT start" "$rt_log"
+marker "AI model loaded" "AI_BEGIN" "$rt_log"
+marker "AI output table" "AI_BIN" "$rt_log"
+marker "AI harness done" "AI_DONE" "$rt_log"
+if grep -aq "AI_ERROR" "$rt_log"; then
+    fail "the harness reported AI_ERROR"
+fi
+require_file "$scratch"
+
+count="$(grep -ac '^AI_OUT ' "$rt_log" || true)"
+[ "$count" -gt 0 ] || fail "no AI_OUT markers in $rt_log"
+log_msg "guest produced $count output tensors"
+
+log_msg "comparing against $GOLD"
+set +e
+python3 "$ROOT/software/k230-ai/reference/compare.py" \
+    --scratch "$scratch" --gold "$GOLD" \
+    --max-abs-diff "$MAX_ABS_DIFF" --min-cosine "$MIN_COSINE" \
+    --report "$compare_json" >/dev/null
+compare_rc=$?
+set -e
+if [ ! -f "$compare_json" ]; then
+    fail "compare.py did not produce $compare_json"
+fi
+
+python3 - "$compare_json" "$report_json" "$report_md" "$GOLD" "$rt_log" \
+    "$scratch" "$count" <<'PY'
+import json
+import sys
+
+compare_path, report_json, report_md, gold, rt_log, scratch, count = sys.argv[1:]
+with open(compare_path) as f:
+    compare = json.load(f)
+report = {
+    "schema": "rhetsim-k230-ai-v1",
+    "mode": "kpu-only",
+    "pass": bool(compare.get("pass")),
+    "guest_outputs": int(count),
+    "gold": gold,
+    "logs": {"rt": rt_log, "scratch": scratch},
+    "compare": compare,
+}
+with open(report_json, "w") as f:
+    json.dump(report, f, indent=2, sort_keys=True)
+    f.write("\n")
+
+lines = [
+    "# K230 AI still-image report",
+    "",
+    f"- result: **{'PASS' if report['pass'] else 'FAIL'}**",
+    f"- mode: kpu-only (deterministic input -> model.run)",
+    f"- guest output tensors: {count}",
+    f"- gold reference: `{gold}`",
+    "",
+    "| # | shape | bytes | max abs diff | cosine | exact | pass |",
+    "|---|-------|-------|--------------|--------|-------|------|",
+]
+for item in compare.get("outputs", []):
+    g = item.get("guest", {})
+    shape = "x".join(str(d) for d in g.get("shape", []))
+    mad = item.get("max_abs_diff")
+    cos = item.get("cosine")
+    lines.append(
+        "| {} | {} | {} | {} | {} | {} | {} |".format(
+            item.get("index"),
+            shape,
+            g.get("bytes"),
+            f"{mad:.6g}" if mad is not None else "-",
+            f"{cos:.9f}" if cos is not None else "-",
+            item.get("exact", item.get("guest", {}).get("fnv1a") == item.get("gold", {}).get("fnv1a")),
+            "yes" if item.get("pass") else "no",
+        )
+    )
+inputs = compare.get("inputs", [])
+if inputs:
+    lines += [
+        "",
+        f"- input: {inputs[0]['guest']['dtype_name']} "
+        f"{'x'.join(str(d) for d in inputs[0]['guest']['shape'])}, "
+        f"{'byte-identical' if inputs[0].get('exact') else 'MISMATCH'}",
+    ]
+lines += [
+    "",
+    f"- tolerance: max abs diff {compare['tolerance']['max_abs_diff']}, "
+    f"cosine {compare['tolerance']['min_cosine']}",
+    "",
+]
+with open(report_md, "w") as f:
+    f.write("\n".join(lines))
+print("\n".join(lines))
+PY
+
+if [ "$compare_rc" -ne 0 ]; then
+    fail "tensor comparison failed (see $report_md)"
+fi
+log_msg "report: $report_json"
+log_msg "PASS canmv-k230 K3.3 KPU still-image inference"

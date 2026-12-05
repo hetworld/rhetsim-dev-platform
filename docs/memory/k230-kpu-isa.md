@@ -513,16 +513,52 @@ max-pool(mode=2) 与 3×3 depthwise(mode=0)、以及 ACT0 的 i16 输出。
   padding，整幅输出左移一列并污染后续 psum 累加；改为直接使用
   `sspad` 的 top/left 作为窗口起点后逐字节一致。
 
-## 下一步（K3.1 计算语义）
+## K3.3 端到端 harness（2026-12-05 闭环）
+
+- **KPU 设备执行路径**：`enable` 时把 `0x8000_0000` 的 512 字节 CPU
+  窗口镜像到内部 bank 0，然后同步执行 `[start_pc, end_pc]` 之间 runtime
+  已 patch 的程序；内部 16 个 4 MiB bank 保存在设备状态中跨 job 持久
+  （reset 清零），每个 job 只重写窗口对应的 bank 0 前 512 字节。
+- **官方 `test.kmodel` 全模型**经自建 RT-Smart + nncase 2.10.0 RTOS
+  runtime 跑通：31 次 `gnne_enable` 全部执行到 `End`（0 fault），9 个
+  f32 输出与厂商 `nncase.simulator.k230.sc` 金标（Python
+  `_nncase.Simulator`）对比：3 个输出逐字节一致，其余
+  max abs diff ≤ 0.0137、cosine ≥ 0.9999994；残差即 fn4 的
+  4/25600 fp16 舍入经量化网格放大。
+- **MMZ 虚拟地址约束（关键）**：vendor runtime 的 `gnne_enable` 把文本
+  指针 `sext.w` 截断成 32 位 PC，因此程序文本必须位于「virtual 低 32
+  位 == physical」的共享缓冲。做法：
+  - harness 按官方 fastboot_app 用 `load_model(std::istream&)`（不是
+    span 重载）；stream 路径才把 k230 模块的 text/rdata section 以
+    `HOST_BUFFER_ALLOCATE_SHARED` 读入 MMZ。span 路径下 section 直接
+    引用 harness 的堆缓冲，截断后 PC 变成垃圾偏移。
+  - MMZ shim 把 `/dev/mem` arena 映射在 `4 GiB + 0x1000_0000`（RV64
+    user VA 从 4 GiB 起），低 32 位恰好等于物理地址；返回的
+    phys/virt 都来自同一 bump 区。
+  - RT-Smart `rt_dev_mem` patch 支持调用方指定固定 mmap 地址
+    （把 `mmap_args->addr` 传给 `lwp_map_user_phy`）。
+- **CPU RVV 子集缺口**：nncase 的 quantize/dequantize 等 CPU kernel 是
+  RVV 向量化的，实际执行 `vmul.vv`（OPMVV funct6=0x25）与
+  `vredsum.vs`（OPMVV funct6=0x00）。旧实现把前者当 `vsll`、后者当逐
+  元素 `vadd`，输出“数值合理但全错”且不 trap。补上 OPMVV/OPMVX 乘法
+  与 vred* 归约（只有 vd[0] 被写）后与金标对齐。
+- **验证方法**：给 `execute_vector` 加临时的「首次出现编码 census」
+  （opcode/funct3/funct6），从 sim.log 提取推理路径实际执行的 19 个
+  向量编码；`--dump-mem-bin ADDR:LEN:PATH` 把 guest DRAM 区间写到
+  文件；harness 用自描述头（magic/count/records）把 input/output
+  复制到固定 scratch `0x1400_0000`，host `compare.py`（纯 stdlib）与
+  `software/k230-ai/reference/test.kmodel.gold.bin` 对比（gold 由
+  `gen_gold.py` 用厂商 simulator 生成，随 kmodel sha256 绑定）。
+- **入口**：`./run.sh test k230-ai`（`--handshake-only` 转 K3.0 探针；
+  `--full` 预留 K3.2 AI2D 路径），报告写到
+  `logs/k230-ai/k230-ai-report.{json,md}`。
+
+## 下一步（K3.2 / 收尾）
 
 - fn4 残余 4/25600 个 fp16 乘加舍入差（`.25/.5` 边界，`quant_type=3`
   的 i16 取整）；需要精确复刻厂商 `FP16::operator*` 的舍入。
-- fn4 的 4/25600 fp16 乘加舍入残差；其余 30 个函数已逐字节一致。
-- 端到端 `test k230-ai`：把逐函数 VM 接到 kmodel harness，与
-  `nncase.simulator.k230.sc` 比较整模型输出。
-- 打通 KPU `enable` → 执行内存程序 → 完成/IRQ 的路径（当前 MMIO 仍
-  保持 K3.0 立即完成，避免官方 runtime 在计算模型缺失时挂死）。
-- typed memory（按 dtype 的多态读写）与 bank/MMU 语义；未知 opcode 或
-  超时置 error + IRQ，绝不挂死。
+- K3.2 AI2D 功能路径（bilinear half-pixel + constant pad），接通
+  `--full` 链路。
+- RVV 其余未建模的向量形式按需补（当前 census 集合已覆盖推理路径）。
 
 相关：[[k230-k3-kpu]]、[[k230-kpu-spike]]、[[k230-modeling-plan]]。

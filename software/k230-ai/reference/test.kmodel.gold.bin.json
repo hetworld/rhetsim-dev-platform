@@ -1,0 +1,126 @@
+{
+  "input": {
+    "bytes": 307200,
+    "dtype": 6,
+    "fnv1a": "74963dc5",
+    "shape": [
+      1,
+      3,
+      320,
+      320
+    ]
+  },
+  "model": "/home/leo/leo/workspace/rhetsim-dev-platform/repos/k230-images/app/APP/test.kmodel",
+  "model_sha256": "082f76bec6db39ee7a9c4c83c2d8196fdfa0ba487b7d07831647df01dee8d808",
+  "outputs": [
+    {
+      "bytes": 51200,
+      "dtype": 11,
+      "fnv1a": "d28697d1",
+      "index": 0,
+      "shape": [
+        1,
+        8,
+        40,
+        40
+      ]
+    },
+    {
+      "bytes": 12800,
+      "dtype": 11,
+      "fnv1a": "0e2052b8",
+      "index": 1,
+      "shape": [
+        1,
+        8,
+        20,
+        20
+      ]
+    },
+    {
+      "bytes": 3200,
+      "dtype": 11,
+      "fnv1a": "b946ac16",
+      "index": 2,
+      "shape": [
+        1,
+        8,
+        10,
+        10
+      ]
+    },
+    {
+      "bytes": 25600,
+      "dtype": 11,
+      "fnv1a": "4b93474c",
+      "index": 3,
+      "shape": [
+        1,
+        4,
+        40,
+        40
+      ]
+    },
+    {
+      "bytes": 6400,
+      "dtype": 11,
+      "fnv1a": "aabd42ba",
+      "index": 4,
+      "shape": [
+        1,
+        4,
+        20,
+        20
+      ]
+    },
+    {
+      "bytes": 1600,
+      "dtype": 11,
+      "fnv1a": "e00a03a8",
+      "index": 5,
+      "shape": [
+        1,
+        4,
+        10,
+        10
+      ]
+    },
+    {
+      "bytes": 128000,
+      "dtype": 11,
+      "fnv1a": "e45d3e2d",
+      "index": 6,
+      "shape": [
+        1,
+        20,
+        40,
+        40
+      ]
+    },
+    {
+      "bytes": 32000,
+      "dtype": 11,
+      "fnv1a": "8ca3e530",
+      "index": 7,
+      "shape": [
+        1,
+        20,
+        20,
+        20
+      ]
+    },
+    {
+      "bytes": 8000,
+      "dtype": 11,
+      "fnv1a": "6ade4162",
+      "index": 8,
+      "shape": [
+        1,
+        20,
+        10,
+        10
+      ]
+    }
+  ],
+  "schema": "rhetsim-k230-ai-gold-v1"
+}

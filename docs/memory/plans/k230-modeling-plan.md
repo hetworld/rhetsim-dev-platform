@@ -326,6 +326,19 @@ machine 一致）。
   （成功作业、未知指令错误、L2 窗口镜像）。
   K3.2 的 AI2D 像素流水线与真实 KPU enable 路径接入仍待实现。
   详见 [[k230-kpu-isa]]。
+- **进展（2026-12-05，K3.3 端到端 harness）**：
+  `software/k230-ai/harness` 经 `--romfs` 打进自建 RT-Smart，启动时由
+  `/bin/init.sh` 运行；`mmz_shim.c` 用 `/dev/mem` bump arena 替代 3 个
+  MMZ 符号，arena 固定映射在 `4 GiB + 0x1000_0000` 以满足 runtime
+  「KPU 文本指针低 32 位 == 物理地址」的约定（配套 `rt_dev_mem` 固定
+  地址 mmap patch）；模型按官方 app 用 `load_model(istream)` 加载，使
+  k230 text/rdata section 进入 MMZ。`./run.sh test k230-ai` 启动双核、
+  自动跑 `/bin/harness.elf`，KPU 31 个作业全部完成，9 个输出与厂商
+  simulator 金标对齐（3 个逐字节一致，其余 max abs diff ≤ 0.0137、
+  cosine ≥ 0.9999994），报告 `k230-ai-report.{json,md}`。
+  期间修复 CPU RVV 子集缺少 OPMVV `vmul.vv`/`vredsum.vs` 语义的问题
+  （nncase CPU kernel 依赖，错误时输出合理但全错）。详见
+  [[k230-kpu-isa]]。
 
 ### K4 可选增强
 
