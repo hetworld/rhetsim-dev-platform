@@ -277,14 +277,36 @@ as a console and getty cannot start.
 The K2b big-core boot builds a no-V RT-Smart from the SDK source with
 `scripts/build-k230-rt-smart.sh`: the script copies the RT-Smart kernel tree,
 applies `env/instances/canmv-k230/patches/rt-smart/k230-rt-smart.patch`
-(drop RVV, select the SBI timer path, disable the media/inter-core
-components for this milestone), links RT-Smart at `0x0022_0000` and wraps it
-in a generic OpenSBI payload (`FW_TEXT_START=0x0020_0000`, payload offset
-`0x2_0000`, embedded `env/instances/canmv-k230/rt-smart.dts`). On first use
-it downloads the RT-Thread musl toolchain (108 MiB, MD5-checked) and fetches
+(drop RVV, select the SBI timer path, enable IPCM/sharefs), links RT-Smart
+at `0x0022_0000` and wraps it in a generic OpenSBI payload
+(`FW_TEXT_START=0x0020_0000`, payload offset `0x2_0000`, embedded
+`env/instances/canmv-k230/rt-smart.dts`). It also builds the SDK's common
+CDK for the RT-Smart node (`PLATFORM=k230 CFG=k230_riscv_rtsmart_config`,
+producing `out/node_1/libipcm.a` and the sharefs/virt-tty/rtt-ctrl
+libraries) and passes `CDK_SRC_DIR` to the kernel build. On first use it
+downloads the RT-Thread musl toolchain (108 MiB, MD5-checked) and fetches
 scons from the distribution package when it is not installed. The CLI
 supports the dual-firmware boot with `--big-core-firmware`,
-`--big-core-addr` and `--aux-uart-log`.
+`--big-core-addr` and `--aux-uart-log`, and models the K230 mailbox
+(`rhetsim-io-mailbox` at `0x9110_4000`: four groups, 16 two-bit doorbell
+channels per direction, one level-sensitive PLIC line per group on sources
+109..112). `--uart-input`/`--aux-uart-input` inject scripted console input
+after a guest-time delay (`--uart-input-at ms:path` adds later chunks, which
+login needs because it flushes pending input when handing the tty to the
+shell) and `--dump-mem`/`--dump-mem-at-ms` hex-dump DRAM.
+RT-Smart owns CPU1, so its supervisor external-interrupt context is PLIC
+context 3; the vendor BSP's FPGA default (`CPU0`, context 1) belongs to the
+Linux hart, so the RT-Smart patch retargets `plic_init()` at context 3. The
+K230 PLIC also re-arms a source after a claim read without waiting for a
+completion write (the vendor RT-Smart handler claims in a loop and never
+completes), which the PLIC unit models with `auto_complete_claims`.
+
+One address conflict matters for IPCM: the implicit SiFive test finisher
+inherits the QEMU `virt` address `0x100000`, which is exactly the K230
+IPCM `1->0` shared zone. The boot code now leaves the finisher unmapped
+when a platform target owns that window; otherwise the zone's magic and
+size never reach DRAM and the Linux master loops forever in
+`ipcm_shared_zone_init` with `io mapping failed`.
 
 ```bash
 ./run.sh create canmv-k230
@@ -293,6 +315,7 @@ supports the dual-firmware boot with `--big-core-firmware`,
 ./run.sh test k230                         # OpenSBI 2 harts, PLIC 223, ttyS0/1, init markers
 ./run.sh test k230-image                   # official image to the Buildroot login
 ./run.sh test k230-rtos                    # Linux on CPU0 + RT-Smart on CPU1
+./run.sh test k230-sharefs                 # Linux <-> RT-Smart sharefs round trip
 ```
 
 `test k230` boots the instance and checks the OpenSBI banner, the 223-source
@@ -302,7 +325,10 @@ official image bundle and checks the Linux 5.10.4 boot, the SDHCI host, the
 `mmcblk0p3` ext4 mount, `/sbin/init` and the `canaan login:` prompt.
 `test k230-rtos` runs the official Linux image on CPU0 and the big-core
 RT-Smart firmware on CPU1 and checks both consoles, including RT-Smart's
-`msh />` shell on UART3.
+`msh />` shell on UART3. `test k230-sharefs` scripts both consoles: the
+Linux login writes `/sharefs/linux.txt`, RT-Smart reads it and writes
+`/sharefs/rt.txt`, and Linux reads that file back; the markers
+`SHAREFS_LINUX_OK`/`SHAREFS_RT_OK` prove both directions.
 
 Simulator validation:
 

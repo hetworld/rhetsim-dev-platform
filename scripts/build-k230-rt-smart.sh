@@ -87,7 +87,7 @@ patch_sha="$(sha256_of "$PATCH")"
 dts_sha="$(sha256_of "$DTS")"
 toolchain_md5="$(md5sum "$TOOLCHAIN/bin/riscv64-unknown-linux-musl-gcc" 2>/dev/null | awk '{print $1}')"
 [ -n "$toolchain_md5" ] || toolchain_md5="missing"
-build_id="$(make_build_id "${sdk_commit:-unknown}" "$patch_sha" "$dts_sha" "$toolchain_md5" "k230-rt-smart-v1")"
+build_id="$(make_build_id "${sdk_commit:-unknown}" "$patch_sha" "$dts_sha" "$toolchain_md5" "k230-rt-smart-v2")"
 out="$SHARED_DIR/build/k230-rt-smart/$build_id"
 artifact="$out/fw_payload.bin"
 
@@ -104,6 +104,26 @@ mkdir -p "$out/src"
 rsync -a --delete "$RTT_SRC/" "$src/"
 (cd "$src" && patch -p1 --silent < "$PATCH")
 
+# Build the CDK inter-core libraries for the RT-Smart node (LOCAL_ID=1):
+# libipcm.a, libsharefs.a, libvirt_tty.a and librtt_ctrl.a. The vendor
+# Makefiles target rv64imafdcv, so the copy written to the cache drops V;
+# they also locate the RT-Thread kernel through the config's relative
+# kernel_dir, which is rewritten to the patched tree used here.
+cdk="$out/cdk"
+mkdir -p "$cdk/kernel"
+rsync -a --delete "$SDK/src/common/cdk/kernel/ipcm/" "$cdk/kernel/ipcm/"
+sed -i "s|^kernel_dir=.*|kernel_dir=$src/rt-thread|" \
+    "$cdk/kernel/ipcm/arch/k230/configs/k230_riscv_rtsmart_config"
+find "$cdk/kernel/ipcm/class" -name Makefile -type f -exec \
+    sed -i 's/-march=rv64imafdcv/-march=rv64imafdc/g' {} +
+if ! (cd "$cdk/kernel/ipcm" && PATH="$TOOLCHAIN/bin:$PATH" make \
+    PLATFORM=k230 CFG=k230_riscv_rtsmart_config all \
+    >"$out/cdk-build.log" 2>&1); then
+    tail -n 40 "$out/cdk-build.log" >&2 || true
+    die "CDK RT-Smart library build failed (log: $out/cdk-build.log)"
+fi
+require_file "$cdk/kernel/ipcm/out/node_1/libipcm.a"
+
 # The kernel mounts a romfs at "/"; without built musl userapps the tree is
 # empty, which still lets msh start and keeps the image self-contained.
 mkdir -p "$out/romfs-root"
@@ -112,7 +132,8 @@ python3 "$SDK/src/big/rt-smart/tools/mkromfs.py" \
 
 mkdir -p "$out/rtt-build"
 if ! (cd "$src/bsp/maix3" &&
-    RTT_SDK_BUILD_DIR="$out/rtt-build" \
+    CDK_SRC_DIR="$cdk" \
+        RTT_SDK_BUILD_DIR="$out/rtt-build" \
         RTT_CC=gcc \
         RTT_CC_PREFIX=riscv64-unknown-linux-musl- \
         RTT_EXEC_PATH="$TOOLCHAIN/bin" \

@@ -226,6 +226,28 @@ machine 一致）。
   检查 CPU0 的 Linux 登录提示与 CPU1 的 `RT-SMART Hello RISC-V`、
   `msh />`。下一步：IPCM mailbox（0x9110_4000，PLIC 109–112）与
   sharefs 双向可见。
+- **进展（2026-12-05，K2b-1 完成）**：Linux CPU0 与 RT-Smart CPU1 经
+  SDK IPCM 建立连接，sharefs 双向可见。新增 K230 mailbox 模型
+  `rhetsim-io-mailbox`（`0x9110_4000`，4 组，每组双方向各 16 个 2-bit
+  门铃计数，SET/CLEAR/STATUS 按通道；每组一条电平 PLIC 线 109–112；
+  EN 写入的 soft-reset 位（bit1）不丢弃同一次写入的 enable 位）。
+  `scripts/build-k230-rt-smart.sh` 增加 CDK 公共库构建
+  （`PLATFORM=k230 CFG=k230_riscv_rtsmart_config`，产出
+  `out/node_1/libipcm.a` 及 sharefs/virt-tty/rtt-ctrl），以 `CDK_SRC_DIR`
+  链接进 RT-Smart；补丁打开 `RT_USING_IPCM`/`RT_USING_DFS_SHAREFS`。
+  CLI 增加脚本化 UART 输入（按 DTB `timebase-frequency` 计的 guest
+  时间）与 `--dump-mem`/`--dump-mem-at-ms` 内存转储。关键修复：SiFive
+  test finisher 的 QEMU virt 地址 `0x100000` 恰是 IPCM 1→0 共享区；
+  它把 DRAM 目标遮蔽后，slave 写的 magic/size 进不了 DRAM，master
+  永远在 `ipcm_shared_zone_init` 报 `io mapping failed`。现在 manifest
+  目标占用该窗口时不再映射 finisher。另外两处 PLIC 适配：RT-Smart 跑在
+  CPU1，其 S-mode 外部中断上下文是 3（BSP 的 FPGA 默认是 CPU0 的上下
+  文 1，会与 Linux 冲突），补丁把 `plic_init()` 指到 context 3；K230
+  PLIC 的 claim 读不等待 completion 写（厂商 RT-Smart 的
+  `plic_handle_irq` 循环 claim 且从不 complete），PLIC 单元配置
+  `auto_complete_claims` 模拟该行为，否则 mailbox 门铃只会中断一次。
+  `test k230-sharefs` 验证 Linux 写 `/sharefs/linux.txt` → RT-Smart
+  读取并写 `/sharefs/rt.txt` → Linux 读回。
 
 ### K3 AI2D + KPU（4–6 周）
 
