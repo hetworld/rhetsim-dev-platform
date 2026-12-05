@@ -35,11 +35,15 @@ fi
 commit="$(git -C "$src" rev-parse HEAD)"
 status_hash="$(git -C "$src" status --porcelain | sha256sum | awk '{print $1}')"
 diff_hash="$(git -C "$src" diff HEAD | sha256sum | awk '{print $1}')"
+# Untracked files only show up as a path in `git status`, so editing a new
+# component after its first build would otherwise reuse a stale cache entry.
+untracked_hash="$(cd "$src" && git ls-files -o --exclude-standard -z 2>/dev/null |
+    sort -z | xargs -0 -r sha256sum | sha256sum | awk '{print $1}')"
 patch_sig="$(patch_signature "${PATCH_DIRS[@]}")"
 if [ "$patch_sig" = "none" ]; then
-    build_id="$(make_build_id "$commit" "$status_hash" "$diff_hash" "$(rustc --version)" "$(cargo --version)" release)"
+    build_id="$(make_build_id "$commit" "$status_hash" "$diff_hash" "$untracked_hash" "$(rustc --version)" "$(cargo --version)" release)"
 else
-    build_id="$(make_build_id "$commit" "$status_hash" "$diff_hash" "$(rustc --version)" "$(cargo --version)" release "$patch_sig")"
+    build_id="$(make_build_id "$commit" "$status_hash" "$diff_hash" "$untracked_hash" "$(rustc --version)" "$(cargo --version)" release "$patch_sig")"
 fi
 out="$SHARED_DIR/build/sim/$build_id"
 artifact="$out/rhetsim-cli"
