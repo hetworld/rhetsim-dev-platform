@@ -267,7 +267,7 @@ metadata:
   float16 转换、L2 读写与累计 stride、权重行间隙保留、linefit 量化、
   MFU 复制 + i16 输出与 conv/pool 数学。
 - **31 个官方函数全部执行到 `END`**（`kpu-vm-run` 逐函数重放）。其中
-  fn1/fn2/fn3 的**全量终态**（16 个 L2 bank 各 4 MiB + 4 MiB DDR）与
+  fn1/fn2/fn3/fn6/fn10/fn12/fn19 的**全量终态**（16 个 L2 bank 各 4 MiB + 4 MiB DDR）与
   厂商 C-model 逐字节一致；fn5 的首段 conv 边界一致。
 
 ## 内部内存与 L2 指令语义
@@ -383,7 +383,7 @@ toy 模型是 3→8→16→16 的三段式量化 CNN，全部由“配置指令 
 
 官方 kmodel 的 stackvm 入口逐函数调用 k230 模块的 31 个函数；可用 PATH
 包装脚本抓取每次 `.sc` 调用的 shm1/shm2 镜像。**31 个函数现在全部可
-执行到 `END`**（`kpu-vm-run` 逐函数重放），且 fn1/fn2/fn3 的终态
+执行到 `END`**（`kpu-vm-run` 逐函数重放），且 fn1/fn2/fn3/fn6/fn10/fn12/fn19 的终态
 （16 个 L2 bank 各 4 MiB + 4 MiB DDR）与厂商 C-model 逐字节一致。
 覆盖这些函数所需的语义：L2_LOAD/STORE 的累计 stride、L2_LOAD_W 的
 行间隙保留、DM_STORE_OF 的步长窗口写入（间隙保留原值）、MFU 的
@@ -452,7 +452,8 @@ max-pool(mode=2) 与 3×3 depthwise(mode=0)、以及 ACT0 的 i16 输出。
   `PU_FETCHIF_CONF4.sspad`——其四个 shape 字段依次是
   `(top, bottom, left, right)`（conv 的 `(1,0,1,0)` = 左上各 1，
   PDP0 的 `(1,1,1,1)` = 四周各 1）。窗口起点 = `oh*stride - top`，
-  越界读 0。
+  越界读 0。fn6 证明 padding 必须按 `sspad` 的**非对称**字段
+  （top/bottom/left/right）处理，不能假设左右对半。
 - **PDP0 mode 0 = 3×3 depthwise 卷积**（不是池化）：输入是 ACT0
   量化后的 u8 psum（`DM_LOAD_ACT0 dest_channel=1` 之前由
   `ACT0_COMPUTE target=0` 写入），权重块由 `DM_LOAD_W dest_type=1`
@@ -498,15 +499,19 @@ max-pool(mode=2) 与 3×3 depthwise(mode=0)、以及 ACT0 的 i16 输出。
   厂商逐字节一致。
 - **本阶段验证方法**：对单个官方函数做完整重放（`run_fn.py` 方式
   准备 shm），在 `munmap` 断点 dump 16 个 bank 与 DDR，与
-  `kpu-vm-run` 同一函数终态逐字节比较。fn1/fn2/fn3 全 0 差异；
-  fn5 首段 conv 边界全 0（后续 1×1 组卷积段仍有差异，下一步）。
+  `kpu-vm-run` 同一函数终态逐字节比较。fn1/fn2/fn3/fn6/fn10/fn12/fn19
+  全 0 差异；fn5 首段 conv 边界全 0（后续 1×1 组卷积段仍有差异，
+  下一步）。fn6 的差异根因是 **sspad 非对称 padding**（top=0,
+  bottom=1, left=0, right=1）被旧的“取 fetch 差的一半”推导成了左
+  padding，整幅输出左移一列并污染后续 psum 累加；改为直接使用
+  `sspad` 的 top/left 作为窗口起点后逐字节一致。
 
 ## 下一步（K3.1 计算语义）
 
 - fn4 残余 4/25600 个 fp16 乘加舍入差（`.25/.5` 边界，`quant_type=3`
   的 i16 取整）；需要精确复刻厂商 `FP16::operator*` 的舍入。
-- 排查 fn5 等 1×1 组卷积函数的后续段差异（fn5 首段 conv 已逐字节
-  一致，终态仍差 299636/159809 字节）；fn6 的 3×3 组卷积同样待查。
+- 验证 fn7/11/26/29（3×3 组卷积族，与 fn6 同构）并收尾 fn5 的
+  后续 1×1 组卷积段。
 - 端到端 `test k230-ai`：把逐函数 VM 接到 kmodel harness，与
   `nncase.simulator.k230.sc` 比较整模型输出。
 - 打通 KPU `enable` → 执行内存程序 → 完成/IRQ 的路径（当前 MMIO 仍
