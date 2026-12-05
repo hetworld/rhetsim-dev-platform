@@ -362,6 +362,24 @@ machine 一致）。
 - RVV 1.0 子集、VICAP/ISP/DSI、DPU(Depth)/GPU/codec/audio、
   K230D-Zero/DEMO BOARD、功耗/DVFS。
 
+- **进展（2026-12-06，K4 契约 + RVV）**：选定并完成「契约 + RVV」线。
+  - K4.0：profile 注册表抽为无依赖 `rhetsim-riscv-isa`；新增
+    `thead-c908-v`；manifest 允许 per-CPU profile（`cpu_profile` 为默认值
+    并物化），校验逐 CPU 有效 profile 与逐 hart DTB ISA（SoC `isa` 为公共
+    基线、节点不得 over-claim）；DTB builder 逐 hart 输出；运行时向量
+    指令/CSR 同时受 profile V 与 `mstatus.VS` 门控。canmv-k230 变为
+    CPU0 `thead-c908-full` / CPU1 `thead-c908-v`，`k230.dtb` 为
+    `rv64imac`/`rv64imafdcv`。
+  - K4.1：`RHETSIM_RVV_CENSUS` 编码 census；先测基线再硬化，修掉 FP 向量
+    误当整数、定点误当逻辑、vnsrl 误当 vncvt、`vl=0` 不 trap、跨步 segment
+    静默降级等静默误译。基线：`k230-ai` 21 编码/0 trap，
+    `k230-official-rt` 18 编码/仅有 VS=Off 的懒使能 trap。
+  - K4.2：补全 whole-register NREG/vlm/vsm、zext/sext、viota/gather/slide、
+    div/rem、indexed load/store、跨步 segment、宽化整数；FP 向量、
+    vwmulsu、vnsra/vnclip、SEW=64 宽化等显式 trap 留待后续。
+  - 回归：`k230`、`k230-rtos`、`k230-official-rt`、`k230-ai` 全部 PASS；
+    CPU crate 133 个单测、clippy `-D warnings` 干净。详见 [[k230-rvv]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。
