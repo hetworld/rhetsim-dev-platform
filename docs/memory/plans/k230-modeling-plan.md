@@ -381,6 +381,27 @@ machine 一致）。
   - 回归：`k230`、`k230-rtos`、`k230-official-rt`、`k230-ai` 全部 PASS；
     CPU crate 133 个单测、clippy `-D warnings` 干净。详见 [[k230-rvv]]。
 
+- **进展（2026-12-06，K4.3 媒体链路）**：官方镜像的
+  `fastboot_app.elf` 原样跑通 sensor → ISP → VICAP → VO/DSI →
+  `dump_frame → model.run → dump_release`。
+  - 新增 `rhetsim-io-i2c-dw`（DesignWare 主机 + OV5647/LT9611）、
+    `rhetsim-misc-k230`（GPIO/SYSCTL）、`rhetsim-io-k230-media`
+    （CSI/ISP/VSE/DSI）。
+  - 帧源：ISP MI 输出通道 1（RGB888 三平面）在 sensor stream on 后写入
+    确定性 pattern 到内核编程的 VB 缓冲，置 `0x16D0` 路径锁存并拉
+    IRQ 127；内核 MI ISR 把锁存转成通道 buffer 事件，demo 的
+    `kd_mpi_vicap_dump_frame` 返回并跑 nncase。VSE 保留为第二帧源
+    （0x90008000，IRQ 204）。
+  - 隐藏死锁：VO 线程 join 前必须完成 DSI 初始化；
+    `0x908500B0==0x1FBD`、`0x908500B8==0x580` 两个 PHY 轮询未建模时
+    读回 0，VO 线程死循环，主线程永远进不了推理循环。已加最小 DSI
+    状态模型。
+  - 停机：`--k230-media-frames N` + KPU 作业前进 + 小核
+    `canaan login:` 出现，打印 frame limit/summary。
+  - 验收：新增 `test k230-media`；实测 `frames=3 kpu_jobs=31
+    first_sum=0x568bcdc5`，无 sensor/ISP/VICAP/dump 失败串，重复启动
+    summary 一致。详见 [[k230-media]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。
