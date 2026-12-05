@@ -445,6 +445,32 @@ toy 模型是 3→8→16→16 的三段式量化 CNN，全部由“配置指令 
   `rslice/rright_repeats/rslice_repeats` 复制（例如 10×10 源
   复制成 20×20 目标），这也是 fn4/fn10/fn19 等的必要语义。
 
+### PU fetch/store 布局（fn2 首个 PU 的实测）
+
+- shape/stride 寄存器堆在 `0x9f2a20`（8 个 u64）。`SS_PACK_STRIDE`
+  打包 `(rn<<32)|(rc<<16)|rh`，`SS_PACK_SHAPE` 打包
+  `(n<<48)|(c<<32)|(h<<16)|w`。fn2 首个 PU 的实测值：
+  fetch stride `(24,24,40)`、fetch shape `1×24×25×41`、
+  DM_LOAD_L1 shape `1×24×24×40`、OF stride `(24,12,20)`、
+  DM store stride `(64,20,20)`、store shape `1×24×12×20`。
+- `DM_LOAD_L1` 的布局映射用“两次斜坡图案”实测：L2 源
+  `0x10032000` 的每通道平面 stride **1600**、行 stride 40
+  （24×40），写入静态 IF L1 缓冲 `0x9f8c20` 后每通道 stride
+  **1024**、行 stride 40；即只是通道 stride 的重排。
+- `PU_FETCHIF_CONF_DEQ.rbx` 是输入 zero point：fn2 为 20、fn15 为 0；
+  `TCU::FillIf` 在 `field_c0=0` 时按 `(char)src - (char)zp` 减零点。
+  25×41 fetch 相对 24×40 输入的填充是**左上**（pad 1,1）。
+- 结合分组/深度卷积（L2 权重行 `oc*9+kpos`、行内字节 0、zp 无符号）
+  与 i16 ACT0，fn2 的输出通道 0 与厂商 **228/240 精确、max diff 1**
+  （仅 fetch 右/下边界的 12 个点差 1），说明卷积主体已正确。
+- **仍未闭环**：DM_STORE_OF / `Tensor4DHelper` 的地址布局。store
+  stride `(64,20,20)` 与 shape `1×24×12×20` 的组合不符合简单的
+  `oc*240 + oh*20 + ow`；缓冲中第二个平面（240 起）与任何
+  (输入通道, 权重行, 参数块) 组合都无法匹配，说明还存在通道配对或
+  存储步长语义。下一步：按 `Act0::Activate` Tensor4D 的
+  `imul 0x14/0x18/0x1c/0x20(%rsi)` 地址公式解码 helper 字段，或用
+  脉冲输入拟合 store 映射。
+
 ## 下一步（K3.1 计算语义）## 下一步（K3.1 计算语义）
 
 - 按类移植 `parser_operation`：`L2_LOAD`/`L2_STORE`、DM/PU/MFU/ACT；
