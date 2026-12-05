@@ -1,0 +1,156 @@
+---
+name: k230-reference
+description: "K230 平台学习笔记：双 C908 大小核、KPU/AI2D/DPU、512MB 内存布局、BootROM/SPL/OpenSBI/双系统启动、nncase/KPU 运行时、RVV CPU 与对 RhetSim 的映射"
+metadata:
+  node_type: memory
+  type: reference
+  modified: 2026-12-06T10:00:00+08:00
+---
+
+# K230 平台学习笔记
+
+来源：<https://www.kendryte.com/k230/zh/main/>（2026-12 最新开发分支文档；
+SDK 版本说明为 V2.1.0，nncase v2.11.0）。本文是阅读 datasheet、SDK 用户手册、
+nncase 开发指南、RVV/内存/启动/大小核通信、AI demo 与板级/驱动文档后的摘要，
+不替代原文档。
+
+## 1. 芯片
+
+- 嘉楠 Kendryte K230，AIoT SoC；K230（单 die，外置 DDR）与 **K230D**
+  （封装内集成 1Gb LPDDR4，128MB）两个版本。
+- **双核 RISC-V C908**：
+  - CPU0（小核）：64-bit RISC-V，最高 **800 MHz**，RV64GCB，FPU，
+    32KB I/D L1 + 128KB L2，MMU，PLIC（208 个外部中断源）。
+  - CPU1（大核）：最高 **1.6 GHz**，**RVV 1.0**（128-bit 向量），FPU，
+    32KB I/D L1 + 256KB L2，MMU，PLIC。
+- **KPU**（Knowledge Process Unit）：INT8/INT16，权重稀疏压缩；
+  典型网络 ResNet50 ≥85fps、MobileNetV2 ≥670fps、YOLOv5S ≥38fps；
+  支持 ONNX/TFLite 经 nncase 编译；量化精度损失 <1%。
+- **AI2D**（独立 2D 引擎）：Resize/Crop/Affine/Pad/CSC/Shift，常与 KPU
+  串联做前处理。
+- **DPU**（Depth Processing Unit）：3D 结构光深度，1920×1080 最大，
+  Img_check/LCN/SAD/Post_proc/Align 流水线。
+- 其他：D Engine GDMA、2.5D GPU、VICAP/ISP（8MP@30fps）、H.265/H.264/
+  JPEG 编解码、MIPI DSI 显示、音频（2 DAC/2 ADC、PDM/I2S）、FFT、
+  SHA256、GZIP 解压（≥400MB/s）、安全（PUF/OTP/TRNG、AES/SM4/RSA/ECC/
+  SM2/SHA/SM3、安全启动）。
+- **内存**：LPDDR4 双通道 16-bit，最高 3200Mbps，最大 2GB；LPDDR3 32-bit；
+  **SRAM 2MB 共享 + 2MB KPU 专用**（共享 SRAM 分两组，KPU port0/port1 优先）。
+- 外设：5×UART、5×I2C、6×PWM、64+8 GPIO、2×USB2.0 OTG、2×SD/eMMC
+  （SD3.01/eMMC5.0）、1×OSPI + 2×QSPI、6×ADC、定时器/RTC/WDT/邮箱/
+  温度传感器、3×MIPI CSI。
+- 快速启动：3A 首帧 ≤400ms；门锁 POC 上电到开锁 <700ms。
+
+## 2. 双系统与内存布局（SDK 默认 512MB）
+
+SDK 是 **Linux + RT-Smart 双核异构**：
+
+- **大核（CPU1，1.6GHz + RVV）跑 RT-Smart + MPP**（`src/big`）；
+- **小核（CPU0，800MHz）跑 Linux + U-Boot**（`src/little`）；
+- 公共组件：OpenSBI、CDK（`src/common`）。
+- 两路调试串口：小核、大核各一路（115200 8N1）。
+
+默认内存布局（`CONFIG_MEM_*`，可改）：
+
+| 区域 | 基址 | 大小 |
+|---|---|---|
+| PARAM | 0x0000_0000 | 1 MiB |
+| IPCM（核间通信） | 0x0010_0000 | 1 MiB |
+| RTT_SYS（大核 RT-Smart） | 0x0020_0000 | 126 MiB |
+| LINUX_SYS（小核 Linux，2MB 对齐） | 0x0800_0000 | 128 MiB |
+| MMZ（多媒体共享内存） | 0x1000_0000 | 252 MiB |
+| AI_MODEL | 0x1FC0_0000 | 4 MiB |
+| BOUNDARY_RESERVED | — | 4 KiB |
+
+门锁 POC 的 128MB 配置另有一套紧凑布局（quick boot 参数、sensor 参数、
+RTT/Linux/MMZ/AI model/face/散斑分区）。
+
+## 3. 启动流程
+
+1. **BootROM** 从 SPI NOR/NAND、SD/eMMC 等启动介质加载 **SPL**；
+2. **SPL（小核 U-Boot 第一阶段）** 做 DDR 初始化/training；
+3. 快启（默认 `CONFIG_QUICK_BOOT`）：SPL 直接加载大小核系统镜像；
+   非快启：SPL 加载完整 U-Boot，再由 U-Boot 加载；
+4. 两个系统镜像都包含 **OpenSBI**：
+   - `linux_system.bin` = OpenSBI + Linux Image + DTB（小核）；
+   - `rtt_system.bin` = OpenSBI + rtthread.bin（大核）；
+5. SDK 镜像使用**硬件解压单元**解压压缩镜像，加快启动；
+6. 快启版本 U-Boot 不进命令行；可在菜单配置或 U-Boot 环境变量
+   `quick_boot` 切换。
+
+## 4. KPU / nncase 软件栈
+
+- **nncase**：K230 的神经网络编译器 + runtime。
+  - 输入 TFLite/ONNX，输出 **kmodel**（平坦模型，零拷贝加载，静态内存）；
+  - 支持 PTQ（uint8/int8/int16 量化、校准集）、算子融合/优化、多输入输出；
+  - Python API：`nncase.Compiler`、`CompileOptions(target="k230")`、
+    `PTQTensorOptions`、`Simulator`（PC 上推理 kmodel）；
+  - 需要 **nncase + nncase-kpu** 两个包（dotnet-7 依赖），版本必须与板端
+    runtime 一致（SDK V2.1.0 对应 nncase v2.11.0）。
+- **KPU runtime（C++）**：
+  - `interpreter::load_model(kmodel)`、`inputs_size/outputs_size`、
+    `input_shape/output_shape`、`input_tensor/output_tensor`、`run()`；
+  - `hrt::create(datatype, shape, ...)` 创建 runtime tensor（共享内存池），
+    `hrt::sync(tensor, sync_write_back/sync_invalidate)` 维护 cache；
+  - 库：`libNncase.Runtime.Native.a`、`libnncase.rt_modules.k230.a`、
+    `libfunctional_k230.a`、`librvv.a`（大核 RVV 数学库）。
+- **AI2D runtime（C++）**：配置 crop/shift/pad/resize/affine 参数，
+  `ai2d_builder::build_schedule()`/`invoke()`；与 KPU 输入 tensor 直接串联。
+- 典型推理链路：VICAP/ISP → AI2D（硬件前处理）→ KPU → 后处理（CPU/RVV）；
+  不支持的算子回落到 CPU（RVV 优化）。
+
+## 5. 板级与 SDK
+
+- 板卡：**CanMV-K230 V1.0/V1.1**、CanMV-K230 V2.x、**K230-USIP-LP3-EVB
+  V1.0/V1.1**、**CanMV-K230D-Zero**（K230D，128MB）、CanMV GT6700
+  （SDK V2.1.0 新增）。
+- CanMV-K230：单板，USB Type-C 供电+双调试串口，HDMI（LT9611）、
+  MIPI CSI（OV5647 等）、SD 卡启动；EVB 有 eMMC/SPI NOR、WiFi 子卡等。
+- SDK：`k230_sdk`，Kconfig + defconfig（`k230_canmv_defconfig` 双系统、
+  `k230_canmv_only_rtt_defconfig` RT-Smart 单系统）；Docker/Ubuntu 20.04
+  编译；产物 `sysimage-sdcard.img`（及 aes/sm 安全镜像）、`big-core`/
+  `little-core` 子目录；支持 SD/eMMC/SPI NOR/NAND 烧写。
+- 大核 RT-Smart 启动后默认跑人脸检测 demo（可注释 `init.sh` 关闭）；
+  大小核通过 **sharefs** 共享文件系统、IPCM 共享内存通信。
+- RVV：大核 RT-Smart 上可用；nncase/OpenCV/OpenBLAS 有 RVV 优化路径。
+
+## 6. 对 RhetSim 的映射与缺口
+
+**已有**：
+- `riscv-virt` 的 `k230` 参考 machine（C908-full CPU 档）已用于 boot matrix；
+- `rhetsim-accel-npu` 有自定义 NPU ABI、INT8 GEMM/softmax、分析式 timing；
+- x86 DPU/PCIe、SR-IOV、IOMMU 等与 K230 无关的 P1 能力。
+
+**缺口（按优先级）**：
+1. **双核异构与内存布局**：目前是单核/同构 machine；K230 需要 CPU0
+   （rv64gcb，800MHz）与 CPU1（RVV1.0，1.6GHz）两个不同 hart、两路 UART、
+   PLIC 208 源、K230 内存 map、IPCM/sharefs。
+2. **启动链**：BootROM → SPL → U-Boot/快启 → OpenSBI → Linux（小核）/
+   RT-Smart（大核）；K230 SDK 镜像分区/压缩/硬件解压。当前 riscv-virt
+   只跑单一 Linux，无 RT-Smart/双系统启动。
+3. **KPU 兼容性**：K230 公开文档没有 KPU 寄存器级编程接口；实际由
+   nncase runtime + 板端驱动使用。要跑真实 kmodel，需要研究开源的
+   `kendryte/k230_sdk` 中 KPU 驱动/nncase runtime 的 ABI，或先把
+   nncase runtime 调用映射到现有 NPU 模型；这是 K230 NPU demo 的关键未知。
+4. **RVV**：CPU1 的 RVV 1.0 是 nncase CPU 算子、OpenCV/OpenBLAS 优化的
+   前置；当前 CPU 无 V 扩展（GPGPU/RVV 为 parked）。若模型全部 offload 到
+   KPU 且前后处理用 AI2D，可先绕开；否则需要 RVV 子集。
+5. **媒体/外设**：VICAP/ISP/DPU/GPU/codec/display/audio、USB/SD/SPI 等
+   板级模型；P1 阶段只需最小 UART/PLIC/内存和启动，其余按场景增量。
+
+**建议的 K230 支持切分**：
+- **K1 板级最小系统**：双 C908 hart + K230 内存 map + 双 UART/PLIC/CLINT +
+  512MB/128MB DDR；同一 Linux 在 CPU0 启动，CPU1 跑简单固件/空转；
+  boot matrix 增加 k230 双核签名。
+- **K2 K230 SDK 启动**：分区/镜像布局、BootROM/SPL/U-Boot 简化模型、
+  OpenSBI + Linux（小核）+ RT-Smart（大核）、IPCM/sharefs。
+- **K3 KPU 兼容**：研究 k230_sdk 的 KPU 驱动/nncase runtime；实现
+  kmodel 加载与一个小模型（人脸检测/MobileNet）在 KPU 模型上推理。
+- **K4 媒体/外设与 RVV**：按 demo 需要补 AI2D/DPU/VICAP 或 RVV 子集。
+
+## 相关
+
+- [[platform-support-plan]] — K230 经典板定位（P2 板级）
+- [[p1-dev-plan]] — NPU 锚点与 k230 参考
+- [[hetero-riscv-soc]] — 现有 RISC-V SoC/PCIe 设备模型
+- [[npu-abi]] — 当前 NPU ABI（自定义，非 KPU 兼容）
