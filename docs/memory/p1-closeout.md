@@ -73,9 +73,8 @@ rhetsim `9971c00` / platform `9c924ee` 上复跑同一矩阵，**仍 13/13 全�
   guest `hetero_*` ABI。改名后在 `9971c00` / platform `9c924ee` 上复跑
   收口矩阵，13/13 通过（digest `fnv1a64:d11887231116b855`）。
 - P1 范围外的补强：多 VF（2–4）场景、virtio-blk VF、VF virtio 队列走
-  IOMMU、PF 控制队列；NPU k230 板级；E1 CPU litmus/E2 因果链；
-  virtio-nvme 设计规范。
-- P2：vfio-user、virtio-nvme 实现、嵌套虚拟化/VF 直通 VM、vIOMMU/SMMU、
+  IOMMU、PF 控制队列；NPU k230 板级；E1 CPU litmus/E2 因果链。
+- P2：vfio-user、嵌套虚拟化/VF 直通 VM、vIOMMU/SMMU、
   热插拔、CXL/NUMA、完整板级等（见 [[platform-support-plan]]）。
 
 ## 相关

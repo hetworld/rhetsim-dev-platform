@@ -24,7 +24,7 @@ metadata:
 - `riscv-irt` 是 `riscv-virt` 的笔误。
 - “两款经典 CPU”指 **VisionFive 2 + K230** 两块经典板。
 - DPU 的 virtio-net/blk 需要 **PF + VF**，即 **SR-IOV 是 DPU 的必需能力**。
-- `virtio-nvme` 是**新设计设备**，先出设计规范，再谈实现。
+- `virtio-nvme` 先不做（2026-12-05 决定；设计规范与实现都暂缓）。
 - GPGPU 的“RISC-V 指令扩展”指**定制化 RVV（向量扩展）+ 私有指令
   扩展（custom opcodes）**，需要 RVV 基础实现、编译器/工具链和私有
   opcode 规范。
@@ -62,7 +62,7 @@ metadata:
 | virtio-blk | ✅ | — | 已支持 |
 | virtio-net | ✅（x86/RISC-V virt） | DPU endpoint 上的 PF/VF virtio-net 与 guest 数据面（D3）已通；virtio-blk VF 未接 | P1（D4 证据） |
 | virtio-console / rng | ✅ | — | 已支持 |
-| virtio-nvme | ❌ | **新设计设备**；先写设计规范（队列/命名空间/中断/迁移） | P1 规范 / P2 实现 |
+| virtio-nvme | ❌ | 暂不做（2026-12-05 决定；设计规范与实现均延后） | parked |
 | virtio-GPGPU | ❌ | 新设计；命令 ABI/队列/内存/中断待定 | P2（先规范） |
 | SR-IOV | 🟡 | D1 + D2 + D3 + D4：PF SR-IOV cap、VF BAR sizing、VF config/路由、FLR、PF/VF mailbox、guest 创建 VF、per-VF IOMMU/中断重映射与 VF DMA 隔离、virtio-net VF 数据面（in-tree virtio-pci/virtio-net、DHCP/ping）、VF 队列深度/延迟/带宽 benchmark 与隔离/FLR 证据；virtio-blk VF、多 VF/多队列、VF QoS 未做 | P1 |
 | vfio-user | ❌ | 外部 VMM 接入、DMA map/unmap、IRQ、region | P2 |
@@ -111,7 +111,7 @@ firmware → KMD → UMD → runtime → kernel 结果正确。
    - DPU PF/VF + SR-IOV：virtio-net/blk 按 PF+VF 建模，VF BAR/FLR/
      mailbox/per-VF IOMMU。
 3. **证明层**：验证与可观测性 v0（结构化观测/checker/benchmark）+
-   DRAM/NPU 性能模型；virtio-nvme 只出设计规范。
+   DRAM/NPU 性能模型。
 
 **出口标准**：
 
@@ -134,7 +134,7 @@ firmware → KMD → UMD → runtime → kernel 结果正确。
 
 ### P2（6–12 个月，建议）
 
-- vfio-user 实现、virtio-nvme 实现、virtio-GPGPU（先定 ABI 再实现）；
+- vfio-user 实现、virtio-GPGPU（先定 ABI 再实现）；virtio-nvme 暂缓（2026-12-05 决定）；
 - 虚拟化/隔离：嵌套虚拟化（RISC-V H/x86 VMX）、vIOMMU、ATS/PASID、
   热迁移、PCI 热插拔、多租户 QoS；
 - 经典板级/BSP：VisionFive 2 / K230 外设、boot media、PMIC、pinmux、
@@ -164,7 +164,7 @@ firmware → KMD → UMD → runtime → kernel 结果正确。
 1. `virtio-GPGPU` 的命令 ABI、队列、内存和中断模型怎么定？
 2. DPU 的 VF 消费者是谁：宿主用户态/容器，还是模拟器内的 VM？后者
    需要先补嵌套虚拟化。
-3. `virtio-nvme` 设计规范的范围（队列、命名空间、中断、迁移）和时间点。
+3. `virtio-nvme`：已决定暂缓（2026-12-05），设计规范与实现都不在 P1/P2 计划内。
 4. NPU 软件栈先做哪几层：firmware/KMD/UMD/runtime/编译器/算子。
 5. `xgpu.mma` 的舍入/饱和/NaN/次正规语义与 `tensor_cfg` 位布局
    （草案 S0 冻结）。

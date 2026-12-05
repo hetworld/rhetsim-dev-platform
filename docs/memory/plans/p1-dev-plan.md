@@ -31,8 +31,7 @@ P1 出口标准与平台矩阵见 [[platform-support-plan]]；技术背景见
   NPU 先作为 `riscv-virt` 的 MMIO platform device，`k230` 是 NPU 参考板；
 - 一个 DPU PF/VF + SR-IOV 数据面 demo（单 PF、少量 VF、宿主/容器消费者）；
 - 支撑两个 demo 的内存序、统一时间、IOMMU/中断重映射；
-- checker/benchmark/性能模型与证据报告；
-- virtio-nvme 只出设计规范，不实现。
+- checker/benchmark/性能模型与证据报告。
 
 **不做**（明确排除）：
 
@@ -40,6 +39,7 @@ P1 出口标准与平台矩阵见 [[platform-support-plan]]；技术背景见
 - 完整缓存一致性协议；只做总线级内存序与 DMA/IRQ 可见性；
 - 嵌套虚拟化、VF 直通 VM（P2）；P1 的 VF 消费者是宿主用户态/容器；
 - vfio-user、CXL/NUMA、经典板级 BSP、ARM 升级、热迁移；
+- virtio-nvme（连设计规范也暂缓；2026-12-05 决定先不做）。
 - LLM/MCP/云/多租户（P2）；
 - 完整 SR-IOV QoS/大规模 VF；P1 只做单 PF + 1–4 VF。
 
