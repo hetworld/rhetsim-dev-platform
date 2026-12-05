@@ -317,11 +317,10 @@ machine 一致）。
   L2_LOAD_W 与 DM_STORE_OF 的间隙保留、MFU 的 u8/i8/i16/fp16
   反量化与 u8/i8/i16/fp16 量化及 SRC1 空间复制、PDP0 mode 0
   （3×3 depthwise）与 mode 2（max-pool）、分组卷积的按权重块行宽，
-  **31/31 个官方函数执行到 `END`**。逐字节对账：
-  fn1/fn2/fn3/fn6/fn10/fn12/fn19 的终态（16 个 L2 bank × 4 MiB +
-  4 MiB DDR）与厂商 C-model 完全一致；fn6 的非对称 fetch padding
-  （sspad）修复是关键；fn5 首段 conv 边界完全一致，后续 1×1 组卷积
-  段仍有差异待排查。
+  **31/31 个官方函数执行到 `END`**；**30/31 个函数的终态（16 个
+  L2 bank × 4 MiB + 4 MiB DDR）与厂商 C-model 逐字节一致**，仅 fn4
+  剩 4/25600 个 fp16 乘加舍入点（235/279 字节）。fn6 的非对称 fetch
+  padding（sspad）修复同时解决了 fn5–fn31 的其余组卷积函数。
   K3.2 的 AI2D 像素流水线与真实 KPU enable 路径接入仍待实现。
   详见 [[k230-kpu-isa]]。
 
