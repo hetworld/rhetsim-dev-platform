@@ -365,39 +365,59 @@ toy 模型是 3→8→16→16 的三段式量化 CNN，全部由“配置指令 
   在量化容差内。`kpu-vm-run` 现在可直接跑完整 gmodel 镜像并 dump
   任意 L2/DDR。
 
-## 官方 test.kmodel 的拆分卷积（分析中）
+## 官方 test.kmodel 的拆分卷积（已闭环）
 
-- 官方 kmodel 的 stackvm 入口逐函数调用 k230 模块的 31 个函数；用 PATH
-  包装脚本可抓取每次 `.sc` 调用的 shm1/shm2 镜像（共 31 份）。VM 逐函数
-  运行后的缺口分类：21 个需要 `PU_COMPUTE` 的 psum 目标（拆分卷积）、
-  7 个需要非 u8 的 `MFU_ACT1` 量化、2 个需要非 u8 ACT0 输出、1 个需要
-  MFU dequantization。
-- 以 fn15 为例（输入/输出均 20×20、16 通道）：`L2_LOAD` 以 i16→i16
-  复制 10496 个元素；`DM_LOAD_L1(datatype=i16)` 把输入转成按通道的
-  **低/高字节平面**布局：通道 stride 0x400，低字节平面 +0x000、高字节
-  平面 +0x200（20×20=400 字节，平面按 0x200 对齐）。
-- 该函数有两条 `PU_COMPUTE`：
-  1. `PU_FETCHIF_CONF3.raddr_s=0`（低字节平面）、`quant_type=u8`、
-     `dest_target=psum`、`of_shift_mode=right_shift_4`
-     （`psum = acc_low >> 4`）；
-  2. `raddr_s=0x200`（高字节平面）、`quant_type=i8`、`load_psum=1`、
-     `dest_target=act0`、`of_shift_mode=left_shift_4`
-     （`(psum << 4) + acc_high`）、ACT0 datatype=fp16、shift 26。
-- 受控实验确认：清零 DDR 输入会改变输出；单元素 +1（低字节）与 +256
-  （高字节）引起的输出变化比约 256（fp16 舍入噪声较大）；把第一遍
-  right_shift_4 改为 none 输出最多变化 ~60，把第二遍 left_shift_4
-  改为 none 变化 ~4.5，与 `psum = acc_low>>4`、`(psum<<4)+acc_high`
-  的假设一致。
-- **未闭环**：fn15 的权重区是 `table[2]+1564` 起 6400 个 i8（不是
-  2304），经 `L2_LOAD_W` 以 16 字节组/24 字节行变换后由 DM_LOAD_W
-  使用；ACT0 参数块 `[0, -2047, 2047, 0, 0, 227.625, 0]` 与 toy 的
-  `[49344,49344,0,0,0,255,0]` 字段语义不同，且逐字段修改
-  `table[2]+1340` 处的 224 字节对 fn15 输出无影响，说明参数的真实
-  读取地址/解释仍需通过 `TCU::FillWeight`/`Act0` 反编译确认。下一步
-  优先反编译 `TCU::FillWeight` 与 `Act0::Activate`，再以 fn15 的
-  vendor 输出为金标实现拆分卷积。
+官方 kmodel 的 stackvm 入口逐函数调用 k230 模块的 31 个函数；可用 PATH
+包装脚本抓取每次 `.sc` 调用的 shm1/shm2 镜像。实现 psum 拆分卷积与
+精确 ACT0 后，31 个函数中 11 个可运行到 `END`；剩余缺口：8 个
+`ACT0_COMPUTE.dest_datatype=3`（非 u8/fp16 输出）、4 个输入通道数大于
+权重组（`rgroups>1`）、7 个非 u8 `MFU_ACT1` 量化、1 个 MFU dequant。
 
-## 下一步（K3.1 计算语义）
+### fn15 的完整结构（20×20、16 通道、3×3 卷积）
+
+- 运行时地址表：`table[2]=0x3200`（恰好是输入 6400 个 i16 的字节数）。
+  常量不在 `table[2]+1324`，而在 `table[2]+0x67000+offset`（`LUI
+  imm=103` 的高位之前被漏看）：zp 在 `+0x6752C`、ACT0 参数在
+  `+0x6753C`、权重在 `+0x6761C` 起。gdb 在
+  `L2LoadWInstruction::operation` 断点打印操作数可直接确认
+  （dst=0x30000000/0x40000000/0x50000000，src=0x6A81C/0x6A73C/0x6A72C）。
+- 权重长度：`L2_LOAD_W_CONF` 的 rlen 由 LUI 1（0x1000）加 ADDI 2304
+  得到；ADDI 的 12 位立即数 0x900 按**有符号**解释为 -1792，故
+  rlen = 0x1000 - 1792 = 2304（不是 6400）。2304 个 i8 经
+  `L2_LOAD_W` 按“每 16 字节源组写入 24 字节行”变换为 3456 字节，
+  在 L2 中按 `(oc*9 + kh*3 + kw)*24 + ic` 索引；每行第 16..23 字节
+  为填充。zp 是 16 个无符号字节，`w_eff = w_u8 - zp_u8`。
+- `DM_LOAD_L1(datatype=2)` 把 L2 的 i16 输入转成按通道的低/高字节
+  平面：通道 stride 0x400，低字节平面 +0x000、高字节平面 +0x200
+  （400 字节平面按 0x200 对齐）。两遍卷积用
+  `PU_FETCHIF_CONF3.raddr_s`（0 或 0x200）选择平面，
+  `PU_FETCHIF_CONF_DEQ.quant_type` 选择解释方式（1=u8，2=i8）。
+- 卷积是 22×22 零填充输入上的 3×3 有效卷积。C-model 对**每个卷积行**
+  单独做一次部分和，并对每行单独应用 `of_shift_mode`（0=不移位、
+  1=左移 4、2=右移 4），然后累加进 psum：
+  `psum = Σ_kh (partial_low[kh] >> 4) + Σ_kh (partial_high[kh] << 4)`。
+  右移按行而不是按总和，会让低位余数不同（fn15 上差 0..45）。
+  `load_psum=1` 时把本遍累加值加到已有 psum（i32）。
+- ACT0 参数每通道 7 个 fp16：
+  `[slope_lo, slope_hi, intercept_lo, intercept_hi, clamp_min,
+  clamp_max, threshold]`。精确算法：
+  1. `x = trunc_f16(acc * 2^-rshift)`（向零截断，不是 RNE）；
+  2. `x < threshold` 选 lo 段（slope_lo/intercept_lo），否则 hi 段；
+  3. `m = rne_f16(x * slope)`，`y = rne_f16(m + intercept)`（每步 fp16
+     RNE）；
+  4. clamp 到 `[clamp_min, clamp_max]`；u8 输出再 RNE 取整并 clamp
+     0..255，fp16 输出直接存 16 位。
+- **验证**：fn15 的两遍 psum 与厂商 `_PSUM_L1` 逐 i32 一致；最终
+  6400 个 f32 输出与厂商**逐位一致**（max abs = 0）。toy 全程序
+  1024 个输出 f32 逐位一致，stage3 的 fp16 L2 缓冲（1409 个非零字节）
+  也逐字节一致。
+- 调试技巧：在 `TCU::FillWeight` 入口打印 `ComputeInfo` 的
+  field_30/38/3c/40 可确认权重来源与步长；用“每通道一个脉冲
+  （i16=16）”的输入跑一次厂商模型，psum 即等于 `w_eff`，可一次
+  测出全部 2304 个权重；`kpu-vm-run --dump-psum` 导出 VM 的
+  i32 psum 便于对照。
+
+## 下一步（K3.1 计算语义）## 下一步（K3.1 计算语义）
 
 - 按类移植 `parser_operation`：`L2_LOAD`/`L2_STORE`、DM/PU/MFU/ACT；
   用 `.sc` 检查点（`+debug_pc_x`/`+dump_L2_data`/`+dump_reg`）逐函数
