@@ -224,12 +224,48 @@ metadata:
 - 编码表也可用 `BitWriter` 语义直接验证：字段按 Write 顺序 LSB-first
   写入，`Flush` 后写 2 或 4 字节。
 
-## 下一步（K3.1 解释器）
+## 厂商 C-model（.sc）执行语义
 
-- 顺序执行 + PC（16/32 位取指）；GPR/shape/CCR/MMU 状态模型。
-- 地址解析：DDR 直接地址、MMU bank/depth 规则；L2 `0x80000000`、SRAM
-  `0x80200000` 经 K3.0 的 `MemBus` 字节接口访问。
-- DM/PU/MFU/AI2D 计算语义按 `.sc` checkpoint 逐阶段对齐；未知 opcode/
+- wheel 内 `nncase.simulator.k230.sc` 是未 strip 的 x86-64 可执行文件
+  （2274 个符号），即逐指令 C-model；`libnncase.simulator.k230.so` 是
+  Python/.NET 桥。类名如 `LbInstruction`/`AddiInstruction`，每类有
+  `parser_operation()`（真正执行副作用）、`operation()`（分支/PC）、
+  `get_next_pc()`（顺序 PC）。
+- 状态：`g_gp_reg[32]`（u32）、`g_shape_reg[8]`（u64）、`basement` 与
+  16 个内存 bank 基址（`0x9f2a60`）、`MMU::GetMMU(int)::MMUItem[16]`
+  （`0x53a620`）。`set_g_gp_reg` 对 x0 写入直接清零丢弃。
+- 取指宽度只由 opcode 决定：16 位类 PC+=2，其余 PC+=4。
+- 分支 `target = pc + sext(offset12)`；`JAL` 用 sext20，基址都是指令
+  自身 PC；`JAL`/`JALR` 链接 `pc+4`；`JALR` 目标
+  `gpr[rs] + sext(offset12)`（C-model 不做 `& ~1`）。
+- `ADDI` 的 imm12 按有符号扩展（与伪指令 LoadImm 的 bit11 进位补偿
+  一致）；`LUI`/`AUIPC` 的 imm20 左移 12。
+- `SS_PACK_SHAPE`：`(g[rn]<<48)|(g[rc]<<32)|(g[rh]<<16)|g[rw]`；
+  `SS_PACK_STRIDE` 同式但无 `rw`。写入 `shape[rss]`。
+- `MMU_CONF` 记录 `(start, depth)`（单位 8 字节，用于 dump/检查点）；
+  `MMU_SETID` 把 GPR 地址高 4 位设为 `mmu_id`（bank）。C-model 以地址
+  高 4 位选 16 个 256MB bank 指针、低 28 位为偏移。
+- `CCR_*` 在 C-model 中是 no-op（顺序解释下无并发等待），本仿真器只
+  记录值；`EXTRW`/`EXTRAW` 是调试/外部配置指令，现有语料未使用。
+- 内存读取带逐单元类型语义（`MemAccessor` 按 u8/i8/u16/i16/u32/fp16/
+  bf16/fp32 转换），计算指令落地时需按 `L2_LOAD_CONF` 的 dtype 建模。
+- 调试协议：`debug_cmd: +debug_pc_x +dump_L3_start_x +dump_L3_len_x
+  +dump_L2_data +dump_reg [input other for end]`；`.sc` 经 `/tmp/ic_env`
+  （插件创建后删除）与宿主通信，`debug_function`/`dump_data_proc`
+  产出检查点，是 K3.1 逐阶段对账的 oracle。
+- 已实现：`src/vm.rs` 解释标量/控制/配置子集（ALU、分支、JAL/JALR、
+  load/store、CCR/SS/MMU、`END`/`INTR`/fence），故障集合
+  `Memory/UnknownInstruction/Unsupported/DivideByZero`；11 个单测覆盖
+  循环、符号/无符号比较、链接、除零、步数上限与 PC 越界。
+
+## 下一步（K3.1 计算语义）
+
+- 按类移植 `parser_operation`：`L2_LOAD`/`L2_STORE`、DM/PU/MFU/ACT；
+  用 `.sc` 检查点（`+debug_pc_x`/`+dump_L2_data`/`+dump_reg`）逐函数
+  对齐。
+- 打通 KPU `enable` → 执行内存程序 → 完成/IRQ 的路径（当前 MMIO 仍
+  保持 K3.0 立即完成，避免官方 runtime 在计算模型缺失时挂死）。
+- typed memory（按 dtype 的多态读写）与 bank/MMU 语义；未知 opcode 或
   超时置 error + IRQ，绝不挂死。
 
 相关：[[k230-k3-kpu]]、[[k230-kpu-spike]]、[[k230-modeling-plan]]。
