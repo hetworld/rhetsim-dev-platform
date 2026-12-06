@@ -2,7 +2,8 @@
 # K4 closeout gate for canmv-k230.
 #
 # Runs the RVV unit/clippy/fmt gates for the changed crates, builds the
-# instance, then runs the five platform acceptance tests. The official
+# instance, then runs the platform acceptance and performance-report tests.
+# The official
 # RT-Smart and AI tests also run with RHETSIM_RVV_CENSUS pointed into the
 # report directory, so the same boot produces the encoding census; the gate
 # compares it against the frozen K4 baselines (AI 21 HIT/0 TRAP, official
@@ -136,11 +137,18 @@ run_step k230_ai_perf "$ROOT/run.sh" test k230-ai --instance "$INSTANCE" --no-bu
     --kpu-model performance --ai2d-model performance --no-compare \
     --reference-summary "$ws/logs/k230-ai/k230-kpu-functional.txt" \
     --ai2d-reference-summary "$ws/logs/k230-ai/k230-ai2d-functional.txt" \
-    --ai2d-jobs 15
+    --ai2d-jobs 15 \
+    --pipeline-perf-report-dir "$ws/logs/k230-ai/pipeline" \
+    --pipeline-perf-label pipeline-full
 run_step k230_perf python3 "$ROOT/scripts/tests/k230-perf-check.py" \
     "$ws/logs/k230-ai/perf/k230-perf.json"
 run_step k230_ai2d_perf python3 "$ROOT/scripts/tests/k230-ai2d-perf-check.py" \
     --expect-jobs 15 "$ws/logs/k230-ai/perf/k230-ai2d-perf.json"
+run_step k230_pipeline_perf python3 "$ROOT/scripts/tests/k230-pipeline-perf-check.py" \
+    --ai2d-report "$ws/logs/k230-ai/perf/k230-ai2d-perf.json" \
+    --kpu-report "$ws/logs/k230-ai/perf/k230-perf.json" \
+    --expect-ai2d-jobs 15 --expect-kpu-jobs 31 \
+    "$ws/logs/k230-ai/pipeline/k230-pipeline-perf.json"
 run_step k230_media "$ROOT/run.sh" test k230-media --instance "$INSTANCE" --no-build
 run_step k230_perf_device "$ROOT/run.sh" test k230-perf-device \
     --instance "$INSTANCE" --no-build \
@@ -234,6 +242,7 @@ payload = {
         "performance_device_cross_model": "k230_perf_device",
         "l1_performance_model": "k230_perf",
         "ai2d_l1_performance_model": "k230_ai2d_perf",
+        "pipeline_performance_model": "k230_pipeline_perf",
     },
 }
 canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -301,6 +310,7 @@ lines.extend([
     "| pure-performance KPU device cross-model check | `k230_perf_device` |",
     "| K230 KPU L1 performance report and digest | `k230_perf` |",
     "| K230 AI2D L1 performance report and cross-model check | `k230_ai2d_perf` |",
+    "| K230 AI2D+KPU end-to-end pipeline performance report | `k230_pipeline_perf` |",
     "",
 ])
 with open(f"{report_dir}/k230-k4.md", "w") as handle:

@@ -17,7 +17,9 @@
 # The report is written to logs/k230-ai/k230-ai-report.{json,md}.
 # The same boot also writes the K230 KPU and AI2D L1 performance reports to
 # logs/k230-ai/perf[-rN]/k230-perf.{json,md} and k230-ai2d-perf.{json,md};
-# repeated runs must reproduce them byte-for-byte in addition to the tensor
+# a boot with both performance models also writes the composed pipeline
+# report to logs/k230-ai/pipeline[-rN]/k230-pipeline-perf.{json,md}.
+# Repeated runs must reproduce them byte-for-byte in addition to the tensor
 # hashes.
 #
 # Modes:
@@ -55,6 +57,8 @@ AI2D_PERF_REPORT_DIR="${K230_AI_AI2D_PERF_DIR:-}"
 AI2D_PERF_LABEL="${K230_AI_AI2D_PERF_LABEL:-}"
 AI2D_REFERENCE_SUMMARY="${K230_AI_AI2D_REFERENCE_SUMMARY:-}"
 AI2D_JOBS="${K230_AI_AI2D_JOBS:-15}"
+PIPELINE_PERF_REPORT_DIR="${K230_AI_PIPELINE_PERF_DIR:-}"
+PIPELINE_PERF_LABEL="${K230_AI_PIPELINE_PERF_LABEL:-}"
 
 usage() {
     cat <<EOF
@@ -66,6 +70,7 @@ usage: $0 [--instance NAME] [--no-build] [--steps N] [--timeout SEC]
           [--ai2d-model functional|performance] [--ai2d-jobs N]
           [--ai2d-perf-report-dir DIR] [--ai2d-perf-label NAME]
           [--ai2d-reference-summary FILE]
+          [--pipeline-perf-report-dir DIR] [--pipeline-perf-label NAME]
 EOF
 }
 
@@ -108,6 +113,10 @@ while [ $# -gt 0 ]; do
         --ai2d-perf-label=*) AI2D_PERF_LABEL="${1#*=}"; shift ;;
         --ai2d-reference-summary) AI2D_REFERENCE_SUMMARY="$2"; shift 2 ;;
         --ai2d-reference-summary=*) AI2D_REFERENCE_SUMMARY="${1#*=}"; shift ;;
+        --pipeline-perf-report-dir) PIPELINE_PERF_REPORT_DIR="$2"; shift 2 ;;
+        --pipeline-perf-report-dir=*) PIPELINE_PERF_REPORT_DIR="${1#*=}"; shift ;;
+        --pipeline-perf-label) PIPELINE_PERF_LABEL="$2"; shift 2 ;;
+        --pipeline-perf-label=*) PIPELINE_PERF_LABEL="${1#*=}"; shift ;;
         --help|-h) usage; exit 0 ;;
         -*) die "unknown argument: $1 (try --help)" ;;
         *) INSTANCE="$1"; shift ;;
@@ -141,6 +150,10 @@ if { [ "$KPU_MODEL" = "performance" ] || [ "$AI2D_MODEL" = "performance" ]; } &&
 fi
 if [ "$AI2D_MODEL" = "performance" ] && [ "$MODE" != "full" ]; then
     die "the performance AI2D model requires --full (the AI2D workload only runs there)"
+fi
+if { [ -n "$PIPELINE_PERF_REPORT_DIR" ] || [ -n "$PIPELINE_PERF_LABEL" ]; } &&
+    { [ "$KPU_MODEL" != "performance" ] || [ "$AI2D_MODEL" != "performance" ]; }; then
+    die "the pipeline perf report requires both performance models"
 fi
 
 if [ "$MODE" = "handshake-only" ]; then
@@ -235,8 +248,12 @@ for ((run = 1; run <= REPEAT; run++)); do
     scratch="$logdir/k230-ai-scratch$suffix.bin"
     perf_dir="${PERF_REPORT_DIR:-$logdir/perf}${suffix}"
     ai2d_perf_dir="${AI2D_PERF_REPORT_DIR:-$logdir/perf}${suffix}"
+    pipeline_perf_dir="${PIPELINE_PERF_REPORT_DIR:-$logdir/pipeline}${suffix}"
     rm -f "$scratch"
     rm -rf "$perf_dir" "$ai2d_perf_dir"
+    if [ "$KPU_MODEL" = "performance" ] && [ "$AI2D_MODEL" = "performance" ]; then
+        rm -rf "$pipeline_perf_dir"
+    fi
     log_msg "run $run/$REPEAT: booting Linux (CPU0) and the AI harness firmware (CPU1) steps=$STEPS"
     set +e
     RHETSIM_FIRMWARE="$linux_bundle/fw_payload.bin" \
@@ -255,6 +272,10 @@ for ((run = 1; run <= REPEAT; run++)); do
         $(if [ "$AI2D_MODEL" = "performance" ]; then
             printf '%s\n' "--k230-ai2d-perf-report" "$ai2d_perf_dir" \
                 "--k230-ai2d-perf-label" "${AI2D_PERF_LABEL:-ai2d-$MODE}"
+        fi) \
+        $(if [ "$KPU_MODEL" = "performance" ] && [ "$AI2D_MODEL" = "performance" ]; then
+            printf '%s\n' "--k230-pipeline-perf-report" "$pipeline_perf_dir" \
+                "--k230-pipeline-perf-label" "${PIPELINE_PERF_LABEL:-pipeline-$MODE}"
         fi) \
         --uart-log "$linux_log" --aux-uart-log "$rt_log" \
         --dump-mem-bin "0x14000000:0x800000:$scratch" \
@@ -352,6 +373,20 @@ for ((run = 1; run <= REPEAT; run++)); do
         done
         log_msg "cross-model AI2D: jobs=$ai2d_jobs work matches the functional run"
         report_blob+="$(cat "$ai2d_perf_dir/k230-ai2d-perf.json")"
+    fi
+    if [ "$KPU_MODEL" = "performance" ] && [ "$AI2D_MODEL" = "performance" ]; then
+        require_file "$pipeline_perf_dir/k230-pipeline-perf.json"
+        require_file "$pipeline_perf_dir/k230-pipeline-perf.md"
+        pipeline_line="$(grep -a 'k230-pipeline: model=' "$sim_log" | tail -n1 || true)"
+        [ -n "$pipeline_line" ] || fail "missing k230-pipeline summary in $sim_log (run $run)"
+        pipeline_ai2d_jobs="$(kpu_field "$pipeline_line" ai2d_jobs)"
+        pipeline_kpu_jobs="$(kpu_field "$pipeline_line" kpu_jobs)"
+        [ "$pipeline_ai2d_jobs" = "$ai2d_jobs" ] ||
+            fail "pipeline ai2d_jobs $pipeline_ai2d_jobs != stage $ai2d_jobs (run $run)"
+        [ "$pipeline_kpu_jobs" = "$perf_jobs" ] ||
+            fail "pipeline kpu_jobs $pipeline_kpu_jobs != stage $perf_jobs (run $run)"
+        log_msg "pipeline: $(printf '%s' "$pipeline_line" | sed 's/^.*k230-pipeline: //')"
+        report_blob+="$(cat "$pipeline_perf_dir/k230-pipeline-perf.json")"
     fi
     run_reports+=("$report_blob")
     run_hashes+=("$(grep -aE '^AI_(IN|AI2D|OUT) ' "$rt_log" |
