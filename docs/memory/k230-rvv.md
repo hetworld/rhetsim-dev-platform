@@ -1,10 +1,10 @@
 ---
 name: k230-rvv
-description: "K230 大核 RVV 1.0 子集：VLEN=128 向量状态/CSR、mstatus.VS 懒使能契约（stval 必须带指令字）、load/store lumop 编码、掩码逻辑/vfirst/vsetvl/段加载、官方 demo 运行进度；K4 per-CPU profile/DTB 一致性、RVV 编码 census 与解码硬化、覆盖面补全"
+description: "K230 大核 RVV 1.0 子集：VLEN=128 向量状态/CSR、mstatus.VS 懒使能契约（stval 必须带指令字）、load/store lumop 编码、掩码逻辑/vfirst/vsetvl/段加载、官方 demo 运行进度；K4 per-CPU profile/DTB 一致性、RVV 编码 census 与解码硬化、覆盖面补全；K4.4 向量 FP（单宽/转换/宽化/rec7）、定点 VXRM/VXSAT、vwmulsu/高位乘/slide1"
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-06T00:55:00+08:00
+  modified: 2026-12-06T22:40:00+08:00
 ---
 
 # K230 大核 RVV 1.0 子集（K3b）
@@ -156,3 +156,89 @@ metadata:
 - **验证**：`cargo test -p rhetsim-cpu-riscv` 133 项、clippy
   `-D warnings` 干净；`k230-ai`/`k230-official-rt` 在最终构建上重跑
   PASS 且 census 无新增 trap。
+
+# K4.4 RVV 1.0 缺口补齐（2026-12-06 闭环）
+
+K4.2 结束时以下**合法** RVV 1.0 编码仍显式 trap：全部 OPFVV/OPFVF、定点
+平均/缩放/窄化裁剪、`vwmulsu`、高位乘、整数 `vslide1*`。K4.4 按 Spike
+`encoding.h`/`insns/*.h`（不是 SDK 的 RVV 0.7.1 `soft_vector`）补齐，并把
+真正的保留编码继续在任意 `vl`/掩码下 trap。
+
+## Stage 0：宽化整数修正（`efe9eb1`）
+
+- `.wv/.wx` 的 vs2 是宽操作数、vs1/rs1 是窄操作数；旧实现读写颠倒。
+  `0x34/0x35`（add.w）曾被误判为 sub，混合符号 `vwmaccsu/vwmaccus` 的
+  标志也写反；`vwmaccus.vv` 是保留编码却未拒绝。
+- 宽化增加 EMUL=2×LMUL≤8 检查；整数归约遇到 `vstart!=0` 显式 trap。
+- `VXSAT(0x009)`/`VXRM(0x00A)` 加入向量 CSR 与 `VCSR` 别名读写，VS 门控。
+
+## K4.4.0：单宽 FP（`4bcc3c3`）
+
+- `vector_alu` 在整数编码门前把 funct3=1/5 路由到 `vector_fp`；单独的
+  `fp_alu_encoding_supported` 先于任何 lane 工作校验 funct6/funct3/selector/
+  固定字段，所以非法选择子在 `vl=0` 下也 trap。
+- 实现：vfadd/vfsub/vfrsub、vfmul、vfdiv/vfrdiv、vfmin/vfmax（RISC-V NaN
+  与有符号零规则）、vfsgnj{,n,x}、8 种 FMA（Spike 操作数顺序：madd 族用
+  vd×vs1+vs2，macc 族用 vs1×vs2+vd）、vmfeq/le/lt/ne/gt/ge、vfmv.f.s/
+  vfmv.s.f/vfmv.v.f、vfmerge.vfm、vfslide1up/down.vf、vfsqrt、vfclass、
+  vfredusum/osum/min/max。
+- 舍入固定走动态 `frm`，每条指令一次 host fenv 括号；结果 canonical NaN；
+  非活跃 lane 不执行、不置 flag；归约保留 `vstart!=0`（不可重启）。
+  vmfeq/ne 只对 sNaN 置 NV，排序比较对任意 NaN 置 NV。
+
+## K4.4.1：转换与宽化 FP（`4ba1e16`）
+
+- 转换选择子（funct6 0x12，vs1）：0/1/2/3/6/7 为 vfcvt，8–12/14/15 为
+  vfwcvt，16–23 为 vfncvt；13（bf16）与 FP16 选择子保持保留。vfwcvt/
+  vfncvt 只在 SEW=32 合法（EEW=2×SEW≤ELEN=64），且 EMUL≤8。
+- 宽化 FP：vfwadd/vfwsub（vv/vf/wv/wf）、vfwmul、vfwredusum/vfwredosum、
+  vfwmacc/vfwnmacc/vfwmsac/vfwnmsac，f32 源先精确扩为 f64，单次 f64
+  舍入；`.wv/.wf` 的 vs2 直接按 2×SEW 读。
+- vfrec7/vfrsqrt7：移植 Spike `softfloat/fall_reciprocal.c` 的 7 位表与
+  特殊值规则（±0→±inf+DZ、负数/负零、sNaN→NV、次正规边界用 `frm`）。
+- **非显然事实**：Rust 的 `as` 浮点转换不服从 host `fesetround`（实测
+  RTZ 下 `1+3×2^-24` 仍得到 RNE 的 0x3F800002）。因此 `fp.rs` 新增按整数
+  有效数实现、对 5 种模式正确舍入的 `fcvt_from_int_width`、
+  `f64_to_f32_round`（含 round-to-odd、溢出与 after-rounding 下溢标志）、
+  `fcvt_to_int_width`（先舍入再范围检查，饱和/NV，范围内 NX），以及
+  `f32_to_f64_bits`（canonical NaN）。旧标量 `fcvt_fmt` 的行为未改动。
+
+## K4.4.2：定点（`4a72d16`）
+
+- vaaddu/vaadd/vasubu/vasub（funct6 0x08–0x0B，f3 2/6）：操作数扩展到
+  128 位，按 VXRM 在 shift=1 上加舍入增量，逻辑右移后取低 SEW 位，
+  与 Spike `INT_ROUNDING` 的位模式一致。
+- vssrl/vssra（0x2A/0x2B，vv/vx/vi）：shift 掩码为 log2(SEW)-1，`.vi`
+  使用零扩展 5 位立即数；有符号版按算术右移。
+- vnsrl/vnsra/vnclipu/vnclip（0x2C–0x2F，.wv/.wx/.wi）：源 EEW=2×SEW，
+  shift 掩码为 log2(2×SEW)-1；vnsrl/vnsra 截断，vnclip/u 按 VXRM 舍入并
+  饱和，饱和时置 sticky VXSAT。`vncvt.x.x.w` 即 vs1=0 的 vnsrl.wx，
+  不需要特例；分数 LMUL 的 libstdc++ locale 路径保持通过。
+- SEW=64（源 128 位 > ELEN）与 EMUL=2×LMUL>8 继续 trap；VXRM 四模式
+  （RNU/RNE/RDN/ROD）与粘性饱和均有单测。
+
+## K4.4.3：vwmulsu、高位乘、slide1（`15030d1`）
+
+- vwmulsu.vv/.vx（funct6 0x3A）：signed vs2 × unsigned vs1 宽化到 2×SEW；
+  0x39 保持保留编码。
+- vmulhu/vmulhsu/vmulh.vv/.vx（0x24/0x26/0x27 f3 2/6）：用 128 位二进制
+  补码中间值取乘积高 SEW 位，SEW=64 不需要 128 位元素支持；0x27 f3=3
+  仍是 vmvNr.v。signed×unsigned 的场景与 u64::MAX/i64::MIN 有单测。
+- vslide1up.vx/vslide1down.vx（0x0E/0x0F f3=6，vm=1）：标量按 SEW 截断后
+  从边界进入；slide1up 逆序写以支持 vd==vs2。掩码形式仍保留。
+
+## 架构边界与验证
+
+- **SEW=64 宽化/窄化按架构保留**：ELEN=64，目的/源 EEW=128 超过 ELEN，
+  Spike 同样 trap；用保留编码测试锁定。需要 2×SEW 中间值的高位乘不受
+  影响（用 128 位整数算术，不是 128 位元素）。
+- **仍显式 trap/后续**：vrgatherei16、indexed segment、LMUL>1 组寻址
+  重构、掩码 slide、vta/vma 精确策略、FP16/Zvfh、bf16/Zvfbfa、掩码
+  slide-one。
+- census 的 class key 现在区分 funct6 0x12（转换选择子）与 0x13（unary
+  选择子）的 vs1，覆盖报告不再把 vfcvt/vfwcvt/vfncvt、vfsqrt/vfrec7/
+  vfrsqrt7/vfclass 合并。现有 workload 不含这些编码，基线行不变
+  （AI 21 HIT/0 TRAP，official 17 HIT/0 TRAP）。
+- **验证**：CPU crate 单测 133 → 161；`rhetsim-tcg` 60；clippy
+  `-D warnings` 干净；五个平台测试 PASS；census SHA 与基线一致，无新增
+  TRAP 行。

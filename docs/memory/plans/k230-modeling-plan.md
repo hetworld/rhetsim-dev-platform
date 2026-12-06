@@ -402,6 +402,27 @@ machine 一致）。
     first_sum=0x568bcdc5`，无 sensor/ISP/VICAP/dump 失败串，重复启动
     summary 一致。详见 [[k230-media]]。
 
+- **进展（2026-12-06，K4.4 RVV 1.0 缺口补齐）**：审计范围内**合法**
+  RVV 1.0 编码不再 trap。
+  - Stage 0：修宽化整数 `.wv/.wx` 操作数颠倒、add.w 误判为 sub、
+    `vwmaccsu/vwmaccus` 混合符号；补 EMUL 检查、整数归约 vstart trap 与
+    VXSAT/VXRM CSR。
+  - K4.4.0：单宽向量 FP（funct3 1/5 独立解码）；算术/FMA/比较/min-max/
+    sgnj/sqrt/class/move/merge/slide/归约，FS 门控、动态 frm、canonical
+    NaN、非活跃 lane 不置 flag。
+  - K4.4.1：vfcvt/vfwcvt/vfncvt、宽化 FP 算术与归约、vfrec7/vfrsqrt7
+    （移植 Spike fall_reciprocal）；按整数有效数实现正确舍入的 int↔FP
+    转换（Rust cast 不服从 fenv）。
+  - K4.4.2：VXRM/VXSAT 定点平均、vssrl/vssra、vnsrl/vnsra/vnclip/u
+    （vncvt 别名自然覆盖），RNU/RNE/RDN/ROD 与粘性饱和。
+  - K4.4.3：vwmulsu、vmulhu/vmulhsu/vmulh（128 位中间值）、
+    vslide1up/down.vx。
+  - 架构保留：SEW=64 宽化/窄化（2×SEW=128 > ELEN=64）、FP16/bf16、
+    vrgatherei16、indexed segment、掩码 slide、LMUL>1 组寻址重构。
+  - 回归：CPU 单测 161、`rhetsim-tcg` 60、clippy 干净；五个平台测试
+    PASS；census 与基线一致（AI 21 HIT/0 TRAP、official 17 HIT/0 TRAP）。
+    详见 [[k230-rvv]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。
