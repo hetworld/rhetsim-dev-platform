@@ -502,6 +502,26 @@ machine 一致）。
   之前。停机不再依赖登录/dump 超时的竞态，`kd_mpi_vicap_dump_frame
   failed` 重新作为致命失败串。详见 [[k230-media]]。
 
+- **进展（2026-12-06，K5 KPU 性能设备）**：把性能模型做成与功能模型并列、
+  **构建时二选一**的设备，二者实现同一套 KPU MMIO/IRQ 契约（窗口、
+  ctrl/status/timeout、IRQ 189）。`rhetsim-perf-kpu` 从 `crates/` 移到
+  `components/accel/`；`KpuPerf` 是纯性能设备：enable 时从 DDR 快照程序与
+  tensor 表，做 count-only 独立重放，按 `KpuTiming` 折算时长并 arm 一个
+  CLINT tick 截止点；启动循环在每轮顶部、每次 tick 后与 idle 后 poll，
+  到期置 IDLE、拉电平 IRQ，作业只在完成时计数。选择键
+  `[units.config] model = "functional" | "performance"`（默认
+  functional），CLI `--k230-kpu-model` 供测试覆盖；功能模型新增
+  `kpu_steps()`。报告 schema 2，`verification.source` 区分
+  functional/performance（性能 source 的 functional_steps/match 为 null）。
+  跨模型硬门禁：同一 workload 的功能 boot 与性能 boot 必须给出相同
+  jobs/kpu_steps——media 与 AI 实测均为 `jobs=31`、`kpu_steps=43547`、
+  `failed_jobs=0`。K4 门禁新增 `k230_ai_perf`/`k230_perf`/
+  `k230_perf_device` 三步。退役内嵌计数与独立重放的 MAC 差 1.66%
+  （步数/L2/DDR 完全一致）已定位：重放只带程序 + 512 B tensor 表，
+  L2 传输只计字节、不填数据，也不跨作业保留 L2，标量 load 读表外数据
+  得到的配置在重放中为 0；时长模型在该负载上访存受限，故建模时长不变。
+  MAC 不是跨模型校对量，以重放定义冻结。详见 [[k230-perf]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。

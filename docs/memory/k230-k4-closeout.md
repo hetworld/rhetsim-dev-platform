@@ -19,16 +19,19 @@ metadata:
 |---|---|
 | `verify_lock` | `./run.sh verify-lock`（4 个组件） |
 | `fmt` | 实例源树的 `cargo fmt --all -- --check` |
-| `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox -p rhetsim-io-k230-media --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
-| `unit_tests` | `cargo test` 同上五个 crate（CPU 176 + TCG 60 + misc 13 + mailbox 7 + media 17） |
+| `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox -p rhetsim-io-k230-media -p rhetsim-accel-kpu -p rhetsim-perf-kpu --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
+| `unit_tests` | `cargo test` 同上七个 crate（CPU 176 + TCG 60 + misc 13 + mailbox 7 + media 17 + 功能 KPU + 性能 KPU） |
 | `build` | `./run.sh build canmv-k230` |
 | `k230` | K1 双核引导 |
 | `k230_rtos` | K2b 自建 RT-Smart 双核 |
 | `k230_official_rt` | K2c 官方 RT-Smart + demo（同时采集 census） |
-| `k230_ai` | K3.2/K3.3 AI2D + KPU 推理 golden（同时采集 census） |
-| `k230_media` | K4.3 sensor → ISP/VICAP → VSE → model 链路 |
+| `k230_ai` | K3.2/K3.3 AI2D + KPU 推理 golden（同时采集 census，写功能参考 summary） |
+| `k230_ai_perf` | 性能 KPU 跑 AI harness（`--kpu-model performance --no-compare`），与功能参考比对 jobs/kpu_steps |
+| `k230_perf` | `scripts/tests/k230-perf-check.py` 校验性能 AI 报告（schema 2、`source=performance`、计时/标定） |
+| `k230_media` | K4.3 sensor → ISP/VICAP → VSE → model 链路（功能模型） |
+| `k230_perf_device` | 功能 media 参考 + 性能 probe/media 跨模型校对（jobs/kpu_steps/failed_jobs、重复确定性） |
 
-五个平台测试都以 `--no-build` 运行；构建只在 `build` 步骤做一次。默认
+平台测试都以 `--no-build` 运行；构建只在 `build` 步骤做一次。默认
 `--step-timeout 1800`，可用 `K230_K4_STEP_TIMEOUT` 覆盖。
 
 ## Census 基线（门禁常量）
@@ -120,6 +123,22 @@ official-rt 用预置 SSH 主机密钥的派生镜像
   失败串，媒体步降到 43s（约 1.97e9 步）。两路 census 与基线一致
   （AI 21/0、official 17/0）。耗时：official-rt 369s、ai 259s、
   rtos 154s、media 43s。
+- **K5 性能设备后复跑（2026-12-06）**：rhetsim `f827ede`、platform
+  `db1b439`（报告树；本记录与文档在报告之后提交）；`result: passed`，
+  digest `fnv1a64:88d99319214c655f`，13/13 步全过，单测 CPU 176 +
+  TCG 60 + misc 13 + mailbox 7 + media 17 + 功能 KPU 34 +
+  性能 KPU 28。新增三步：
+  - `k230_ai_perf`（285s）：性能 KPU 跑 AI harness，与功能参考
+    cross-model `jobs=31 kpu_steps=43547`；
+  - `k230_perf`（0s）：报告 checker `source=performance`、
+    jobs=31、instructions=43547、balanced=5,652,388 ns、
+    accurate=6,463,336 ns；
+  - `k230_perf_device`（328s）：功能参考 + 性能 probe/media
+    跨模型，jobs=31/kpu_steps=43547、failed_jobs=0。
+  media 46s，summary 仍为 frames=3、kpu_jobs=31、
+  first_sum=0x568bcdc5；两路 census 与基线一致（AI 21/0、
+  official 17/0）。耗时：official-rt 393s、ai 270s、ai_perf 285s、
+  perf_device 328s、rtos 167s、media 46s。详见 [[k230-perf]]。
 
 相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
 [[x86-kvm-dpu-host-prereqs]]。

@@ -594,6 +594,16 @@ max-pool(mode=2) 与 3×3 depthwise(mode=0)、以及 ACT0 的 i16 输出。
   （fn4 残差经量化网格放大）；两次启动的所有张量哈希一致
   （报告 `deterministic: true`）。
 
+## K5 纯性能设备（2026-12-06）
+
+同一 MMIO/IRQ 契约下另有构建时可选的纯性能设备 `rhetsim-perf-kpu`：
+enable 时用本 ISA 的 `decode()` 对 DDR 程序做 count-only 重放，不执行
+conv/PDP/MFU 数学、不写 guest 内存，按 `KpuTiming` 折算作业时长并在
+CLINT 截止点完成/拉 IRQ。功能模型新增 `kpu_steps()` 作为跨模型校对
+（media 与 AI 均为 jobs=31、kpu_steps=43547）。重放只带程序 + 512 B
+tensor 表，标量 load 读表外 L2/DDR 数据的配置会偏离（MAC 差 1.66%），
+但步数/L2/DDR 字节/建模时长一致。详见 [[k230-perf]]。
+
 ## 下一步（收尾）
 
 - fn4 残余 4/25600 个 fp16 乘加舍入差（`.25/.5` 边界，`quant_type=3`
@@ -602,4 +612,5 @@ max-pool(mode=2) 与 3×3 depthwise(mode=0)、以及 ACT0 的 i16 输出。
   affine）按需补齐；当前不支持的配置返回 `intr_num=2` 且正常完成中断。
 - RVV 其余未建模的向量形式按需补（量化/反量化内核已覆盖）。
 
-相关：[[k230-k3-kpu]]、[[k230-kpu-spike]]、[[k230-modeling-plan]]。
+相关：[[k230-k3-kpu]]、[[k230-kpu-spike]]、[[k230-modeling-plan]]、
+[[k230-perf]]。
