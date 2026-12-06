@@ -42,7 +42,9 @@ To re-validate the pipeline on a newer commit after `v<version>` was already
 tagged, pass `--allow-existing-tag`. The tag must still be annotated; the
 report records the original tag commit under `validation_only`, and the
 publication dry-run step is skipped because these assets do not belong to
-that tag. Such a run is evidence only and must not be published.
+that tag. Such a run is evidence only and must not be published; it writes
+its archives to `workspace/dist/releases/validation-<commit>/`, leaving the
+official release directory untouched.
 
 ```bash
 ./run.sh test sdk-release --version 0.3.0 --instance riscv-virt \

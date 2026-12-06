@@ -113,6 +113,11 @@ release gate 新增 `--allow-existing-tag`（platform `7570c6b`）：当
 这些资产与 `v0.3.0` 标签不配套，只用于验证 CLI 阶段 2 后发布链仍可用，
 不能发布到该 tag。真实发布仍需用户 `gh auth login`。
 
+输出隔离：验证重跑的资产写入
+`workspace/dist/releases/validation-<platform-commit>/`，不再使用正式
+`releases/` 目录（首次验证重跑发生在隔离修复之前，曾覆盖正式目录；发布
+0.3.0 前需从 `v0.3.0` 树重新生成标签资产）。
+
 ## 非目标/后续
 
 - 未 push 两个仓库，未执行 `gh release create`；发布需要用户 `gh auth login`。

@@ -27,7 +27,8 @@ and publishes SDKs from them.
    exists, add `--allow-existing-tag` (no `--tag`): the tag must still be
    annotated, the publication dry-run is skipped and the report marks the run
    `validation_only`. Those assets are evidence only, never published to that
-   tag.
+   tag; they go to `workspace/dist/releases/validation-<commit>/`, leaving the
+   official release directory untouched.
 
 3. Inspect the evidence and dry-run publication:
    ```bash

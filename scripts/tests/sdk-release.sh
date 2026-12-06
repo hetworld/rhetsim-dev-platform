@@ -117,7 +117,14 @@ else
 fi
 log_msg "version=$VERSION platform=$platform_commit rhetsim=$rhetsim_commit epoch=$SOURCE_DATE_EPOCH"
 
-release_dir="$DIST_DIR/releases"
+if [ -n "$validation_tag_commit" ]; then
+    # Keep evidence builds away from the official release directory: a
+    # validation rerun must never overwrite assets that belong to the tag.
+    release_dir="$DIST_DIR/releases/validation-${platform_commit:0:12}"
+    log_msg "validation output: $release_dir (official release assets untouched)"
+else
+    release_dir="$DIST_DIR/releases"
+fi
 mkdir -p "$release_dir"
 arch="$(uname -m)"
 cli_archive="$release_dir/rhetsim-cli-$VERSION-$arch.tar.gz"
