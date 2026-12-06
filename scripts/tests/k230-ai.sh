@@ -30,6 +30,11 @@
 #
 # --repeat N boots the same configuration N times and requires every run to
 # produce the same tensor hashes (deterministic behaviour).
+#
+# --frames N (1..16) runs N inferences in one boot. Multi-frame boots use the
+# two pure-performance devices only, stop on the harness AI_DONE marker, scale
+# the cross-model work expectations by N, and require every frame's tensor
+# hashes to match frame 0.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -59,6 +64,7 @@ AI2D_REFERENCE_SUMMARY="${K230_AI_AI2D_REFERENCE_SUMMARY:-}"
 AI2D_JOBS="${K230_AI_AI2D_JOBS:-15}"
 PIPELINE_PERF_REPORT_DIR="${K230_AI_PIPELINE_PERF_DIR:-}"
 PIPELINE_PERF_LABEL="${K230_AI_PIPELINE_PERF_LABEL:-}"
+FRAMES="${K230_AI_FRAMES:-1}"
 
 usage() {
     cat <<EOF
@@ -71,6 +77,7 @@ usage: $0 [--instance NAME] [--no-build] [--steps N] [--timeout SEC]
           [--ai2d-perf-report-dir DIR] [--ai2d-perf-label NAME]
           [--ai2d-reference-summary FILE]
           [--pipeline-perf-report-dir DIR] [--pipeline-perf-label NAME]
+          [--frames N]
 EOF
 }
 
@@ -117,6 +124,8 @@ while [ $# -gt 0 ]; do
         --pipeline-perf-report-dir=*) PIPELINE_PERF_REPORT_DIR="${1#*=}"; shift ;;
         --pipeline-perf-label) PIPELINE_PERF_LABEL="$2"; shift 2 ;;
         --pipeline-perf-label=*) PIPELINE_PERF_LABEL="${1#*=}"; shift ;;
+        --frames) FRAMES="$2"; shift 2 ;;
+        --frames=*) FRAMES="${1#*=}"; shift ;;
         --help|-h) usage; exit 0 ;;
         -*) die "unknown argument: $1 (try --help)" ;;
         *) INSTANCE="$1"; shift ;;
@@ -140,6 +149,10 @@ case "$AI2D_JOBS" in
     ''|*[!0-9]*) die "--ai2d-jobs expects a positive integer" ;;
 esac
 [ "$AI2D_JOBS" -ge 1 ] || die "--ai2d-jobs expects a positive integer"
+case "$FRAMES" in
+    ''|*[!0-9]*) die "--frames expects an integer in 1..16" ;;
+esac
+[ "$FRAMES" -ge 1 ] && [ "$FRAMES" -le 16 ] || die "--frames expects an integer in 1..16"
 case "$NO_COMPARE" in
     0|1) ;;
     *) die "--no-compare is a flag" ;;
@@ -155,6 +168,11 @@ if { [ -n "$PIPELINE_PERF_REPORT_DIR" ] || [ -n "$PIPELINE_PERF_LABEL" ]; } &&
     { [ "$KPU_MODEL" != "performance" ] || [ "$AI2D_MODEL" != "performance" ]; }; then
     die "the pipeline perf report requires both performance models"
 fi
+if [ "$FRAMES" -gt 1 ]; then
+    [ "$MODE" = "full" ] || die "--frames > 1 requires --full"
+    { [ "$KPU_MODEL" = "performance" ] && [ "$AI2D_MODEL" = "performance" ]; } ||
+        die "--frames > 1 requires both performance models (the golden compare is single-frame)"
+fi
 
 if [ "$MODE" = "handshake-only" ]; then
     probe_args=(--instance "$INSTANCE" --steps "$STEPS" --timeout "$BOOT_TIMEOUT"
@@ -168,6 +186,9 @@ harness_args=""
 if [ "$MODE" = "full" ]; then
     GOLD="${RHETSIM_K230_AI_GOLD:-$ROOT/software/k230-ai/reference/test.kmodel.gold.full.bin}"
     harness_args="--full"
+    if [ "$FRAMES" -gt 1 ]; then
+        harness_args+=" --frames $FRAMES"
+    fi
 fi
 
 [ "$BUILD" -eq 1 ] && "$ROOT/run.sh" build "$INSTANCE"
@@ -254,7 +275,7 @@ for ((run = 1; run <= REPEAT; run++)); do
     if [ "$KPU_MODEL" = "performance" ] && [ "$AI2D_MODEL" = "performance" ]; then
         rm -rf "$pipeline_perf_dir"
     fi
-    log_msg "run $run/$REPEAT: booting Linux (CPU0) and the AI harness firmware (CPU1) steps=$STEPS"
+    log_msg "run $run/$REPEAT: booting Linux (CPU0) and the AI harness firmware (CPU1) steps=$STEPS frames=$FRAMES"
     set +e
     RHETSIM_FIRMWARE="$linux_bundle/fw_payload.bin" \
     RHETSIM_KERNEL="$linux_bundle/official-Image" \
@@ -275,8 +296,10 @@ for ((run = 1; run <= REPEAT; run++)); do
         fi) \
         $(if [ "$KPU_MODEL" = "performance" ] && [ "$AI2D_MODEL" = "performance" ]; then
             printf '%s\n' "--k230-pipeline-perf-report" "$pipeline_perf_dir" \
-                "--k230-pipeline-perf-label" "${PIPELINE_PERF_LABEL:-pipeline-$MODE}"
+                "--k230-pipeline-perf-label" "${PIPELINE_PERF_LABEL:-pipeline-$MODE}" \
+                "--k230-pipeline-frames" "$FRAMES"
         fi) \
+        $(if [ "$FRAMES" -gt 1 ]; then printf '%s\n' "--k230-ai-stop-at-done"; fi) \
         --uart-log "$linux_log" --aux-uart-log "$rt_log" \
         --dump-mem-bin "0x14000000:0x800000:$scratch" \
         >"$runlog" 2>&1
@@ -299,6 +322,31 @@ for ((run = 1; run <= REPEAT; run++)); do
     marker "AI harness done" "AI_DONE" "$rt_log"
     if grep -aq "AI_ERROR" "$rt_log"; then
         fail "the harness reported AI_ERROR (run $run)"
+    fi
+    ai_bin_count="$(grep -ac '^AI_BIN ' "$rt_log" || true)"
+    [ "$ai_bin_count" = 1 ] || fail "expected one AI_BIN marker, found $ai_bin_count (run $run)"
+    ai_done_count="$(grep -ac '^AI_DONE' "$rt_log" || true)"
+    [ "$ai_done_count" = 1 ] || fail "expected one AI_DONE marker, found $ai_done_count (run $run)"
+    if [ "$FRAMES" -gt 1 ]; then
+        # The performance KPU does not compute outputs, so output buffers hold
+        # runtime leftovers; the per-frame invariant is the AI2D input tensor.
+        mapfile -d '' -t frame_blocks < <(awk '
+            /^AI_FRAME / { if (seen) printf "%s", block "\0"; block=""; seen=1; next }
+            /^AI_(IN|AI2D) / { sub(/ phys=0x[0-9a-f]+/, ""); block = block $0 "\n" }
+            END { if (seen) printf "%s", block "\0" }' "$rt_log")
+        [ "${#frame_blocks[@]}" -eq "$FRAMES" ] ||
+            fail "expected $FRAMES AI_FRAME blocks, found ${#frame_blocks[@]} (run $run)"
+        for ((frame = 1; frame < FRAMES; frame++)); do
+            [ "${frame_blocks[$frame]}" = "${frame_blocks[0]}" ] ||
+                fail "frame $frame AI2D input markers differ from frame 0 (run $run)"
+        done
+        outputs="$(sed -n 's/.* outputs=\([0-9][0-9]*\).*/\1/p' "$rt_log" | head -n1)"
+        [ -n "$outputs" ] || fail "missing outputs count in AI_BEGIN (run $run)"
+        ai_out_count="$(grep -ac '^AI_OUT ' "$rt_log" || true)"
+        expected_out=$((outputs * FRAMES))
+        [ "$ai_out_count" = "$expected_out" ] ||
+            fail "expected $expected_out AI_OUT markers ($outputs per frame), found $ai_out_count (run $run)"
+        log_msg "ok: $FRAMES frames with identical AI2D inputs and $outputs outputs each"
     fi
     # CPU0 boots the official rootfs in parallel. Its first-boot ssh-keygen
     # exercises the user-mode ISA even though this test only inspects the AI
@@ -336,11 +384,13 @@ for ((run = 1; run <= REPEAT; run++)); do
         ref_steps="$(kpu_field "$ref_line" kpu_steps)"
         perf_failed="$(kpu_field "$kpu_line" failed_jobs)"
         [ "$perf_failed" = "0" ] || fail "performance KPU failed $perf_failed job(s) (run $run)"
-        [ "$perf_jobs" = "$ref_jobs" ] ||
-            fail "performance jobs $perf_jobs != functional jobs $ref_jobs (run $run)"
-        [ "$perf_steps" = "$ref_steps" ] ||
-            fail "performance kpu_steps $perf_steps != functional kpu_steps $ref_steps (run $run)"
-        log_msg "cross-model: jobs=$perf_jobs kpu_steps=$perf_steps match the functional run"
+        expect_jobs=$((ref_jobs * FRAMES))
+        expect_steps=$((ref_steps * FRAMES))
+        [ "$perf_jobs" = "$expect_jobs" ] ||
+            fail "performance jobs $perf_jobs != functional jobs $ref_jobs x$FRAMES = $expect_jobs (run $run)"
+        [ "$perf_steps" = "$expect_steps" ] ||
+            fail "performance kpu_steps $perf_steps != functional kpu_steps $ref_steps x$FRAMES = $expect_steps (run $run)"
+        log_msg "cross-model: jobs=$perf_jobs kpu_steps=$perf_steps match the functional run x$FRAMES"
         report_blob+="$(cat "$perf_dir/k230-perf.json")"
     fi
     ai2d_line="$(grep -a 'k230-ai2d: model=' "$sim_log" | tail -n1 || true)"
@@ -361,17 +411,19 @@ for ((run = 1; run <= REPEAT; run++)); do
         ai2d_ref_jobs="$(kpu_field "$ai2d_ref_line" jobs)"
         ai2d_failed="$(kpu_field "$ai2d_line" failed_jobs)"
         [ "$ai2d_failed" = "0" ] || fail "performance AI2D failed $ai2d_failed job(s) (run $run)"
-        [ "$ai2d_jobs" = "$AI2D_JOBS" ] ||
-            fail "performance AI2D ran $ai2d_jobs jobs, expected $AI2D_JOBS (run $run)"
-        [ "$ai2d_jobs" = "$ai2d_ref_jobs" ] ||
-            fail "performance AI2D jobs $ai2d_jobs != functional jobs $ai2d_ref_jobs (run $run)"
+        expect_ai2d_jobs=$((AI2D_JOBS * FRAMES))
+        [ "$ai2d_jobs" = "$expect_ai2d_jobs" ] ||
+            fail "performance AI2D ran $ai2d_jobs jobs, expected $expect_ai2d_jobs (run $run)"
+        [ "$ai2d_jobs" = "$((ai2d_ref_jobs * FRAMES))" ] ||
+            fail "performance AI2D jobs $ai2d_jobs != functional jobs $ai2d_ref_jobs x$FRAMES (run $run)"
         for field in output_pixels pad_pixels taps src_bytes dst_bytes dma_reads dma_writes; do
             perf_value="$(kpu_field "$ai2d_line" "$field")"
             ref_value="$(kpu_field "$ai2d_ref_line" "$field")"
-            [ "$perf_value" = "$ref_value" ] ||
-                fail "performance AI2D $field $perf_value != functional $ref_value (run $run)"
+            expect_value=$((ref_value * FRAMES))
+            [ "$perf_value" = "$expect_value" ] ||
+                fail "performance AI2D $field $perf_value != functional $ref_value x$FRAMES = $expect_value (run $run)"
         done
-        log_msg "cross-model AI2D: jobs=$ai2d_jobs work matches the functional run"
+        log_msg "cross-model AI2D: jobs=$ai2d_jobs work matches the functional run x$FRAMES"
         report_blob+="$(cat "$ai2d_perf_dir/k230-ai2d-perf.json")"
     fi
     if [ "$KPU_MODEL" = "performance" ] && [ "$AI2D_MODEL" = "performance" ]; then
@@ -381,6 +433,9 @@ for ((run = 1; run <= REPEAT; run++)); do
         [ -n "$pipeline_line" ] || fail "missing k230-pipeline summary in $sim_log (run $run)"
         pipeline_ai2d_jobs="$(kpu_field "$pipeline_line" ai2d_jobs)"
         pipeline_kpu_jobs="$(kpu_field "$pipeline_line" kpu_jobs)"
+        pipeline_frames="$(kpu_field "$pipeline_line" frames)"
+        [ "$pipeline_frames" = "$FRAMES" ] ||
+            fail "pipeline frames $pipeline_frames != $FRAMES (run $run)"
         [ "$pipeline_ai2d_jobs" = "$ai2d_jobs" ] ||
             fail "pipeline ai2d_jobs $pipeline_ai2d_jobs != stage $ai2d_jobs (run $run)"
         [ "$pipeline_kpu_jobs" = "$perf_jobs" ] ||
@@ -417,7 +472,7 @@ log_msg "guest produced $count output tensors"
 
 if [ "$NO_COMPARE" -ne 0 ]; then
     log_msg "golden compare skipped (no-compare mode)"
-    log_msg "PASS canmv-k230 AI workload (kpu=$KPU_MODEL ai2d=$AI2D_MODEL, golden compare skipped)"
+    log_msg "PASS canmv-k230 AI workload (kpu=$KPU_MODEL ai2d=$AI2D_MODEL frames=$FRAMES, golden compare skipped)"
     exit 0
 fi
 
