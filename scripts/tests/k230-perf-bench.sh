@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # K230 end-to-end AI pipeline benchmark.
 #
-# Boots the official AI workload on both pure-performance models, prints the
-# AI2D -> KPU pipeline latency/FPS table from the deterministic pipeline
-# report, and requires repeated boots to reproduce that report byte-for-byte.
+# Boots the official AI workload on both pure-performance models for N
+# inferences (--frames, default 3), prints the aggregate stage and steady-state
+# pipeline tables from the deterministic pipeline report, and requires
+# repeated boots to reproduce that report byte-for-byte.
 #
 # The functional stage references are reused from a previous `test k230-ai`
 # run; when they are missing (or --refresh-reference is passed) one functional
@@ -22,12 +23,14 @@ BOOT_TIMEOUT="${BOOT_TIMEOUT:-1200}"
 BENCH_DIR="${K230_PERF_BENCH_DIR:-}"
 KPU_REFERENCE="${K230_PERF_BENCH_KPU_REFERENCE:-}"
 AI2D_REFERENCE="${K230_PERF_BENCH_AI2D_REFERENCE:-}"
+FRAMES="${K230_PERF_BENCH_FRAMES:-3}"
 REFRESH_REFERENCE=0
 
 usage() {
     cat <<EOF
-usage: $0 [--instance NAME] [--no-build] [--repeat N] [--bench-dir DIR]
-          [--reference-summary FILE] [--ai2d-reference-summary FILE]
+usage: $0 [--instance NAME] [--no-build] [--repeat N] [--frames N]
+          [--bench-dir DIR] [--reference-summary FILE]
+          [--ai2d-reference-summary FILE]
           [--refresh-reference] [--steps N] [--timeout SEC]
 EOF
 }
@@ -39,6 +42,8 @@ while [ $# -gt 0 ]; do
         --no-build) BUILD=0; shift ;;
         --repeat) REPEAT="$2"; shift 2 ;;
         --repeat=*) REPEAT="${1#*=}"; shift ;;
+        --frames) FRAMES="$2"; shift 2 ;;
+        --frames=*) FRAMES="${1#*=}"; shift ;;
         --bench-dir) BENCH_DIR="$2"; shift 2 ;;
         --bench-dir=*) BENCH_DIR="${1#*=}"; shift ;;
         --reference-summary) KPU_REFERENCE="$2"; shift 2 ;;
@@ -61,6 +66,10 @@ case "$REPEAT" in
     ''|*[!0-9]*) die "--repeat expects a positive integer" ;;
 esac
 [ "$REPEAT" -ge 1 ] || die "--repeat expects a positive integer"
+case "$FRAMES" in
+    ''|*[!0-9]*) die "--frames expects an integer in 1..16" ;;
+esac
+[ "$FRAMES" -ge 1 ] && [ "$FRAMES" -le 16 ] || die "--frames expects an integer in 1..16"
 
 [ "$BUILD" -eq 1 ] && "$ROOT/run.sh" build "$INSTANCE"
 ws="$(instance_workspace "$INSTANCE")"
@@ -100,11 +109,11 @@ require_file "$ai2d_ref"
 [ "$(kpu_model "$(cat "$ai2d_ref")")" = "functional" ] ||
     fail "AI2D reference is not a functional summary: $(cat "$ai2d_ref")"
 
-log_msg "running the dual-performance AI workload, repeat=$REPEAT"
+log_msg "running the dual-performance AI workload, repeat=$REPEAT frames=$FRAMES"
 "$ROOT/run.sh" test k230-ai --instance "$INSTANCE" --no-build --full \
     --steps "$STEPS" --timeout "$BOOT_TIMEOUT" \
     --kpu-model performance --ai2d-model performance --no-compare \
-    --repeat "$REPEAT" \
+    --repeat "$REPEAT" --frames "$FRAMES" \
     --reference-summary "$kpu_ref" --ai2d-reference-summary "$ai2d_ref" \
     --ai2d-jobs 15 \
     --perf-report-dir "$bench_root/perf" \
@@ -129,20 +138,22 @@ if [ "$REPEAT" -gt 1 ]; then
 fi
 
 python3 "$ROOT/scripts/tests/k230-perf-check.py" "$bench_root/perf/k230-perf.json"
-python3 "$ROOT/scripts/tests/k230-ai2d-perf-check.py" --expect-jobs 15 \
-    "$bench_root/perf/k230-ai2d-perf.json"
+python3 "$ROOT/scripts/tests/k230-ai2d-perf-check.py" \
+    --expect-jobs "$((15 * FRAMES))" "$bench_root/perf/k230-ai2d-perf.json"
 python3 "$ROOT/scripts/tests/k230-pipeline-perf-check.py" \
     --ai2d-report "$bench_root/perf/k230-ai2d-perf.json" \
     --kpu-report "$bench_root/perf/k230-perf.json" \
-    --expect-ai2d-jobs 15 --expect-kpu-jobs 31 \
+    --expect-frames "$FRAMES" \
+    --expect-ai2d-jobs "$((15 * FRAMES))" --expect-kpu-jobs "$((31 * FRAMES))" \
+    --expect-ai2d-jobs-per-frame 15 --expect-kpu-jobs-per-frame 31 \
     "$bench_root/pipeline/k230-pipeline-perf.json"
 
-python3 - "$bench_root" "$INSTANCE" "$REPEAT" <<'PY'
+python3 - "$bench_root" "$INSTANCE" "$REPEAT" "$FRAMES" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-bench_root, instance, repeat = sys.argv[1:4]
+bench_root, instance, repeat, frames = sys.argv[1:5]
 pipeline = json.load(open(Path(bench_root) / "pipeline" / "k230-pipeline-perf.json"))
 rows = []
 for level in ("balanced", "accurate"):
@@ -150,22 +161,66 @@ for level in ("balanced", "accurate"):
     rows.append(
         (level, row["ai2d_ns"], row["kpu_ns"], row["duration_ns"], row["fps_milli"])
     )
-print("[k230-perf-bench] pipeline latency (one inference)")
+steady_rows = []
+for level in ("balanced", "accurate"):
+    row = pipeline["steady_state"][level]
+    steady_rows.append(
+        (
+            level,
+            row["serialized_ns"],
+            row["serialized_fps_milli"],
+            row["overlapped_ns"],
+            row["overlapped_fps_milli"],
+            row["bound"],
+        )
+    )
+aggregate = {
+    stage: {
+        "jobs": pipeline["stages"][stage]["jobs"],
+        "balanced_ns": pipeline["stages"][stage]["timing"]["balanced"]["duration_ns"],
+        "accurate_ns": pipeline["stages"][stage]["timing"]["accurate"]["duration_ns"],
+    }
+    for stage in ("ai2d", "kpu")
+}
+print(f"[k230-perf-bench] per-frame pipeline latency (frames={pipeline['frames']})")
 print("| level | AI2D ns | KPU ns | pipeline ns | fps_milli | FPS |")
 print("|---|---:|---:|---:|---:|---:|")
 for level, ai2d, kpu, total, fps in rows:
     print(f"| {level} | {ai2d} | {kpu} | {total} | {fps} | {fps / 1000:.3f} |")
+print("[k230-perf-bench] steady state")
+print("| level | serialized ns | serialized mFPS | overlapped ns | overlapped mFPS | bound |")
+print("|---|---:|---:|---:|---:|---|")
+for level, serialized, serialized_fps, overlapped, overlapped_fps, bound in steady_rows:
+    print(
+        f"| {level} | {serialized} | {serialized_fps} | "
+        f"{overlapped} | {overlapped_fps} | {bound} |"
+    )
+print("[k230-perf-bench] aggregate stages")
+print("| stage | jobs | balanced ns | accurate ns |")
+print("|---|---:|---:|---:|")
+for stage in ("ai2d", "kpu"):
+    entry = aggregate[stage]
+    print(
+        f"| {stage} | {entry['jobs']} | "
+        f"{entry['balanced_ns']} | {entry['accurate_ns']} |"
+    )
 record = {
     "bench": "rhetsim-k230-perf-bench",
-    "schema": 1,
+    "schema": 2,
     "instance": instance,
     "label": pipeline["label"],
     "runs": int(repeat),
+    "frames": pipeline["frames"],
     "pipeline_digest": pipeline["digest"],
     "jobs": {
         "ai2d": pipeline["stages"]["ai2d"]["jobs"],
         "kpu": pipeline["stages"]["kpu"]["jobs"],
+        "per_frame": {
+            "ai2d": pipeline["stages"]["ai2d"]["per_frame"]["jobs"],
+            "kpu": pipeline["stages"]["kpu"]["per_frame"]["jobs"],
+        },
     },
+    "aggregate": aggregate,
     "pipeline": {
         level: {
             "ai2d_ns": ai2d,
@@ -175,23 +230,61 @@ record = {
         }
         for level, ai2d, kpu, total, fps in rows
     },
+    "steady_state": {
+        level: {
+            "serialized_ns": serialized,
+            "serialized_fps_milli": serialized_fps,
+            "overlapped_ns": overlapped,
+            "overlapped_fps_milli": overlapped_fps,
+            "bound": bound,
+        }
+        for level, serialized, serialized_fps, overlapped, overlapped_fps, bound in steady_rows
+    },
 }
 Path(bench_root, "k230-perf-bench.json").write_text(
     json.dumps(record, indent=2, sort_keys=True) + "\n"
 )
 lines = [
-    "# RhetSim K230 end-to-end pipeline benchmark",
+    "# RhetSim K230 steady-state pipeline benchmark",
     "",
     f"- instance: `{instance}`",
     f"- runs: {repeat}",
+    f"- frames: {pipeline['frames']}",
     f"- pipeline digest: `{pipeline['digest']}`",
+    "",
+    "## Per-frame latency (serialized)",
     "",
     "| level | AI2D ns | KPU ns | pipeline ns | fps_milli | FPS |",
     "|---|---:|---:|---:|---:|---:|",
 ]
 for level, ai2d, kpu, total, fps in rows:
     lines.append(f"| {level} | {ai2d} | {kpu} | {total} | {fps} | {fps / 1000:.3f} |")
+lines += [
+    "",
+    "## Steady state",
+    "",
+    "| level | serialized ns | serialized mFPS | overlapped ns | overlapped mFPS | bound |",
+    "|---|---:|---:|---:|---:|---|",
+]
+for level, serialized, serialized_fps, overlapped, overlapped_fps, bound in steady_rows:
+    lines.append(
+        f"| {level} | {serialized} | {serialized_fps} | "
+        f"{overlapped} | {overlapped_fps} | {bound} |"
+    )
+lines += [
+    "",
+    "## Aggregate stages",
+    "",
+    "| stage | jobs | balanced ns | accurate ns |",
+    "|---|---:|---:|---:|",
+]
+for stage in ("ai2d", "kpu"):
+    entry = aggregate[stage]
+    lines.append(
+        f"| {stage} | {entry['jobs']} | "
+        f"{entry['balanced_ns']} | {entry['accurate_ns']} |"
+    )
 Path(bench_root, "k230-perf-bench.md").write_text("\n".join(lines) + "\n")
 PY
 
-log_msg "PASS canmv-k230 end-to-end pipeline benchmark"
+log_msg "PASS canmv-k230 steady-state pipeline benchmark"
