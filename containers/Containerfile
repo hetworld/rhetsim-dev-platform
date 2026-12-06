@@ -16,6 +16,11 @@
 
 FROM ubuntu:22.04
 
+LABEL org.opencontainers.image.title="RhetSim Development Platform" \
+      org.opencontainers.image.vendor="OpenFunTech" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/hetworld/rhetsim-dev-platform"
+
 ARG DEBIAN_FRONTEND=noninteractive
 ARG USER_UID=1000
 ARG USER_GID=1000

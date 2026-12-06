@@ -159,6 +159,8 @@ def build_cli(args, root: Path, manifest_path: Path) -> dict:
         },
         "artifacts": artifacts(root, manifest_path),
         "license": args.license,
+        "copyright": "Copyright 2026 OpenFunTech",
+        "community": "HetWorld (https://github.com/hetworld)",
         "source": {"url": args.source_url, "ref": args.commit},
     }
 
@@ -187,6 +189,8 @@ def build_env(args, root: Path, manifest_path: Path) -> dict:
             "busybox": "GPL-2.0-only",
             "musl": "MIT",
         },
+        "copyright": "Copyright 2026 OpenFunTech",
+        "community": "HetWorld (https://github.com/hetworld)",
         "source_availability": (
             "Component sources and exact refs are listed in components. "
             "Each instance records the external resources it needs by "

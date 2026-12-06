@@ -123,4 +123,5 @@ workspace/instances/<name>/
 
 ## 许可证
 
-Apache-2.0。Copyright 2026 OpenFunTech。
+Apache-2.0。Copyright 2026 OpenFunTech。RhetSim 在
+[HetWorld 社区](https://github.com/hetworld) 中开发；见 [NOTICE](NOTICE)。

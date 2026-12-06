@@ -71,6 +71,8 @@ fi
 mkdir -p "$pkg"
 
 cp -f "$cli_real" "$pkg/rhetsim-cli"
+cp -f "$REPOS_DIR/rhetsim/LICENSE" "$pkg/LICENSE"
+cp -f "$REPOS_DIR/rhetsim/NOTICE" "$pkg/NOTICE"
 cat >"$pkg/README.md" <<EOF
 # RhetSim CLI $VERSION
 
@@ -79,7 +81,8 @@ RhetSim platform simulator binary.
 - source commit: \`$commit\`
 - build id: \`$build_id\`
 - host: $arch (glibc; see manifest.json for runtime dependencies)
-- license: Apache-2.0
+- license: Apache-2.0 (Copyright 2026 OpenFunTech; HetWorld Community)
+- attribution: see NOTICE
 
 Run a platform manifest with the matching firmware, kernel, initrd and DTB:
 

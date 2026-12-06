@@ -193,4 +193,5 @@ updates are versioned with the repository.
 
 ## License
 
-Apache-2.0. Copyright 2026 OpenFunTech.
+Apache-2.0. Copyright 2026 OpenFunTech. RhetSim is developed in the
+[HetWorld Community](https://github.com/hetworld); see [NOTICE](./NOTICE).

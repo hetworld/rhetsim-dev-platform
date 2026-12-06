@@ -55,6 +55,8 @@ cp -a "$ROOT/env" "$pkg/env"
 cp -a "$ROOT/scripts" "$pkg/scripts"
 cp -a "$ROOT/tools" "$pkg/tools"
 cp -f "$ROOT/run.sh" "$pkg/run.sh"
+cp -f "$ROOT/LICENSE" "$pkg/LICENSE"
+cp -f "$ROOT/NOTICE" "$pkg/NOTICE"
 # The default build overlays the NPU KMD into the initramfs; these platform-
 # owned guest sources are build inputs, not fetched components.
 if [ -d "$ROOT/software/npu" ]; then
@@ -79,6 +81,8 @@ Environment contract and build recipes for the RhetSim SDK software platform.
 
 - source commit: \`$commit\`
 - env version: \`$VERSION\`
+- license: Apache-2.0 (Copyright 2026 OpenFunTech; HetWorld Community)
+- attribution: see NOTICE
 - instances: $(find "$pkg/env/instances" -mindepth 1 -maxdepth 1 -type d -printf '%f ' | sed 's/ $//')
 
 Layout:
@@ -89,6 +93,7 @@ Layout:
 - software/npu/   platform-owned guest driver sources used by the default build
 - platforms/      rhetsim reference platform manifests and DTBs
 - run.sh          command entry
+- LICENSE, NOTICE Apache-2.0 text and copyright/community attribution
 
 Usage:
     ./run.sh fetch                 # clone the pinned component sources
