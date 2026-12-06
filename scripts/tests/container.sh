@@ -79,7 +79,8 @@ echo "clippy:  $(cargo clippy --version)"
 echo "slirp:   $(pkg-config --modversion slirp)"
 echo "dtc:     $(dtc --version)"
 echo "tmux:    $(tmux -V)"
-ldd --version | head -n1
+# sed consumes the whole stream; `head -n1` would SIGPIPE ldd under pipefail.
+ldd --version 2>&1 | sed -n '1p'
 EOS
 )
 if [ "$WITH_BUILD" -eq 1 ]; then
