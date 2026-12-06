@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SDK 0.3.0 release gate: build, package rhetsim-cli and the SDK env, verify
+# SDK release gate: build, package rhetsim-cli and the SDK env, verify
 # both assets end to end, dry-run publication and optionally tag the producing
 # commit. Never calls gh and never pushes.
 set -euo pipefail

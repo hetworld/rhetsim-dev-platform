@@ -16,11 +16,11 @@ and publishes SDKs from them.
 2. Run the release gate (rebuilds and boots the instance, packages both
    assets twice, verifies the extracted archives and tags the commit):
    ```bash
-   ./run.sh test sdk-release --version 0.3.0 --instance riscv-virt --tag
+   ./run.sh test sdk-release --version 0.3.1 --instance riscv-virt --tag
    ```
    Outputs:
-   - `workspace/dist/releases/rhetsim-cli-0.3.0-x86_64.tar.gz`
-   - `workspace/dist/releases/rhetsim-sdk-env-0.3.0.tar.gz`
+   - `workspace/dist/releases/rhetsim-cli-0.3.1-x86_64.tar.gz`
+   - `workspace/dist/releases/rhetsim-sdk-env-0.3.1.tar.gz`
    - `workspace/instances/<name>/logs/sdk-release/sdk-release.{json,md}`
 
    To re-validate the pipeline on a newer commit after `v<version>` already
@@ -32,15 +32,15 @@ and publishes SDKs from them.
 
 3. Inspect the evidence and dry-run publication:
    ```bash
-   ./scripts/package-rhetsim-release.sh --version 0.3.0 --dry-run-publish
-   ./scripts/package-sdk-env.sh --version 0.3.0 --dry-run-publish
+   ./scripts/package-rhetsim-release.sh --version 0.3.1 --dry-run-publish
+   ./scripts/package-sdk-env.sh --version 0.3.1 --dry-run-publish
    ```
 
 4. Publish manually after `gh auth login`:
    ```bash
-   gh release create v0.3.0 <archive> <archive.sha256> \
+   gh release create v0.3.1 <archive> <archive.sha256> \
        --repo hetworld/rhetsim --target <rhetsim commit>
-   gh release create v0.3.0 <archive> <archive.sha256> \
+   gh release create v0.3.1 <archive> <archive.sha256> \
        --repo hetworld/rhetsim-dev-platform --target <dev-platform commit>
    ```
    Never run `--execute` or publish without an explicit user request.

@@ -102,7 +102,7 @@ workspace/instances/<name>/
 - `rhetsim-sdk-env-<version>.tar.gz`（env 定义、构建脚本、每实例配置摘要与
   外部资源引用），发布到 rhet-sim-dev-platform 的 Release。
 
-`./run.sh test sdk-release --version 0.3.0 --instance riscv-virt --tag` 会重建并
+`./run.sh test sdk-release --version 0.3.1 --instance riscv-virt --tag` 会重建并
 启动实例、确定性打包两个资产、校验解包内容并创建 annotated tag。脚本不调用
 `gh`；打包脚本的 `--dry-run-publish` 打印手动发布命令。
 

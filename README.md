@@ -169,7 +169,7 @@ The release chain publishes two assets:
 - `rhetsim-sdk-env-<version>.tar.gz` (env definitions, build recipes and
   per-instance resource references) to the `rhetsim-dev-platform` release.
 
-`./run.sh test sdk-release --version 0.3.0 --instance riscv-virt --tag` builds
+`./run.sh test sdk-release --version 0.3.1 --instance riscv-virt --tag` builds
 and boots the instance, packages both assets deterministically, verifies the
 extracted archives and creates the annotated tag. The script never calls `gh`;
 `--dry-run-publish` on the packaging scripts prints the manual release command.

@@ -24,7 +24,7 @@ identifies the environment contract, not the component versions.
 ## Package
 
 ```bash
-./run.sh test sdk-release --version 0.3.0 --instance riscv-virt --tag
+./run.sh test sdk-release --version 0.3.1 --instance riscv-virt --tag
 ```
 
 The gate:
@@ -47,15 +47,15 @@ its archives to `workspace/dist/releases/validation-<commit>/`, leaving the
 official release directory untouched.
 
 ```bash
-./run.sh test sdk-release --version 0.3.0 --instance riscv-virt \
+./run.sh test sdk-release --version 0.3.1 --instance riscv-virt \
     --allow-existing-tag
 ```
 
 Outputs:
 
 ```text
-workspace/dist/releases/rhetsim-cli-0.3.0-x86_64.tar.gz
-workspace/dist/releases/rhetsim-sdk-env-0.3.0.tar.gz
+workspace/dist/releases/rhetsim-cli-0.3.1-x86_64.tar.gz
+workspace/dist/releases/rhetsim-sdk-env-0.3.1.tar.gz
 ```
 
 Both archives contain `manifest.json` and sit next to a `.sha256` file.
@@ -81,8 +81,8 @@ normalized modes and a gzip header without a timestamp.
 Dry run (default, no `gh` required):
 
 ```bash
-./scripts/package-rhetsim-release.sh --version 0.3.0 --dry-run-publish
-./scripts/package-sdk-env.sh --version 0.3.0 --dry-run-publish
+./scripts/package-rhetsim-release.sh --version 0.3.1 --dry-run-publish
+./scripts/package-sdk-env.sh --version 0.3.1 --dry-run-publish
 ```
 
 Actual publication is a manual step after `gh auth login`; the dry run prints
