@@ -148,10 +148,13 @@ check_golden() {
         return 1
     fi
     if ! diff -u "$golden" <(printf '%s\n' "$actual"); then
-        local diff_text
+        local diff_text detail
         diff_text="$(diff -u "$golden" <(printf '%s\n' "$actual") || true)"
+        detail="$(grep -a -E 'RHETSIM_|npu|NPU|GEMM|softmax|error|failed|mismatch' "$log" \
+            | tail -n 20 | tr '\n' ' ' | tr -s ' ' | tail -c 1600)"
         warn "  boot signature differs from golden: ${golden#$ROOT/}"
         annotate_error "profile $profile: boot signature differs from golden: $(printf '%s' "$diff_text" | tr '\n' ' ' | tr -s ' ' | tail -c 900)"
+        [ -n "$detail" ] && annotate_error "profile $profile: uart detail: $detail"
         return 1
     fi
 }
