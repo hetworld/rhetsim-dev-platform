@@ -63,6 +63,38 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         zstd \
     && rm -rf /var/lib/apt/lists/*
 
+# Soft-float musl toolchain for the NPU guest tools. The default build overlays
+# the NPU KMD into the initramfs when this compiler exists; setting NPU_CC keeps
+# the full boot signature (including the CI boot-matrix golden) available.
+COPY tools/toolchain /opt/rhetsim-tools/tools/toolchain
+COPY scripts/lib/common.sh /opt/rhetsim-tools/scripts/lib/common.sh
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc-12-source \
+    && gcc_src="$(ls /usr/src/gcc-12/gcc-*.tar.xz | head -n1)" \
+    && gcc_top="$(tar -tf "$gcc_src" | head -n1 | cut -d/ -f1)" \
+    && mkdir -p /opt/gcc-src \
+    && tar -xf "$gcc_src" -C /opt/gcc-src --strip-components=1 \
+        "$gcc_top/libgcc" "$gcc_top/include" \
+    && mkdir -p /tmp/musl-src \
+    && curl -fsSL "https://mirrors.aliyun.com/debian/pool/main/m/musl/musl_1.2.5.orig.tar.gz" \
+        -o /tmp/musl.tar.gz \
+    && echo "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4  /tmp/musl.tar.gz" \
+        | sha256sum -c - \
+    && tar -xzf /tmp/musl.tar.gz -C /tmp/musl-src --strip-components=1 \
+    && MUSL_SRC=/tmp/musl-src GCC_SRC=/opt/gcc-src \
+        /opt/rhetsim-tools/tools/toolchain/build-toolchain.sh \
+    && musl_gcc="$(find /opt/rhetsim-tools/workspace/shared/toolchain \
+        -path '*/sysroot/bin/musl-gcc' -type f | head -n1)" \
+    && test -n "$musl_gcc" \
+    && mkdir -p /opt/rhetsim \
+    && cp -a "$(dirname "$(dirname "$musl_gcc")")" /opt/rhetsim/toolchain \
+    && rm -rf /opt/gcc-src /opt/rhetsim-tools /tmp/musl-src /tmp/musl.tar.gz \
+    && apt-get purge -y gcc-12-source \
+    && apt-get autoremove -y \
+    && rm -rf /usr/src/gcc-12 /var/lib/apt/lists/*
+
+ENV NPU_CC=/opt/rhetsim/toolchain/bin/musl-gcc
+
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:${PATH}

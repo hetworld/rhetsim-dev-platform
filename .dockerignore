@@ -4,6 +4,7 @@
 repos
 workspace
 **/target
+tools/toolchain/src
 **/*.tar.gz
 **/*.tar.xz
 **/*.tar.bz2

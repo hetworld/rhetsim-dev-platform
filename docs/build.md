@@ -576,9 +576,10 @@ Optional maintainer tools (not part of `./run.sh build`):
 
 When the guest kernel has `CONFIG_MODULES=y`, the default build overlays the
 NPU KMD and its userspace tools into the initramfs **only if** a soft-float
-`musl-gcc` exists under `workspace/shared/toolchain` (or `NPU_CC` is set).
-Without that optional toolchain the build logs a warning and keeps the base
-initramfs; `./run.sh test npu`/`npu-bench` still require the toolchain.
+`musl-gcc` exists under `workspace/shared/toolchain` (or `NPU_CC` is set; the
+container image provides it at `/opt/rhetsim/toolchain`). Without that
+optional toolchain the build logs a warning and keeps the base initramfs;
+`./run.sh test npu`/`npu-bench` still require the toolchain.
 
 ## Important details
 

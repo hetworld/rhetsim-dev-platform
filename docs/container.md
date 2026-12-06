@@ -12,11 +12,10 @@ host-specific setup that previously lived in local notes:
 - tmux, shellcheck, scons and the Spike build dependencies.
 
 The image contains no repository checkout, credentials, proprietary guest
-images or firmware. It also does not include the optional soft-float musl
-toolchain: without `workspace/shared/toolchain` (or `NPU_CC`) the default
-build skips the NPU initramfs overlay with a warning, and the NPU tests still
-require building `tools/toolchain`. Mount the repository and fetch resources
-at run time.
+images or firmware. It does include the soft-float musl toolchain at
+`/opt/rhetsim/toolchain` and sets `NPU_CC`, so the default build produces the
+full NPU initramfs overlay (and the boot-matrix golden's NPU markers). Mount
+the repository and fetch resources at run time.
 
 ## Build
 
