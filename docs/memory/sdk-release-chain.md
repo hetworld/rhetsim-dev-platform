@@ -116,7 +116,10 @@ release gate 新增 `--allow-existing-tag`（platform `7570c6b`）：当
 输出隔离：验证重跑的资产写入
 `workspace/dist/releases/validation-<platform-commit>/`，不再使用正式
 `releases/` 目录（首次验证重跑发生在隔离修复之前，曾覆盖正式目录；发布
-0.3.0 前需从 `v0.3.0` 树重新生成标签资产）。
+0.3.0 前需从 `v0.3.0` 树重新生成标签资产）。隔离修复后复跑
+（platform `d4116e9`）：`result: passed`，digest
+`fnv1a64:c67178b3a9c390cf`，输出在 `validation-d4116e93044d/`；运行前后
+正式目录两个归档的 SHA-256 完全不变。
 
 ## 非目标/后续
 
