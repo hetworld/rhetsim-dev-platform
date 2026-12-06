@@ -148,8 +148,10 @@ check_golden() {
         return 1
     fi
     if ! diff -u "$golden" <(printf '%s\n' "$actual"); then
+        local diff_text
+        diff_text="$(diff -u "$golden" <(printf '%s\n' "$actual") || true)"
         warn "  boot signature differs from golden: ${golden#$ROOT/}"
-        annotate_error "profile $profile: boot signature differs from golden"
+        annotate_error "profile $profile: boot signature differs from golden: $(printf '%s' "$diff_text" | tr '\n' ' ' | tr -s ' ' | tail -c 900)"
         return 1
     fi
 }
