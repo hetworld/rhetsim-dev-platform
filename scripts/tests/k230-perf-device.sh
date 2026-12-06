@@ -90,10 +90,16 @@ ref_steps="$(kpu_field "$ref_line" kpu_steps)"
 [ -n "$ref_jobs" ] && [ -n "$ref_steps" ] || fail "incomplete functional reference"
 log_msg "functional reference: jobs=$ref_jobs kpu_steps=$ref_steps"
 
-log_msg "running the performance probe (empty-program error IRQ)"
-RHETSIM_ARGS="--k230-kpu-model performance" \
+log_msg "running the performance probe (KPU empty program + AI2D empty window error IRQs)"
+RHETSIM_ARGS="--k230-kpu-model performance --k230-ai2d-model performance" \
     "$ROOT/run.sh" test k230-probe --instance "$INSTANCE" --no-build
-log_msg "ok: performance probe"
+# The probe's RT log is the deterministic exception-path evidence; the boot
+# may be killed by its timeout before the CLI's end-of-boot summary.
+rt_log="$ws/logs/k230-probe-rt.log"
+require_file "$rt_log"
+grep -aq "AI2D: poll=1 intr_num=2" "$rt_log" ||
+    fail "the performance AI2D exception path did not complete (intr_num != 2)"
+log_msg "ok: performance probe (KPU + AI2D exception IRQs)"
 
 log_msg "running the media chain on the performance KPU, repeat=$REPEAT"
 RHETSIM_ARGS="--k230-kpu-model performance" K230_MEDIA_REPEAT="$REPEAT" \

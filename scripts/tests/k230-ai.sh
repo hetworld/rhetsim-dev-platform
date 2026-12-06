@@ -15,9 +15,10 @@
 #   * float outputs: max abs diff <= tolerance and cosine >= 0.9999
 #
 # The report is written to logs/k230-ai/k230-ai-report.{json,md}.
-# The same boot also writes the K230 KPU L1 performance report to
-# logs/k230-ai/perf[-rN]/k230-perf.{json,md}; repeated runs must reproduce it
-# byte-for-byte in addition to the tensor hashes.
+# The same boot also writes the K230 KPU and AI2D L1 performance reports to
+# logs/k230-ai/perf[-rN]/k230-perf.{json,md} and k230-ai2d-perf.{json,md};
+# repeated runs must reproduce them byte-for-byte in addition to the tensor
+# hashes.
 #
 # Modes:
 #   --handshake-only  run the K3.0 KPU/AI2D register probe test instead
@@ -45,10 +46,15 @@ MIN_COSINE="${MIN_COSINE:-0.9999}"
 GOLD="${RHETSIM_K230_AI_GOLD:-$ROOT/software/k230-ai/reference/test.kmodel.gold.bin}"
 AI2D_GOLD="${RHETSIM_K230_AI2D_GOLD:-$ROOT/software/k230-ai/reference/test.kmodel.ai2d.gold.bin}"
 KPU_MODEL="${K230_AI_KPU_MODEL:-functional}"
+AI2D_MODEL="${K230_AI_AI2D_MODEL:-functional}"
 NO_COMPARE="${K230_AI_NO_COMPARE:-0}"
 PERF_REPORT_DIR="${K230_AI_PERF_DIR:-}"
 PERF_LABEL="${K230_AI_PERF_LABEL:-}"
 REFERENCE_SUMMARY="${K230_AI_REFERENCE_SUMMARY:-}"
+AI2D_PERF_REPORT_DIR="${K230_AI_AI2D_PERF_DIR:-}"
+AI2D_PERF_LABEL="${K230_AI_AI2D_PERF_LABEL:-}"
+AI2D_REFERENCE_SUMMARY="${K230_AI_AI2D_REFERENCE_SUMMARY:-}"
+AI2D_JOBS="${K230_AI_AI2D_JOBS:-15}"
 
 usage() {
     cat <<EOF
@@ -57,6 +63,9 @@ usage: $0 [--instance NAME] [--no-build] [--steps N] [--timeout SEC]
           [--repeat N] [--max-abs-diff F] [--min-cosine F]
           [--kpu-model functional|performance] [--no-compare]
           [--perf-report-dir DIR] [--perf-label NAME] [--reference-summary FILE]
+          [--ai2d-model functional|performance] [--ai2d-jobs N]
+          [--ai2d-perf-report-dir DIR] [--ai2d-perf-label NAME]
+          [--ai2d-reference-summary FILE]
 EOF
 }
 
@@ -89,6 +98,16 @@ while [ $# -gt 0 ]; do
         --perf-label=*) PERF_LABEL="${1#*=}"; shift ;;
         --reference-summary) REFERENCE_SUMMARY="$2"; shift 2 ;;
         --reference-summary=*) REFERENCE_SUMMARY="${1#*=}"; shift ;;
+        --ai2d-model) AI2D_MODEL="$2"; shift 2 ;;
+        --ai2d-model=*) AI2D_MODEL="${1#*=}"; shift ;;
+        --ai2d-jobs) AI2D_JOBS="$2"; shift 2 ;;
+        --ai2d-jobs=*) AI2D_JOBS="${1#*=}"; shift ;;
+        --ai2d-perf-report-dir) AI2D_PERF_REPORT_DIR="$2"; shift 2 ;;
+        --ai2d-perf-report-dir=*) AI2D_PERF_REPORT_DIR="${1#*=}"; shift ;;
+        --ai2d-perf-label) AI2D_PERF_LABEL="$2"; shift 2 ;;
+        --ai2d-perf-label=*) AI2D_PERF_LABEL="${1#*=}"; shift ;;
+        --ai2d-reference-summary) AI2D_REFERENCE_SUMMARY="$2"; shift 2 ;;
+        --ai2d-reference-summary=*) AI2D_REFERENCE_SUMMARY="${1#*=}"; shift ;;
         --help|-h) usage; exit 0 ;;
         -*) die "unknown argument: $1 (try --help)" ;;
         *) INSTANCE="$1"; shift ;;
@@ -104,12 +123,24 @@ case "$KPU_MODEL" in
     functional|performance) ;;
     *) die "--kpu-model expects functional or performance" ;;
 esac
+case "$AI2D_MODEL" in
+    functional|performance) ;;
+    *) die "--ai2d-model expects functional or performance" ;;
+esac
+case "$AI2D_JOBS" in
+    ''|*[!0-9]*) die "--ai2d-jobs expects a positive integer" ;;
+esac
+[ "$AI2D_JOBS" -ge 1 ] || die "--ai2d-jobs expects a positive integer"
 case "$NO_COMPARE" in
     0|1) ;;
     *) die "--no-compare is a flag" ;;
 esac
-if [ "$KPU_MODEL" = "performance" ] && [ "$NO_COMPARE" -ne 1 ]; then
-    die "the performance KPU model does not compute golden outputs; pass --no-compare"
+if { [ "$KPU_MODEL" = "performance" ] || [ "$AI2D_MODEL" = "performance" ]; } &&
+    [ "$NO_COMPARE" -ne 1 ]; then
+    die "a performance model does not compute golden outputs; pass --no-compare"
+fi
+if [ "$AI2D_MODEL" = "performance" ] && [ "$MODE" != "full" ]; then
+    die "the performance AI2D model requires --full (the AI2D workload only runs there)"
 fi
 
 if [ "$MODE" = "handshake-only" ]; then
@@ -203,8 +234,9 @@ for ((run = 1; run <= REPEAT; run++)); do
     runlog="$logdir/k230-ai-run$suffix.log"
     scratch="$logdir/k230-ai-scratch$suffix.bin"
     perf_dir="${PERF_REPORT_DIR:-$logdir/perf}${suffix}"
+    ai2d_perf_dir="${AI2D_PERF_REPORT_DIR:-$logdir/perf}${suffix}"
     rm -f "$scratch"
-    rm -rf "$perf_dir"
+    rm -rf "$perf_dir" "$ai2d_perf_dir"
     log_msg "run $run/$REPEAT: booting Linux (CPU0) and the AI harness firmware (CPU1) steps=$STEPS"
     set +e
     RHETSIM_FIRMWARE="$linux_bundle/fw_payload.bin" \
@@ -215,9 +247,14 @@ for ((run = 1; run <= REPEAT; run++)); do
         --batch --steps "$STEPS" --sd-image "$IMAGE" \
         --big-core-firmware "$rt_bundle/fw_payload.bin" \
         --k230-kpu-model "$KPU_MODEL" \
+        --k230-ai2d-model "$AI2D_MODEL" \
         $(if [ "$KPU_MODEL" = "performance" ]; then
             printf '%s\n' "--k230-perf-report" "$perf_dir" \
                 "--k230-perf-label" "${PERF_LABEL:-ai-$MODE}"
+        fi) \
+        $(if [ "$AI2D_MODEL" = "performance" ]; then
+            printf '%s\n' "--k230-ai2d-perf-report" "$ai2d_perf_dir" \
+                "--k230-ai2d-perf-label" "${AI2D_PERF_LABEL:-ai2d-$MODE}"
         fi) \
         --uart-log "$linux_log" --aux-uart-log "$rt_log" \
         --dump-mem-bin "0x14000000:0x800000:$scratch" \
@@ -284,6 +321,37 @@ for ((run = 1; run <= REPEAT; run++)); do
         log_msg "cross-model: jobs=$perf_jobs kpu_steps=$perf_steps match the functional run"
         run_reports+=("$(cat "$perf_dir/k230-perf.json")")
     fi
+    ai2d_line="$(grep -a 'k230-ai2d: model=' "$sim_log" | tail -n1 || true)"
+    [ -n "$ai2d_line" ] || fail "missing k230-ai2d summary in $sim_log (run $run)"
+    if [ "$AI2D_MODEL" = "functional" ]; then
+        ai2d_ref="${AI2D_REFERENCE_SUMMARY:-$logdir/k230-ai2d-functional.txt}"
+        mkdir -p "$(dirname "$ai2d_ref")"
+        printf '%s\n' "$ai2d_line" > "$ai2d_ref"
+        AI2D_REFERENCE_SUMMARY="$ai2d_ref"
+        log_msg "functional AI2D summary: $(printf '%s' "$ai2d_line" | sed 's/^.*k230-ai2d: //')"
+    else
+        require_file "$ai2d_perf_dir/k230-ai2d-perf.json"
+        require_file "$ai2d_perf_dir/k230-ai2d-perf.md"
+        [ -n "$AI2D_REFERENCE_SUMMARY" ] && [ -f "$AI2D_REFERENCE_SUMMARY" ] ||
+            fail "performance AI2D mode requires --ai2d-reference-summary from a functional run"
+        ai2d_ref_line="$(cat "$AI2D_REFERENCE_SUMMARY")"
+        ai2d_jobs="$(kpu_field "$ai2d_line" jobs)"
+        ai2d_ref_jobs="$(kpu_field "$ai2d_ref_line" jobs)"
+        ai2d_failed="$(kpu_field "$ai2d_line" failed_jobs)"
+        [ "$ai2d_failed" = "0" ] || fail "performance AI2D failed $ai2d_failed job(s) (run $run)"
+        [ "$ai2d_jobs" = "$AI2D_JOBS" ] ||
+            fail "performance AI2D ran $ai2d_jobs jobs, expected $AI2D_JOBS (run $run)"
+        [ "$ai2d_jobs" = "$ai2d_ref_jobs" ] ||
+            fail "performance AI2D jobs $ai2d_jobs != functional jobs $ai2d_ref_jobs (run $run)"
+        for field in output_pixels pad_pixels taps src_bytes dst_bytes dma_reads dma_writes; do
+            perf_value="$(kpu_field "$ai2d_line" "$field")"
+            ref_value="$(kpu_field "$ai2d_ref_line" "$field")"
+            [ "$perf_value" = "$ref_value" ] ||
+                fail "performance AI2D $field $perf_value != functional $ref_value (run $run)"
+        done
+        log_msg "cross-model AI2D: jobs=$ai2d_jobs work matches the functional run"
+        run_reports+=("$(cat "$ai2d_perf_dir/k230-ai2d-perf.json")")
+    fi
     run_hashes+=("$(grep -aE '^AI_(IN|AI2D|OUT) ' "$rt_log" |
         sed -E 's/ phys=0x[0-9a-f]+//')")
 done
@@ -293,7 +361,7 @@ for ((run = 1; run < REPEAT; run++)); do
     if [ "${run_hashes[$run]}" != "${run_hashes[0]}" ]; then
         deterministic=false
     fi
-    if [ "$KPU_MODEL" = "performance" ]; then
+    if [ "$KPU_MODEL" = "performance" ] || [ "$AI2D_MODEL" = "performance" ]; then
         if [ "${run_reports[$run]}" != "${run_reports[0]}" ]; then
             deterministic=false
         fi
@@ -312,7 +380,7 @@ log_msg "guest produced $count output tensors"
 
 if [ "$NO_COMPARE" -ne 0 ]; then
     log_msg "golden compare skipped (no-compare mode)"
-    log_msg "PASS canmv-k230 AI workload on the performance KPU model"
+    log_msg "PASS canmv-k230 AI workload (kpu=$KPU_MODEL ai2d=$AI2D_MODEL, golden compare skipped)"
     exit 0
 fi
 
