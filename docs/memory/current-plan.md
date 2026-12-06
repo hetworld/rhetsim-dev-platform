@@ -9,6 +9,15 @@
 > x86 smoke, boot matrix, SMP; `riscv-virt-advanced` platform and distro boot
 > (`--steps 4000000000`). No SDK bundle in this release.
 >
+> 2026-12-06 update: SDK release chain split across two repositories.
+> dev-platform publishes `rhetsim-cli-<version>-x86_64.tar.gz` (to
+> `hetworld/rhetsim`) and `rhetsim-sdk-env-<version>.tar.gz` (env definitions +
+> build recipes + per-instance resource references) via
+> `./run.sh test sdk-release`, and tags the producing commit `v0.3.0`. SDK
+> assembly moves to `rhetsim-software-dev-platform`; the old
+> `package-sdk.sh`/`publish-sdk.sh`/`sdk/` tree/consumer test left this
+> repository.
+>
 > The composable-component P0 has started: A1 (component descriptors) and A2
 > (generic Realizer assembly for the flat CLI path) landed in rhetsim
 > `75fa424`; IRQ/PCIe bus wiring followed in `1074e4c`, the PLIC sink and the
@@ -457,6 +466,10 @@ Next work (historical, 2026-12-01):
 - [ ] 确认 push 触发的 boot-matrix（ST）仍是绿的。
 
 ### SDK/release（下一产品里程碑，历史）
+
+> 已被 2026-12-06 的两仓发布链取代：dev-platform 只发布 rhetsim-cli 与 env
+> 资产（`./run.sh test sdk-release`）；SDK 组装、场景开发与发布迁到
+> `rhetsim-software-dev-platform`。以下清单保留为历史。
 
 - [ ] 盘点并跑通：`scripts/package-sdk.sh`、`sdk/layout.md`、
   `env/sdk.toml`、`sdk/examples/hello`、`scripts/tests/consumer-ci.sh`、

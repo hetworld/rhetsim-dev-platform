@@ -2,30 +2,31 @@
 
 Source/build domain for [RhetSim](https://github.com/hetworld/rhetsim): fetch pinned
 component sources, build the cross toolchain, simulator, firmware, kernel and
-initramfs, run isolated instances, and package SDK bundles for
-`rhetsim-software-dev-platform`.
+initramfs, run isolated instances, and publish the rhetsim-cli and SDK env
+release assets consumed by `rhetsim-software-dev-platform`.
 
 > **Status: P0–P2 complete.** The default build (simulator + OpenSBI +
-> Linux + prebuilt rootfs), instance lifecycle, locking, SDK packaging and
-> external-initrd boot are verified. Toolchain and rootfs rebuilds are optional
-> maintainer tools under `tools/`. During migration an instance can still link an
-> existing `rhet/` tree with `./run.sh build <instance> --reuse-existing`.
+> Linux + prebuilt rootfs), instance lifecycle, locking, release asset
+> packaging and external-initrd boot are verified. Toolchain and rootfs
+> rebuilds are optional maintainer tools under `tools/`. During migration an
+> instance can still link an existing `rhet/` tree with
+> `./run.sh build <instance> --reuse-existing`.
 >
 > **Current focus: full-system heterogeneous SoC validation.** The
 > `x86-kvm-dpu` instance boots an x86 KVM host with a 4-hart RISC-V PCIe
 > endpoint (inner OpenSBI/Linux, virtio-blk, virtio-iommu/VIOT and host vDPA).
-> SDK/release (P3/P4) is the next workstream.
+> The SDK release chain is implemented; SDK assembly and scenario development
+> live in `rhetsim-software-dev-platform`.
 
 ## Layout
 
 ```text
 env/        declarative environment definitions (versions, configs, patches, instances)
-scripts/    executable orchestration (build, instance, package, tests)
+scripts/    executable orchestration (build, instance, release, tests)
 tools/      optional maintainer tooling (toolchain, initramfs rebuild)
 software/   guest/bare-metal software (endpoint firmware, guest driver)
 repos/      fetched component sources (gitignored; worktree parent)
 workspace/  instances and build artifacts (gitignored)
-sdk/        SDK contract, examples and consumer scripts
 docs/       architecture/build/SDK/release docs and docs/memory/
 .claude/    project skills and shared Claude settings
 ```
@@ -144,20 +145,26 @@ workspace/instances/<name>/
 
 Details: [docs/build.md](docs/build.md), [docs/architecture.md](docs/architecture.md).
 
-## SDK
+## SDK release
 
-`./run.sh sdk <name> --version <ver>` produces `workspace/dist/rhetsim-sdk-<ver>/`,
-a tarball and checksums. The SDK carries the simulator binary, firmware, kernel,
-DTB, initramfs, optional sysroot, examples and consumer scripts. Build the sysroot
-with the optional maintainer tool `tools/toolchain/build-toolchain.sh` if the SDK
-should include one. See [sdk/layout.md](sdk/layout.md) and
-[docs/sdk-spec.md](docs/sdk-spec.md).
+The release chain publishes two assets:
 
-> SDK/release is the next workstream (P3/P4); the current focus is full-system
-> heterogeneous SoC validation.
+- `rhetsim-cli-<version>-<arch>.tar.gz` (simulator binary + manifest) to the
+  `hetworld/rhetsim` GitHub Release;
+- `rhetsim-sdk-env-<version>.tar.gz` (env definitions, build recipes and
+  per-instance resource references) to the `rhetsim-dev-platform` release.
 
-Never commit large binaries to git: release them through GitHub Releases, an OCI
-image, or the software-dev-platform's download scripts.
+`./run.sh test sdk-release --version 0.3.0 --instance riscv-virt --tag` builds
+and boots the instance, packages both assets deterministically, verifies the
+extracted archives and creates the annotated tag. The script never calls `gh`;
+`--dry-run-publish` on the packaging scripts prints the manual release command.
+
+`rhetsim-software-dev-platform` downloads both assets, builds the SDK
+development environment with the same recipes and publishes scenario SDKs. See
+[docs/sdk-spec.md](docs/sdk-spec.md) and [docs/release.md](docs/release.md).
+
+Never commit large binaries to git: release them through GitHub Releases or the
+software platform's download scripts.
 
 ## Claude assets
 

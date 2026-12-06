@@ -23,9 +23,9 @@ As of 2026-11-27 the repository `/home/leo/leo/workspace/rhetsim-dev-platform` u
 - `workspace/` — gitignored: `shared/{build,resources,toolchain,images}`, `dist/`,
   `locks/`, and `instances/<name>/{bin,logs,src,config,run}`.
 - Root files: `CLAUDE.md`, `Makefile`, `run.sh`, committed `.claude/skills/<name>/SKILL.md`,
-  `docs/memory/`, `sdk/`.
+  `docs/memory/`.
 - `./run.sh` is the project command entry (`fetch`, `create`, `build`, `start`,
-  `sdk`, `test`, ...); `Makefile` targets are thin aliases. `scripts/` keeps the
+  `test`, ...); `Makefile` targets are thin aliases. `scripts/` keeps the
   implementations.
 
 Rules:
@@ -44,7 +44,9 @@ Rules:
   them out of the default `./run.sh build` path.
 - Simulator development uses `workspace/instances/<name>/src/rhetsim`; `build-all`
   prefers it and `./run.sh test sim` runs the workspace tests. Current focus is
-  simulator development/validation; SDK/release is planned.
+  simulator development/validation; release assets are covered by
+  `./run.sh test sdk-release`, and SDK assembly lives in
+  `rhetsim-software-dev-platform`.
 - Component patches: global `env/patches/<component>/`, instance
   `env/instances/<name>/patches/<component>/`; applied in a temporary git worktree
   at the pinned commit and hashed into the component build ID. `repos/` stays clean.
@@ -56,8 +58,8 @@ Rules:
 - Commits must carry `Signed-off-by: Leo Hou <leohou1402@gmail.com>` and no AI
   attribution.
 - Verified 2026-11-27: `fetch` + `verify-lock` (4 components) → lean build (sim +
-  OpenSBI + Linux + prebuilt rootfs) → instance boot and SDK boot to
-  `RHETSIM_INIT_OK`; optional tools under `tools/` remain separate.
+  OpenSBI + Linux + prebuilt rootfs) → instance boot to `RHETSIM_INIT_OK`;
+  optional tools under `tools/` remain separate.
 
 **Why:** the layout and instance model came out of design discussion and are not
 derivable from the scripts alone. The root stays small by grouping declarative

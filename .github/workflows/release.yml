@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: SDK version (for example 0.1.0)
+        description: SDK env version (for example 0.3.0)
         required: true
-        default: 0.1.0-dev
+        default: 0.3.0
   push:
     tags:
       - "v*"
@@ -22,9 +22,12 @@ jobs:
 
       - name: Packaging note
         run: |
-          echo "SDK packaging needs a prebuilt instance (workspace/instances/<name>/bin)."
-          echo "Until P4 lands, package on a build host with:"
-          echo "  scripts/package-sdk.sh --instance riscv-virt --version ${VERSION:-0.1.0-dev}"
-          echo "  scripts/publish-sdk.sh --version ${VERSION:-0.1.0-dev} --execute"
+          echo "Release assets need a build host with the full stack."
+          echo "Run on that host:"
+          echo "  ./run.sh test sdk-release --version ${VERSION:-0.3.0} --instance riscv-virt --tag"
+          echo "then dry-run and publish manually:"
+          echo "  ./scripts/package-rhetsim-release.sh --version ${VERSION:-0.3.0} --dry-run-publish"
+          echo "  ./scripts/package-sdk-env.sh --version ${VERSION:-0.3.0} --dry-run-publish"
+          echo "Automated packaging/publishing is P4; the assets are consumed by rhet-sim-software-dev-platform."
         env:
           VERSION: ${{ inputs.version }}

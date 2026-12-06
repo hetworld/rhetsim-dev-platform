@@ -1,26 +1,26 @@
 # RhetSim 开发平台
 
 [RhetSim](https://github.com/hetworld/rhetsim) 的源码/构建域：拉取固定版本的组件源码，
-构建交叉工具链、模拟器、固件、内核和 initramfs，运行相互隔离的实例，并为
-`rhetsim-software-dev-platform` 打包 SDK。
+构建交叉工具链、模拟器、固件、内核和 initramfs，运行相互隔离的实例，并发布
+rhetsim-cli 与 SDK env 发布资产，供 `rhetsim-software-dev-platform` 消费。
 
 > **当前状态：P1 已完成 / P2 进行中。** 默认构建（模拟器 + OpenSBI + Linux +
-> 预构建 rootfs）、实例生命周期、实例锁、SDK 打包和外部 initrd 启动均已验证；
+> 预构建 rootfs）、实例生命周期、实例锁、发布资产打包和外部 initrd 启动均已验证；
 > 工具链和 rootfs 重建是 `tools/` 下的可选维护工具。迁移期间仍可以用
 > `./run.sh build <instance> --reuse-existing` 链接现有的 `rhet/` 构建产物。
 >
-> **当前重点：模拟器开发和验证。** SDK/发布（P3/P4）只做规划，不是当前工作流。
+> **当前重点：模拟器开发和验证。** SDK 发布链已实现；SDK 组装与场景开发
+> 归 `rhetsim-software-dev-platform`。
 
 ## 目录
 
 ```text
 env/        声明式环境定义（版本、配置、补丁、实例）
-scripts/    可执行编排（构建、实例、打包、测试）
+scripts/    可执行编排（构建、实例、发布、测试）
 tools/      可选维护工具（工具链、initramfs 重建）
 software/   客户机/裸机软件（端点固件、客户机驱动）
 repos/      拉取的组件源码（gitignored；worktree 母体）
 workspace/  实例与构建产物（gitignored）
-sdk/        SDK 契约、示例和消费端脚本
 docs/       架构/构建/SDK/发布文档以及 docs/memory/ 知识库
 .claude/    项目 skill 和共享 Claude 配置
 ```
@@ -93,17 +93,24 @@ workspace/instances/<name>/
 
 详见 [docs/build.md](docs/build.md)、[docs/architecture.md](docs/architecture.md)。
 
-## SDK
+## SDK 发布
 
-`./run.sh sdk <name> --version <ver>` 生成 `workspace/dist/rhetsim-sdk-<ver>/`、
-tarball 和校验和。SDK 包含模拟器二进制、固件、内核、DTB、initramfs、可选 sysroot、
-示例和消费端脚本。需要 sysroot 时用可选维护工具
-`tools/toolchain/build-toolchain.sh` 构建。参见 [sdk/layout.md](sdk/layout.md) 和
-[docs/sdk-spec.md](docs/sdk-spec.md)。
+发布链产出两个资产：
 
-> SDK/发布后续再规划；当前重点是模拟器开发和验证。
+- `rhetsim-cli-<version>-<arch>.tar.gz`（模拟器二进制 + manifest），发布到
+  `hetworld/rhetsim` 的 GitHub Release；
+- `rhetsim-sdk-env-<version>.tar.gz`（env 定义、构建脚本、每实例配置摘要与
+  外部资源引用），发布到 rhet-sim-dev-platform 的 Release。
 
-不要把大二进制提交进 git：通过 GitHub Releases、OCI 镜像或软件平台的下载脚本分发。
+`./run.sh test sdk-release --version 0.3.0 --instance riscv-virt --tag` 会重建并
+启动实例、确定性打包两个资产、校验解包内容并创建 annotated tag。脚本不调用
+`gh`；打包脚本的 `--dry-run-publish` 打印手动发布命令。
+
+`rhetsim-software-dev-platform` 下载这两个资产，用同一套构建脚本搭出 SDK 开发
+环境并发布场景 SDK。参见 [docs/sdk-spec.md](docs/sdk-spec.md) 和
+[docs/release.md](docs/release.md)。
+
+不要把大二进制提交进 git：通过 GitHub Releases 或软件平台的下载脚本分发。
 
 ## Claude 资产
 

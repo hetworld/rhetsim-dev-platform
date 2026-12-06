@@ -23,4 +23,5 @@ workspace/shared/toolchain/<abi-id>/sysroot
 ```
 
 The sysroot is static-only (no `libc.so`) and relocatable; `musl-gcc` generates
-its specs at run time. `scripts/package-sdk.sh` includes it when present.
+its specs at run time. `rhetsim-software-dev-platform` includes the sysroot in
+scenario SDK bundles.

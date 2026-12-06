@@ -11,7 +11,7 @@
 | P0 | Done | Repository skeleton, instance model, scripts, Claude assets, reuse-existing boot path |
 | P1 | Done | Fetch + version lock + optional toolchain/rootfs tooling |
 | P2 | Done | Reproducible simulator/OpenSBI/Linux build + prebuilt rootfs |
-| P3 | Planned | SDK packaging, consumer example, consumer-side CI |
+| P3 | In progress | SDK release assets (dev-platform) done; software-platform local loop |
 | P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 | P6 | Done | QEMU-style quick CLI + generated device trees |
@@ -58,9 +58,14 @@
 
 ## P3 — SDK and consumer
 
-- Produce the first SDK bundle with sysroot and kernel config/headers.
-- Compile the `sdk/examples/hello` example against the bundle.
-- Add consumer-side CI that downloads a released bundle and boots it.
+- [x] Publish the rhetsim-cli binary asset (`hetworld/rhetsim` release) and the
+      SDK env asset (env definitions + build recipes + per-instance resource
+      references) from `./run.sh test sdk-release`.
+- [ ] Assemble the SDK development environment in
+      `rhetsim-software-dev-platform` (downloaded simulator, env-built
+      toolchain/sysroot, hello scenario) and publish the first scenario SDK.
+- [ ] Add consumer-side CI that downloads a released asset, builds the example
+      and boots it.
 
 ## P4 — release and isolation
 

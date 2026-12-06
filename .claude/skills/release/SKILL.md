@@ -1,39 +1,53 @@
 ---
 name: release
-description: Package and publish a RhetSim SDK bundle with checksums and a manifest. Use when producing a release for rhet-sim-software-dev-platform or validating the release contract.
+description: Package and publish the RhetSim rhetsim-cli and SDK env release assets. Use when producing a release for rhet-sim-dev-platform or handing assets to rhet-sim-software-dev-platform.
 ---
 
 # Release
 
-1. Ensure the instance is built and the boot test passes:
+The dev-platform publishes two assets; `rhetsim-software-dev-platform` builds
+and publishes SDKs from them.
+
+1. Require a clean tree and verify the lock:
    ```bash
-   ./run.sh test boot <name>
+   ./run.sh verify-lock
    ```
 
-2. Package:
+2. Run the release gate (rebuilds and boots the instance, packages both
+   assets twice, verifies the extracted archives and tags the commit):
    ```bash
-   ./run.sh sdk <name> --version <version>
+   ./run.sh test sdk-release --version 0.3.0 --instance riscv-virt --tag
    ```
-   Output: `workspace/dist/rhetsim-sdk-<version>/`, a `.tar.gz` and `.sha256`.
+   Outputs:
+   - `workspace/dist/releases/rhetsim-cli-0.3.0-x86_64.tar.gz`
+   - `workspace/dist/releases/rhetsim-sdk-env-0.3.0.tar.gz`
+   - `workspace/instances/<name>/logs/sdk-release/sdk-release.{json,md}`
 
-3. Inspect the bundle:
+3. Inspect the evidence and dry-run publication:
    ```bash
-   python3 -m json.tool workspace/dist/rhetsim-sdk-<version>/manifest.json
-   ./run.sh test consumer --require
+   ./scripts/package-rhetsim-release.sh --version 0.3.0 --dry-run-publish
+   ./scripts/package-sdk-env.sh --version 0.3.0 --dry-run-publish
    ```
 
-4. Publish (dry run first):
+4. Publish manually after `gh auth login`:
    ```bash
-   ./run.sh publish --version <version>
-   ./run.sh publish --version <version> --execute
+   gh release create v0.3.0 <archive> <archive.sha256> \
+       --repo hetworld/rhetsim --target <rhetsim commit>
+   gh release create v0.3.0 <archive> <archive.sha256> \
+       --repo hetworld/rhetsim-dev-platform --target <dev-platform commit>
    ```
-   The target defaults to `hetworld/rhetsim-software-dev-platform`.
+   Never run `--execute` or publish without an explicit user request.
+
+5. The software platform downloads both assets, verifies them, builds the SDK
+   development environment, and its consumer gate must download, compile and
+   boot before announcing an SDK release.
 
 Rules:
 - Never commit large binaries or `workspace/` to git.
-- Keep `manifest.json` (components, checksums, host glibc, licenses) with the
-  bundle; it is the release contract.
-- Include GPL source-availability information for Linux/BusyBox.
-- Tag the dev-platform commit that produced the bundle.
-- Consumer CI must download the released bundle, compile the example and boot it
-  before announcing the release.
+- Keep `manifest.json` (components, checksums, host requirements, licenses,
+  per-instance digests and resource references) with every asset; it is the
+  release contract.
+- Include GPL source-availability information for Linux/BusyBox/OpenSBI.
+- Tag the dev-platform commit that produced the assets; do not move release
+  tags.
+- Images and firmware are referenced with SHA-256, never bundled.

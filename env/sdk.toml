@@ -1,26 +1,17 @@
-# SDK bundle contract. The authoritative prose spec is docs/sdk-spec.md.
+# SDK release contract. Authoritative prose:
+# docs/sdk-spec.md and docs/release.md here; the software platform's
+# docs/layout.md describes the assembled SDK.
 
 [sdk]
 name = "rhetsim-sdk"
 schema_version = 1
 version = "0.3.0"
 
-[layout]
-bin = "bin"
-firmware = "firmware"
-kernel = "kernel"
-platforms = "platforms"
-rootfs = "rootfs"
-toolchain = "toolchain"
-examples = "examples"
-scripts = "scripts"
+[release]
+cli_asset = "rhetsim-cli-<version>-<arch>.tar.gz"
+env_asset = "rhetsim-sdk-env-<version>.tar.gz"
+sdk_asset = "rhetsim-<instance>-env<env-version>-sdk-<scenario>-v<sdk-version>.tar.gz"
 
-[contents]
-bin = ["rhetsim-cli"]
-firmware = ["fw_jump.bin"]
-kernel = ["Image"]
-platforms = ["riscv-virt.toml", "riscv-virt.dtb"]
-rootfs = ["initramfs.cpio"]
-examples = ["hello"]
-scripts = ["run.sh"]
-toolchain = ["sysroot"]
+[env_asset]
+dirs = ["env", "scripts", "tools"]
+files = ["run.sh", "README.md", "manifest.json"]
