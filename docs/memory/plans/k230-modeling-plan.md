@@ -460,6 +460,21 @@ machine 一致）。
     census 基线不变。保留：vlm/vsm 整寄存器、同宽 ALU/FP 对齐校验、
     FP16/bf16、SEW=64 宽化/窄化。详见 [[k230-rvv]]。
 
+- **进展（2026-12-06，官方 rootfs 用户态 ISA）**：用 `--trace int` 定位
+  官方 Linux 用户态的非法指令，修复三类缺口。
+  - `th.srriw`（XTheadBb 的 roriw 别名）未实现，导致 ssh-keygen/sshd
+    SIGILL；按 funct7 0x0A、5 位 shamt、32 位循环右移+符号扩展补齐。
+  - `vsll.vv/.vi/.vx` 与 `vmul` 共用 funct6 0x25，编码门误把整组拒绝；
+    修正为 f3 0/2/3/4/6 合法，并更新误标“vmul.vi”的旧测试。
+  - 移位立即数是 zimm5（零扩展），通用 VI 路径按 simm5 符号扩展，在
+    SEW=64、imm≥16 时移位量错位（23→55）；移位臂改为取原始 5 位。
+  - `k230-official-rt` 新增“Linux 日志不得出现 unhandled signal 4”的
+    回归检查；修复后 ssh-keygen/sshd 正常。首次启动真正生成 SSH 主机
+    密钥，而 SD 是内存副本、每次启动都重算；登录检查测试因此改用预置
+    主机密钥的派生镜像（`scripts/k230-sd-ssh-keys.sh`），保持 12e9
+    快速路径；`k230-ai` 保留原镜像并加同一 SIGILL 检查覆盖 keygen。
+    CPU 单测 176。详见 [[k230-userspace-isa]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。

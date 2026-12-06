@@ -198,6 +198,12 @@ for ((run = 1; run <= REPEAT; run++)); do
     if grep -aq "AI_ERROR" "$rt_log"; then
         fail "the harness reported AI_ERROR (run $run)"
     fi
+    # CPU0 boots the official rootfs in parallel. Its first-boot ssh-keygen
+    # exercises the user-mode ISA even though this test only inspects the AI
+    # console, so keep the illegal-instruction regression check here too.
+    if grep -aq "unhandled signal 4" "$linux_log"; then
+        fail "user-mode illegal instruction in the official rootfs (run $run, see $linux_log)"
+    fi
     require_file "$scratch"
     run_hashes+=("$(grep -aE '^AI_(IN|AI2D|OUT) ' "$rt_log" |
         sed -E 's/ phys=0x[0-9a-f]+//')")

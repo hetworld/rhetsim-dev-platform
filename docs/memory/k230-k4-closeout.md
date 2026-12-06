@@ -20,7 +20,7 @@ metadata:
 | `verify_lock` | `./run.sh verify-lock`（4 个组件） |
 | `fmt` | 实例源树的 `cargo fmt --all -- --check` |
 | `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
-| `unit_tests` | `cargo test -p rhetsim-cpu-riscv -p rhetsim-tcg`（K4.4 尾项后 174 + 60 项） |
+| `unit_tests` | `cargo test -p rhetsim-cpu-riscv -p rhetsim-tcg`（用户态 ISA 修复后 176 + 60 项） |
 | `build` | `./run.sh build canmv-k230` |
 | `k230` | K1 双核引导 |
 | `k230_rtos` | K2b 自建 RT-Smart 双核 |
@@ -40,6 +40,9 @@ metadata:
 
 census 文件在同一个 boot 中通过 `RHETSIM_RVV_CENSUS=<report_dir>/census-*.txt`
 采集，不额外重跑负载。基线漂移（编码类别、行序或 hash 变化）视为失败。
+official-rt 用预置 SSH 主机密钥的派生镜像
+（`scripts/k230-sd-ssh-keys.sh`）采集，与 12e9 快速路径一致；AI 用原
+镜像，因此仍覆盖真实 keygen 路径。
 
 ## 报告
 
@@ -75,6 +78,16 @@ census 文件在同一个 boot 中通过 `RHETSIM_RVV_CENSUS=<report_dir>/census
   `5d5b247`；`result: passed`，digest `fnv1a64:bc1d2e379e87d359`，
   CPU 单测 174 + TCG 60，两路 census SHA 与基线一致（AI 21/0、
   official 17/0）。
+- **用户态 ISA 修复后复跑（2026-12-06）**：rhetsim `fb7375b`、platform
+  `63d3bfd`（报告树；本记录与脚本改动在报告之后提交）；`result:
+  passed`，digest `fnv1a64:84caf80b64b9aa29`，CPU 单测 176 + TCG 60。
+  official-rt/rtos/media 改用预置 SSH 主机密钥的派生镜像，回到 12e9
+  快速路径；official-rt 的登录、IPCM 握手、demo 与 SIGILL 检查全部
+  通过。media 的 `kd_mpi_vicap_dump_frame failed` 是合成帧环耗尽后的
+  capture-loop 收尾，不再视为故障（summary 仍为 frames=3、
+  kpu_jobs=31、first_sum=0x568bcdc5）。两路 census 与基线一致
+  （AI 21/0、official 17/0）。耗时：official-rt 365s、ai 256s、
+  rtos 157s、media 127s。
 
 相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
 [[x86-kvm-dpu-host-prereqs]]。

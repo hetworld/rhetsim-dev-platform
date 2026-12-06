@@ -8,6 +8,12 @@
 #   * UART0: Linux 5.10.4, the official rootfs and the Buildroot login prompt
 #   * UART3: big-core OpenSBI, MPP init and the RT-Smart hello + msh shell
 #
+# CPU0 boots a derived copy of the official SD image whose /etc/ssh already
+# has SSH host keys (scripts/k230-sd-ssh-keys.sh); the rootfs is otherwise
+# untouched. The simulator backs the card with an in-memory copy, so the
+# first-boot ssh-keygen work would otherwise be repeated every run and push
+# the login prompt and the k_ipcm handshake beyond the step budget.
+#
 # The firmware's built-in fastboot_app.elf uses RVV vector instructions. The
 # simulator models an RVV 1.0 subset (K3b), so the test also asserts the demo
 # reaches its input prompt and loads its kmodel, besides the unmodified
@@ -73,6 +79,10 @@ marker() {
     log_msg "ok: $name"
 }
 
+log_msg "preparing the SD image with SSH host keys"
+sd_image="$("$ROOT/scripts/k230-sd-ssh-keys.sh" --image "$IMAGE" | tail -n1)"
+require_file "$sd_image"
+
 log_msg "preparing the official Linux bundle"
 linux_bundle="$("$ROOT/scripts/build-k230-image.sh" --image "$IMAGE" | tail -n1)"
 for f in fw_payload.bin official-Image official-patched.dtb; do
@@ -90,7 +100,7 @@ RHETSIM_KERNEL="$linux_bundle/official-Image" \
 RHETSIM_DTB="$linux_bundle/official-patched.dtb" \
 RHETSIM_INITRD= \
     timeout "$BOOT_TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
-    --batch --steps "$STEPS" --sd-image "$IMAGE" \
+    --batch --steps "$STEPS" --sd-image "$sd_image" \
     --big-core-firmware "$big_bundle/official-rt-smart.bin" \
     --uart-log "$linux_log" --aux-uart-log "$rt_log" \
     >"$runlog" 2>&1
@@ -118,5 +128,13 @@ marker "nncase demo prompt" "press 'q' to exit application!!" "$rt_log"
 if grep -aq "terminate:load_model failed" "$rt_log"; then
     fail "nncase demo failed to load its model"
 fi
+
+# The official rootfs userland (sshd, ssh-keygen, ...) must not hit
+# unimplemented instructions; a fatal illegal instruction is reported by the
+# kernel as "unhandled signal 4".
+if grep -aq "unhandled signal 4" "$linux_log"; then
+    fail "user-mode illegal instruction in the official rootfs (see $linux_log)"
+fi
+log_msg "ok: no user-mode illegal instructions"
 
 log_msg "PASS canmv-k230 K2c official RT-Smart boot"

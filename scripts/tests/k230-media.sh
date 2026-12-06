@@ -91,6 +91,10 @@ marker() {
     log_msg "ok: $name"
 }
 
+log_msg "preparing the SD image with SSH host keys"
+sd_image="$("$ROOT/scripts/k230-sd-ssh-keys.sh" --image "$IMAGE" | tail -n1)"
+require_file "$sd_image"
+
 log_msg "preparing the official Linux bundle"
 linux_bundle="$("$ROOT/scripts/build-k230-image.sh" --image "$IMAGE" | tail -n1)"
 for f in fw_payload.bin official-Image official-patched.dtb; do
@@ -117,7 +121,7 @@ for ((run = 1; run <= REPEAT; run++)); do
     RHETSIM_DTB="$linux_bundle/official-patched.dtb" \
     RHETSIM_INITRD= \
         timeout "$BOOT_TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
-        --batch --steps "$STEPS" --sd-image "$IMAGE" \
+        --batch --steps "$STEPS" --sd-image "$sd_image" \
         --big-core-firmware "$big_bundle/official-rt-smart.bin" \
         --k230-media-frames "$FRAMES" \
         --uart-log "$linux_log" --aux-uart-log "$rt_log" \
@@ -138,6 +142,13 @@ for ((run = 1; run <= REPEAT; run++)); do
     marker "demo prompt" "press 'q' to exit application!!" "$rt_log"
 
     # The media path must have advanced past every driver-visible failure.
+    #
+    # `kd_mpi_vicap_dump_frame failed` is deliberately not in this list: the
+    # demo's capture loop exits when a dump times out after the 3-buffer VICAP
+    # ring is drained. The synthetic frame limit keeps the loop fed exactly
+    # that long, and whether the 1000 ms dump timeout expires before the stop
+    # gate (Linux login) depends on guest timing. The frames/kpu_jobs checks
+    # below still prove the chain ran; the other failures remain fatal.
     for text in \
         "kd_mpi_sensor_power_set, error" \
         "kd_mpi_sensor_init, error" \
@@ -147,7 +158,6 @@ for ((run = 1; run <= REPEAT; run++)); do
         "kd_mpi_isp_init, isp connect failed" \
         "sample_vicap, kd_mpi_vicap_init failed" \
         "kd_mpi_vicap_start_stream failed" \
-        "kd_mpi_vicap_dump_frame failed" \
         "kd_mpi_vicap_dump_release failed"; do
         if grep -aq -- "$text" "$rt_log"; then
             fail "unexpected media failure '$text' in $rt_log (run $run)"

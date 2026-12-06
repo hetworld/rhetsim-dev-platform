@@ -49,6 +49,20 @@ metadata:
   段加载（vlseg/vsseg）和 `vsetvl`（寄存器形式，内核向量上下文恢复
   用）后，模型加载成功、demo 持续运行，IPCM 握手也照常完成。此前
   "官方固件无 RVV"的结论只对内核段成立，demo 用户程序有向量。
+- **主机密钥与派生 SD 镜像（2026-12-06）**：SD 镜像以内存副本挂载
+  （guest 写入不落盘），每次启动 `ssh-keygen -A` 都重新生成主机密钥；
+  RSA/DSA 生成在模拟器里很重（12e9 步时 DSA 仍未完成）。Linux 侧
+  `k_ipcm` 也被推到 253 s，RT-Smart 的 IPCM 握手要等 RT 发现线程轮询
+  到 alive 位，14e9 步内不一定出现。因此检查登录的三个平台测试
+  （official-rt、rtos、media）改用 `scripts/k230-sd-ssh-keys.sh` 生成
+  的派生镜像：只把与首次启动同类的 SSH 主机密钥预置进 /etc/ssh
+  （0600、root:root），镜像其余内容不变，启动走“已初始化设备”的
+  快速路径，12e9 步即可到登录。派生镜像按源镜像 SHA-256 缓存，依赖
+  主机 `ssh-keygen`（需支持 DSA；OpenSSH 9.8+ 已移除）和 `debugfs`
+  （e2fsprogs）。`k230-ai` 继续用原镜像，并新增 `unhandled signal 4`
+  检查覆盖真实 keygen 路径（见 [[k230-userspace-isa]]）。实测派生镜像
+  下 12e9 步 PASS：登录、IPCM 握手、demo 提示与 SIGILL 检查全部通过，
+  census 与冻结基线一致（17 HIT/0 TRAP，`989392f3…135a70`）。
 - **验收**：`./run.sh test k230-official-rt` 检查 UART0 的 Linux 登录和
   UART3 的官方 OpenSBI/MPP/Hello/msh 标记、IPCM 共享区握手的
   `<ipcm> phys 0x180000`，以及 nncase demo 打印

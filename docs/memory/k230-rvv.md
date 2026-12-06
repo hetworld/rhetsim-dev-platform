@@ -311,9 +311,10 @@ lane 不动，slideup 的活跃但 i<offset 的 lane 不动，slide1down 的标�
 
 ## 验证与保留项
 
-- CPU crate 单测 161→174；`rhetsim-tcg` 60；clippy `-D warnings`
-  干净；`./run.sh test k230-k4` 五个平台测试 PASS，census 与基线一致
-  （AI 21 HIT/0 TRAP、official 17 HIT/0 TRAP，SHA 不变）。
+- CPU crate 单测 161→174（尾项）；用户态 ISA 修复后 176；
+  `rhetsim-tcg` 60；clippy `-D warnings` 干净；`./run.sh test k230-k4`
+  五个平台测试 PASS，census 与基线一致（AI 21 HIT/0 TRAP、official
+  17 HIT/0 TRAP，SHA 不变）。
 - 保留：vlm/vsm 整寄存器传输（后续可改 ceil(vl/8)）；同宽 ALU/FP 不
   新增逐指令对齐校验；FP16/bf16、SEW=64 宽化/窄化继续按架构 trap；
   vrgatherei16 的 noover 用整数寄存器区间近似 Spike 的 widen 规则。

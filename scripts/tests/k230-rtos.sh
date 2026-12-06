@@ -67,6 +67,10 @@ marker() {
     log_msg "ok: $name"
 }
 
+log_msg "preparing the SD image with SSH host keys"
+sd_image="$("$ROOT/scripts/k230-sd-ssh-keys.sh" --image "$IMAGE" | tail -n1)"
+require_file "$sd_image"
+
 log_msg "preparing the official Linux bundle"
 linux_bundle="$("$ROOT/scripts/build-k230-image.sh" --image "$IMAGE" | tail -n1)"
 for f in fw_payload.bin official-Image official-patched.dtb; do
@@ -84,7 +88,7 @@ RHETSIM_KERNEL="$linux_bundle/official-Image" \
 RHETSIM_DTB="$linux_bundle/official-patched.dtb" \
 RHETSIM_INITRD= \
     timeout "$BOOT_TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
-    --batch --steps "$STEPS" --sd-image "$IMAGE" \
+    --batch --steps "$STEPS" --sd-image "$sd_image" \
     --big-core-firmware "$rt_bundle/fw_payload.bin" \
     --uart-log "$linux_log" --aux-uart-log "$rt_log" \
     >"$runlog" 2>&1

@@ -125,11 +125,20 @@ CLI `--k230-media-frames N`（0 = 不限）同时配置 ISP/VSE 的帧上限。
 退出时打印
 `k230-media: summary frames=N kpu_jobs=M first_sum=0x...`。
 
+停机门等 Linux 登录，而 demo 的第 4 次 `dump_frame`（1000 ms 超时）可能
+先发生，因此该失败串不作为媒体链故障；`frames=N`、`kpu_jobs>0` 与首帧
+校验和仍是链路跑通的判据。
+
 `scripts/tests/k230-media.sh` 的断言：
 
 - 正标记：Linux login、`OpenSBI v0.9`、`RT-SMART Hello RISC-V`、
   `msh />`、`press 'q' to exit application!!`、frame limit/summary；
-- 负标记：sensor/ISP/VICAP/dump 各失败串均不得出现；
+- 负标记：sensor/ISP/VICAP 初始化/启动与 dump_release 的失败串不得出现；
+  `kd_mpi_vicap_dump_frame failed` 例外：合成帧环（3 个 VICAP 缓冲）耗尽
+  后 demo 的 capture loop 必然超时退出，这是测试负载的预期收尾，且超时
+  与 Linux 登录停机门存在时序竞争（2026-12-06 用户态 ISA 修复后 demo
+  时序提前约 1 s，超时先于登录出现）。链路完整性由 summary 的
+  frames/kpu_jobs 证明；
 - `frames == N`、`kpu_jobs > 0`、首帧校验和存在；
 - `K230_MEDIA_REPEAT` 重复启动的 summary 必须完全一致。
 
