@@ -488,6 +488,13 @@ machine 一致）。
   - 回归：official-rt/AI 新增电源/时钟负检查；`test k230-k4` 的单测/
     clippy 扩展到 misc/mailbox crate；详见 [[k230-power]]。
 
+- **进展（2026-12-06，寄存器图完整性）**：启动期被驱动探测但未映射的
+  VO/PDMA/WDT/tsensor/timer/PUF/RSA/NOC/ADC/USB 窗口改用通用
+  `rhetsim-misc-k230-regs` 单元显式映射（默认读 0、忽略写，与未映射
+  行为一致；`readback = true` 可按窗口回环）。地址图完整，
+  `--trace mmio` 不再出现这些块的未映射访问。详见
+  [[k230-register-map]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。

@@ -47,7 +47,9 @@ metadata:
 
 完整运行（demo 到达 `press 'q' to exit application!!`、Linux 到达
 `canaan login:`、KPU 前进 `kpu_jobs=31`）共 597 次未映射访问、436 个
-唯一地址：
+唯一地址。**2026-12-06 起这些窗口已由 `rhetsim-misc-k230-regs` 显式映射
+（默认读 0），官方启动的 `--trace mmio` 未映射访问为 0；见
+[[k230-register-map]]。** 调研时（映射前）的分布如下：
 
 | 页范围 | 次数 | 设备 |
 |---|---:|---|
