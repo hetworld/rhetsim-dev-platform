@@ -1,12 +1,17 @@
 ---
 name: k230-pipeline-perf
-description: "K230 端到端 AI2D→KPU 流水线性能报告：合成两个纯性能设备的阶段分解、顺序总延迟与整数 milli-FPS，独立 checker 交叉校验两份阶段报告，K4 门禁步骤与 k230-perf-bench 基准"
+description: "K230 端到端 AI2D→KPU 流水线性能报告（K7，schema 1）：合成两个纯性能设备的阶段分解、顺序总延迟与整数 milli-FPS，独立 checker 交叉校验两份阶段报告，K4 门禁步骤与 k230-perf-bench 基准；K8 已升级为 schema 2 多帧稳态报告"
 metadata:
   node_type: memory
   type: project
 ---
 
 # K230 端到端流水线性能报告（K7）
+
+> **K8 更新**：报告已升级为 **schema 2**（多帧聚合行、每帧行与
+> `steady_state` 上下界）。本文记录 K7 的 schema 1 单帧语义与数值；
+> 当前结构与用法见 [[k230-pipeline-steady-state]]。schema 2 中
+> `pipeline` 行仍是本文的单帧顺序延迟，N=1 的聚合行等于本文数值。
 
 ## 结论
 
@@ -123,8 +128,10 @@ k230-pipeline-perf-check.py [--ai2d-report PATH] [--kpu-report PATH]
 
 ## 限制
 
-- 这是**单次推理的顺序延迟**，不是跨帧稳态流水吞吐；稳态 FPS 会是
-  `1/max(stage)`，不在本报告语义内。
+- 本文的 schema 1 只描述**单次推理的顺序延迟**，不是跨帧稳态流水吞吐；
+  K8 的 schema 2 增加每帧行与稳态上下界（重叠上界 balanced 5,652,388 ns/
+  176.916 FPS、accurate 6,463,336 ns/154.718 FPS），见
+  [[k230-pipeline-steady-state]]。
 - 只建模分析式时间，不是墙钟；`fast` 没有计时。
 - 只在手动 boot 路径产出（Realizer 无推进时钟）。
 - 阶段汇总要求两个阶段都已完成（`pending=false`）；未完成的阶段不能

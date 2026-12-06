@@ -109,6 +109,7 @@ python3 scripts/tests/k230-perf-check.py \
 - [[k230-kpu-isa]] — GNNE 指令集与 K3 运行
 - [[k230-ai2d-perf]] — K6 AI2D 性能设备（同一套构建时选择/延迟完成模式）
 - [[k230-pipeline-perf]] — K7 端到端 AI2D→KPU 流水线性能报告与基准
+- [[k230-pipeline-steady-state]] — K8 多帧聚合与稳态上下界
 - [[k230-k4-closeout]] — K4 门禁与新的性能设备步骤
 - [[k230-modeling-plan]] — K5 性能设备进展
 - [[k230-media]] — 官方 demo 与媒体停机

@@ -4,7 +4,7 @@ description: "K4 收口门禁：./run.sh test k230-k4 串起 verify-lock/fmt/cli
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-06T15:06:00+08:00
+  modified: 2026-12-06T21:15:00+08:00
 ---
 
 # K4 收口门禁（2026-12-06）
@@ -26,10 +26,10 @@ metadata:
 | `k230_rtos` | K2b 自建 RT-Smart 双核 |
 | `k230_official_rt` | K2c 官方 RT-Smart + demo（同时采集 census） |
 | `k230_ai` | K3.2/K3.3 AI2D + KPU 推理 golden（同时采集 census，写功能参考 summary） |
-| `k230_ai_perf` | 性能 KPU + 性能 AI2D 跑 AI harness（`--kpu-model performance --ai2d-model performance --no-compare`），同时比对两份功能参考（jobs/kpu_steps 与 AI2D 九项 work），并产出 `pipeline-full` 端到端报告 |
+| `k230_ai_perf` | 性能 KPU + 性能 AI2D 跑 3 帧 AI harness（`--kpu-model performance --ai2d-model performance --frames 3 --no-compare`），同时比对两份功能参考（按 3 倍缩放的 jobs/steps 与 AI2D 九项 work），并产出 `pipeline-full` 端到端报告 |
 | `k230_perf` | `scripts/tests/k230-perf-check.py` 校验性能 AI 报告（KPU schema 2、`source=performance`、计时/标定） |
-| `k230_ai2d_perf` | `scripts/tests/k230-ai2d-perf-check.py --expect-jobs 15` 校验 AI2D 报告（schema 1、work 恒等式、计时分解） |
-| `k230_pipeline_perf` | `scripts/tests/k230-pipeline-perf-check.py` 校验 AI2D+KPU 流水线报告（阶段重算 + 与两份阶段报告逐字段交叉校验） |
+| `k230_ai2d_perf` | `scripts/tests/k230-ai2d-perf-check.py --expect-jobs 45` 校验 AI2D 报告（schema 1、work 恒等式、计时分解） |
+| `k230_pipeline_perf` | `scripts/tests/k230-pipeline-perf-check.py` 校验 schema 2 流水线报告（frames=3、聚合 45/93、每帧 15/31、阶段重算 + 与两份阶段报告交叉、稳态上下界） |
 | `k230_media` | K4.3 sensor → ISP/VICAP → VSE → model 链路（功能模型） |
 | `k230_perf_device` | 功能 media 参考 + 性能 probe（KPU + AI2D 异常路径）/media 跨模型校对 |
 
@@ -40,7 +40,7 @@ metadata:
 
 | 负载 | HIT | TRAP | SHA-256 |
 |---|---:|---:|---|
-| `k230-ai` | 21 | 0 | `1619e8e8fe334717d695a65c16d59c440fdc44c714001d0d3a50a477f7d797ca` |
+| `k230-ai` | 21 | 0 | `04aec37ce0ea9c0febb6c5f493952c6f7bcc69adb5b0f92d3ceb2911ff81ae38` |
 | `k230-official-rt` | 17 | 0 | `989392f3c0915d28535cb031b7abae8aa229d4f463a2be17314f18d06d135a70` |
 
 census 文件在同一个 boot 中通过 `RHETSIM_RVV_CENSUS=<report_dir>/census-*.txt`
@@ -175,6 +175,26 @@ official-rt 用预置 SSH 主机密钥的派生镜像
     6,785,686 ns/147.369 FPS；digest `fnv1a64:0d586602bb607b32`。
   - 耗时：official-rt 397s、ai 278s、ai_perf 280s、perf_device 322s、
     rtos 167s、media 46s。详见 [[k230-pipeline-perf]]。
+- **K8 多帧稳态流水线后复跑（2026-12-06）**：rhetsim `34ed7ad`、platform
+  `180ce38`（报告树；本记录与文档在报告之后提交）；`result: passed`，
+  digest `fnv1a64:c26279d4137ca3ef`，15/15 步全过。
+  - `k230_ai_perf`（29s）：3 帧双性能；`--k230-ai-stop-at-done` 在
+    AI_DONE + Linux init + 设备静默后停机，boot 从 12e9 步降到 2.33e9。
+    跨模型 jobs=93、kpu_steps=130641，AI2D 45 jobs 与九项 work 均为功能
+    参考的 3 倍；pipeline 行 frames=3。
+  - `k230_ai2d_perf`（0s）：`--expect-jobs 45` 通过。
+  - `k230_pipeline_perf`（0s）：schema 2、frames=3、聚合 45/93、每帧
+    15/31；每帧 balanced 5,866,738 ns/170,452 mFPS、accurate 6,785,686
+    ns/147,369 mFPS；稳态重叠上界 balanced 5,652,388 ns/176,916 mFPS、
+    accurate 6,463,336 ns/154,718 mFPS，bound=kpu。
+  - census：official-rt 17/0 与基线一致；AI 21/0，冻结 SHA 更新为
+    `04aec37c…`（v3 harness 只平移首次执行 PC，21 个编码类别/raw 与
+    v2 缓存重放完全相同，见 [[k230-rvv]]）。
+  - `k230-perf-bench --repeat 2 --frames 3`：两次 pipeline JSON 逐字节
+    一致，三个 checker 通过；聚合阶段 AI2D 643,050/967,050 ns、KPU
+    16,960,063/19,392,906 ns（含 2,900 ns 队列 stall）。
+  - 耗时：official-rt 408s、ai 281s、ai_perf 29s、perf_device 327s、
+    rtos 167s、media 45s。详见 [[k230-pipeline-steady-state]]。
 
 相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
 [[x86-kvm-dpu-host-prereqs]]。

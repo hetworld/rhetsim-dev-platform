@@ -544,6 +544,18 @@ machine 一致）。
   5,866,738 ns（170.452 FPS）、accurate 6,785,686 ns（147.369 FPS）。
   详见 [[k230-pipeline-perf]]。
 
+- **进展（2026-12-06，K8 多帧稳态流水线）**：AI harness 支持
+  `--frames N`（1..16，一次 boot 跑 N 次推理，复用 AI2D 源图/builder/
+  输入张量，只有帧 0 写导出 scratch）；CLI 新增
+  `--k230-pipeline-frames` 与 `--k230-ai-stop-at-done`（辅助 UART
+  AI_DONE + Linux init + 设备静默后停机，N=3 从 12e9 步降到 2.33e9）。
+  pipeline 报告升到 schema 2：阶段行保持 N 帧聚合，新增每帧行
+  （`account(work/N)`，逐字段整除）、每帧顺序 `pipeline` 与
+  `steady_state` 串行/重叠上下界；checker/bench/K4 扩展到 frames=3、
+  聚合 45/93、每帧 15/31。实测每帧与 K7 相同，聚合 KPU 行含 2,900 ns
+  队列 stall，重叠上界 balanced 5,652,388 ns/176.916 FPS、accurate
+  6,463,336 ns/154.718 FPS。详见 [[k230-pipeline-steady-state]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。
