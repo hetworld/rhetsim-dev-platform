@@ -56,7 +56,7 @@ fi
 src_sha="$(
     {
         sha256sum "$SRC_DIR/main.cc" "$SRC_DIR/mmz_shim.c" "$SRC_DIR/mmz_shim.h" "$LDS"
-        echo "k230-ai-harness-v2 -std=c++17 -O2 -mcmodel=medany -static"
+        echo "k230-ai-harness-v3 -std=c++17 -O2 -mcmodel=medany -static"
     } | sha256sum | awk '{print $1}'
 )"
 out="$SHARED_DIR/resources/k230-ai/harness/$src_sha"
