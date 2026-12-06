@@ -44,7 +44,9 @@ for f in \
     .claude/skills/memory-sync/SKILL.md \
     docs/memory/MEMORY.md \
     scripts/package-rhetsim-release.sh \
-    scripts/package-sdk-env.sh; do
+    scripts/package-sdk-env.sh \
+    scripts/tests/sdk-release.sh \
+    scripts/lib/verify_release_manifest.py; do
     check_file "$f"
 done
 
