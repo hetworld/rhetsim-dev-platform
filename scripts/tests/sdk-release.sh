@@ -108,7 +108,11 @@ failed=0
 # --- gates -----------------------------------------------------------------
 run_step verify_lock "$ROOT/run.sh" verify-lock
 if [ "$BUILD" -eq 1 ]; then
-    run_step build "$ROOT/run.sh" build "$INSTANCE"
+    # Always build from the canonical pinned checkout. An instance worktree at
+    # ws/src/rhetsim can lag behind a pin change and would otherwise leak a
+    # stale simulator commit into the release assets.
+    run_step build env RHETSIM_SRC="$REPOS_DIR/rhetsim" \
+        "$ROOT/run.sh" build "$INSTANCE"
 fi
 if [ "$BOOT" -eq 1 ] && [ "$BUILD" -eq 1 ]; then
     run_step boot "$ROOT/run.sh" test boot "$INSTANCE"
