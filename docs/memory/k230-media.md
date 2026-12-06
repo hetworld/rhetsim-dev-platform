@@ -20,7 +20,7 @@ metadata:
   校验和。
 
 验收：`./run.sh test k230-media`（正/负标记 + 重复运行确定性）。
-实测：`frames=3 kpu_jobs=31 first_sum=0x568bcdc5`，约 4.9e9 步停机。
+实测：`frames=3 kpu_jobs=31 first_sum=0x568bcdc5`，约 2.0e9 步停机。
 
 ## 地址图（SoC `soc/k230.toml`）
 
@@ -112,34 +112,35 @@ dump 实际走 ISP MI 路径，VSE 未被编程（0 次访问）；VSE 模型用
 
 ## 停机与验收
 
-CLI `--k230-media-frames N`（0 = 不限）同时配置 ISP/VSE 的帧上限。
-停机条件（`boot_riscv_linux` 批循环）：
+CLI `--k230-media-frames N`（0 = 不限）配置 ISP/VSE 的帧上限，
+`--k230-media-jobs M` 给出限定帧对应的 KPU 作业总数（pinned kmodel
+下 3 帧为 31）。停机条件（`boot_riscv_linux` 批循环）：
 
 1. 合成帧计数 ≥ N；
-2. KPU 作业数相对基线前进；
-3. 小核 Linux 已打印 `canaan login:`（避免在 Linux init 前停机导致
-   测试拿不到登录标记）。
+2. KPU 作业数 ≥ M：demo 每次推理完成才调用 `dump_release`，
+   因此该计数是“最后一批受限帧已推理完”的确定性信号。
 
 满足后打印
-`k230-media: frame limit reached: frames=N kpu_jobs=M` 并停机；
-退出时打印
-`k230-media: summary frames=N kpu_jobs=M first_sum=0x...`。
+`k230-media: frame limit reached: frames=N kpu_jobs=M` 并停机；退出时
+打印 `k230-media: summary frames=N kpu_jobs=M first_sum=0x...`。
+带作业目标的运行以媒体链本身为成功判据，停机发生在 Linux exec init
+之前，CLI 记为 `Boot SUCCESS: media chain completed before the Linux
+init process`；只给 `--k230-media-frames`（无作业目标）时保留旧的
+`as init process` 停机条件。若帧上限已到但 1e9 步内 KPU 未达标，则打印
+`without a KPU completion` 后兜底停机（测试会因作业数不符而失败）。
 
-停机门等 Linux 登录，而 demo 的第 4 次 `dump_frame`（1000 ms 超时）可能
-先发生，因此该失败串不作为媒体链故障；`frames=N`、`kpu_jobs>0` 与首帧
-校验和仍是链路跑通的判据。
+停机不再依赖 Linux 登录时序或 init 时刻，demo 也不会走到第 N+1 次
+dump 的 1000 ms 超时，因此 `kd_mpi_vicap_dump_frame failed` 重新作为
+致命失败串。
 
 `scripts/tests/k230-media.sh` 的断言：
 
-- 正标记：Linux login、`OpenSBI v0.9`、`RT-SMART Hello RISC-V`、
-  `msh />`、`press 'q' to exit application!!`、frame limit/summary；
-- 负标记：sensor/ISP/VICAP 初始化/启动与 dump_release 的失败串不得出现；
-  `kd_mpi_vicap_dump_frame failed` 例外：合成帧环（3 个 VICAP 缓冲）耗尽
-  后 demo 的 capture loop 必然超时退出，这是测试负载的预期收尾，且超时
-  与 Linux 登录停机门存在时序竞争（2026-12-06 用户态 ISA 修复后 demo
-  时序提前约 1 s，超时先于登录出现）。链路完整性由 summary 的
-  frames/kpu_jobs 证明；
-- `frames == N`、`kpu_jobs > 0`、首帧校验和存在；
+- 正标记：Linux kernel（`Linux version 5.10.4`，不要求登录/init）、
+  `OpenSBI v0.9`、`RT-SMART Hello RISC-V`、`msh />`、
+  `press 'q' to exit application!!`、frame limit/summary；
+- 负标记：sensor/ISP/VICAP 初始化/启动、dump_frame 与 dump_release 的
+  失败串均不得出现；
+- `frames == N`、`kpu_jobs == M`、首帧校验和存在；
 - `K230_MEDIA_REPEAT` 重复启动的 summary 必须完全一致。
 
 ## 相关

@@ -10,11 +10,12 @@
 # dump_frame -> model.run -> dump_release loop runs the nncase model.
 #
 # The simulator stops after K230_MEDIA_FRAMES frames (default 3) once the KPU
-# has completed an inference *and* the little core reached its login prompt,
-# logs a summary line, and the test asserts:
+# has completed the pinned kmodel's job count (default 31); that media target
+# is the run's success criterion and is reached before Linux execs init.  The
+# test asserts:
 #   * the sensor/ISP/VICAP/dump failure strings are absent,
-#   * the demo reached its input prompt,
-#   * exactly FRAMES frames were counted and the KPU ran,
+#   * the demo reached its input prompt and the kernel booted,
+#   * exactly FRAMES frames were counted and the pinned KPU job count ran,
 #   * repeated boots produce the same frame/KPU summary and first checksum.
 set -euo pipefail
 
@@ -27,13 +28,14 @@ BUILD=1
 STEPS="${BOOT_STEPS:-12000000000}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-900}"
 FRAMES="${K230_MEDIA_FRAMES:-3}"
+JOBS="${K230_MEDIA_JOBS:-31}"
 REPEAT="${K230_MEDIA_REPEAT:-1}"
 IMAGE="${RHETSIM_K230_IMAGE:-$REPOS_DIR/k230-images/CanMV-K230_sdcard_v2.0_nncase_v2.10.0.img}"
 
 usage() {
     cat <<EOF
 usage: $0 [--instance NAME] [--no-build] [--steps N] [--timeout SEC]
-          [--image PATH] [--frames N] [--repeat N]
+          [--image PATH] [--frames N] [--jobs N] [--repeat N]
 EOF
 }
 
@@ -50,6 +52,8 @@ while [ $# -gt 0 ]; do
         --image=*) IMAGE="${1#*=}"; shift ;;
         --frames) FRAMES="$2"; shift 2 ;;
         --frames=*) FRAMES="${1#*=}"; shift ;;
+        --jobs) JOBS="$2"; shift 2 ;;
+        --jobs=*) JOBS="${1#*=}"; shift ;;
         --repeat) REPEAT="$2"; shift 2 ;;
         --repeat=*) REPEAT="${1#*=}"; shift ;;
         --help|-h) usage; exit 0 ;;
@@ -63,6 +67,10 @@ case "$FRAMES" in
     ''|*[!0-9]*) die "--frames expects a positive integer" ;;
 esac
 [ "$FRAMES" -ge 1 ] || die "--frames expects a positive integer"
+case "$JOBS" in
+    ''|*[!0-9]*) die "--jobs expects a positive integer" ;;
+esac
+[ "$JOBS" -ge 1 ] || die "--jobs expects a positive integer"
 case "$REPEAT" in
     ''|*[!0-9]*) die "--repeat expects a positive integer" ;;
 esac
@@ -114,7 +122,7 @@ for ((run = 1; run <= REPEAT; run++)); do
     runlog="$logdir/k230-media-run$suffix.log"
     rm -f "$ws/logs/latest/sim.log" 2>/dev/null || true
 
-    log_msg "run $run/$REPEAT: booting Linux (CPU0) and the official RT-Smart (CPU1), frames=$FRAMES"
+    log_msg "run $run/$REPEAT: booting Linux (CPU0) and the official RT-Smart (CPU1), frames=$FRAMES jobs=$JOBS"
     set +e
     RHETSIM_FIRMWARE="$linux_bundle/fw_payload.bin" \
     RHETSIM_KERNEL="$linux_bundle/official-Image" \
@@ -124,6 +132,7 @@ for ((run = 1; run <= REPEAT; run++)); do
         --batch --steps "$STEPS" --sd-image "$sd_image" \
         --big-core-firmware "$big_bundle/official-rt-smart.bin" \
         --k230-media-frames "$FRAMES" \
+        --k230-media-jobs "$JOBS" \
         --uart-log "$linux_log" --aux-uart-log "$rt_log" \
         >"$runlog" 2>&1
     rc=$?
@@ -135,20 +144,18 @@ for ((run = 1; run <= REPEAT; run++)); do
         fail "canmv-k230 media boot failed (run $run, exit $rc)"
     fi
 
-    marker "Linux login" "canaan login:" "$linux_log"
+    # The media-target stop is the run's success criterion and ends the boot
+    # before Linux execs init; the kernel must still have booted.
+    marker "Linux kernel" "Linux version 5.10.4" "$linux_log"
     marker "big-core OpenSBI" "OpenSBI v0.9" "$rt_log"
     marker "RT-Smart boot" "RT-SMART Hello RISC-V" "$rt_log"
     marker "RT-Smart shell" "msh />" "$rt_log"
     marker "demo prompt" "press 'q' to exit application!!" "$rt_log"
 
     # The media path must have advanced past every driver-visible failure.
-    #
-    # `kd_mpi_vicap_dump_frame failed` is deliberately not in this list: the
-    # demo's capture loop exits when a dump times out after the 3-buffer VICAP
-    # ring is drained. The synthetic frame limit keeps the loop fed exactly
-    # that long, and whether the 1000 ms dump timeout expires before the stop
-    # gate (Linux login) depends on guest timing. The frames/kpu_jobs checks
-    # below still prove the chain ran; the other failures remain fatal.
+    # The deterministic stop waits for the last frame's inference to finish,
+    # so the demo never reaches its 1000 ms dump timeout and
+    # `kd_mpi_vicap_dump_frame failed` is fatal again.
     for text in \
         "kd_mpi_sensor_power_set, error" \
         "kd_mpi_sensor_init, error" \
@@ -158,6 +165,7 @@ for ((run = 1; run <= REPEAT; run++)); do
         "kd_mpi_isp_init, isp connect failed" \
         "sample_vicap, kd_mpi_vicap_init failed" \
         "kd_mpi_vicap_start_stream failed" \
+        "kd_mpi_vicap_dump_frame failed" \
         "kd_mpi_vicap_dump_release failed"; do
         if grep -aq -- "$text" "$rt_log"; then
             fail "unexpected media failure '$text' in $rt_log (run $run)"
@@ -177,10 +185,10 @@ for ((run = 1; run <= REPEAT; run++)); do
     first_sum="$(printf '%s\n' "$summary" | sed -n 's/.*first_sum=\(0x[0-9a-f]*\).*/\1/p')"
     [ "$frames_seen" = "$FRAMES" ] ||
         fail "injected $frames_seen frames, expected $FRAMES (run $run)"
-    [ -n "$kpu_jobs" ] && [ "$kpu_jobs" -gt 0 ] ||
-        fail "the model did not run (kpu_jobs=$kpu_jobs, run $run)"
+    [ "$kpu_jobs" = "$JOBS" ] ||
+        fail "the model ran $kpu_jobs KPU jobs, expected $JOBS (run $run)"
     [ -n "$first_sum" ] || fail "missing first-frame checksum (run $run)"
-    grep -aq "k230-media: frame limit reached: frames=$FRAMES" "$sim_log" ||
+    grep -aq "k230-media: frame limit reached: frames=$FRAMES kpu_jobs=$JOBS" "$sim_log" ||
         fail "missing frame-limit stop marker (run $run)"
     log_msg "ok: summary $summary"
     summaries+=("$summary")

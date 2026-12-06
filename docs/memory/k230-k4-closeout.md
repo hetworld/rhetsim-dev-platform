@@ -4,7 +4,7 @@ description: "K4 收口门禁：./run.sh test k230-k4 串起 verify-lock/fmt/cli
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-06T23:20:00+08:00
+  modified: 2026-12-06T15:06:00+08:00
 ---
 
 # K4 收口门禁（2026-12-06）
@@ -19,8 +19,8 @@ metadata:
 |---|---|
 | `verify_lock` | `./run.sh verify-lock`（4 个组件） |
 | `fmt` | 实例源树的 `cargo fmt --all -- --check` |
-| `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
-| `unit_tests` | `cargo test` 同上四个 crate（CPU 176 + TCG 60 + misc 13 + mailbox 7） |
+| `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox -p rhetsim-io-k230-media --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
+| `unit_tests` | `cargo test` 同上五个 crate（CPU 176 + TCG 60 + misc 13 + mailbox 7 + media 17） |
 | `build` | `./run.sh build canmv-k230` |
 | `k230` | K1 双核引导 |
 | `k230_rtos` | K2b 自建 RT-Smart 双核 |
@@ -111,6 +111,15 @@ official-rt 用预置 SSH 主机密钥的派生镜像
   `--trace mmio` 未映射访问 0 行（修复前 8814 行、9 个页）。两路
   census 与基线一致（AI 21/0、official 17/0）。耗时：official-rt
   376s、ai 263s、rtos 159s、media 125s。
+- **媒体停机确定性后复跑（2026-12-06）**：rhetsim `94dd16e`、platform
+  `ec4f361`（报告树；本记录、脚本与 pin 在报告之后提交）；`result:
+  passed`，digest `fnv1a64:475e786f9682ae9e`，CPU 176 + TCG 60 +
+  misc 13 + mailbox 7 + media 17。媒体停机改为 pinned kmodel 的 KPU
+  作业总数（`--k230-media-jobs 31`），在 Linux exec init 之前确定性
+  停住 capture loop；`kd_mpi_vicap_dump_frame failed` 重新作为致命
+  失败串，媒体步降到 43s（约 1.97e9 步）。两路 census 与基线一致
+  （AI 21/0、official 17/0）。耗时：official-rt 369s、ai 259s、
+  rtos 154s、media 43s。
 
 相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
 [[x86-kvm-dpu-host-prereqs]]。

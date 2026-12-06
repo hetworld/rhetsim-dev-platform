@@ -495,6 +495,13 @@ machine 一致）。
   `--trace mmio` 不再出现这些块的未映射访问。详见
   [[k230-register-map]]。
 
+- **进展（2026-12-06，媒体停机确定性）**：媒体停机改为 KPU 作业数达到
+  限定帧的推理总数（`--k230-media-jobs`，pinned kmodel 下 3 帧为 31）。
+  demo 每次推理完成才 `dump_release`，作业计数是确定性的“最后一批受限帧
+  已推理完”信号；带作业目标的运行以媒体链为成功判据并停在 Linux init
+  之前。停机不再依赖登录/dump 超时的竞态，`kd_mpi_vicap_dump_frame
+  failed` 重新作为致命失败串。详见 [[k230-media]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。
