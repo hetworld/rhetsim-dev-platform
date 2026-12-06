@@ -294,6 +294,7 @@ for ((run = 1; run <= REPEAT; run++)); do
     require_file "$scratch"
     sim_log="$ws/logs/latest/sim.log"
     require_file "$sim_log"
+    report_blob=""
     kpu_line="$(grep -a 'k230-kpu: model=' "$sim_log" | tail -n1 || true)"
     [ -n "$kpu_line" ] || fail "missing k230-kpu summary in $sim_log (run $run)"
     if [ "$KPU_MODEL" = "functional" ]; then
@@ -319,7 +320,7 @@ for ((run = 1; run <= REPEAT; run++)); do
         [ "$perf_steps" = "$ref_steps" ] ||
             fail "performance kpu_steps $perf_steps != functional kpu_steps $ref_steps (run $run)"
         log_msg "cross-model: jobs=$perf_jobs kpu_steps=$perf_steps match the functional run"
-        run_reports+=("$(cat "$perf_dir/k230-perf.json")")
+        report_blob+="$(cat "$perf_dir/k230-perf.json")"
     fi
     ai2d_line="$(grep -a 'k230-ai2d: model=' "$sim_log" | tail -n1 || true)"
     [ -n "$ai2d_line" ] || fail "missing k230-ai2d summary in $sim_log (run $run)"
@@ -350,8 +351,9 @@ for ((run = 1; run <= REPEAT; run++)); do
                 fail "performance AI2D $field $perf_value != functional $ref_value (run $run)"
         done
         log_msg "cross-model AI2D: jobs=$ai2d_jobs work matches the functional run"
-        run_reports+=("$(cat "$ai2d_perf_dir/k230-ai2d-perf.json")")
+        report_blob+="$(cat "$ai2d_perf_dir/k230-ai2d-perf.json")"
     fi
+    run_reports+=("$report_blob")
     run_hashes+=("$(grep -aE '^AI_(IN|AI2D|OUT) ' "$rt_log" |
         sed -E 's/ phys=0x[0-9a-f]+//')")
 done
