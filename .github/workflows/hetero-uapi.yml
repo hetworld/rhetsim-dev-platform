@@ -20,6 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Configure component repository access
+        env:
+          COMPONENT_TOKEN: ${{ secrets.COMPONENT_TOKEN }}
+        run: ./scripts/ci-git-auth.sh
+
       - name: Fetch the rhetsim UAPI package
         run: |
           git clone --depth 1 --branch dev \

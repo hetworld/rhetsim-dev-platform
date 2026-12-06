@@ -39,8 +39,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # env/versions.toml uses SSH URLs for the component repositories. They
-      # are public, so rewrite them to HTTPS for tokenless checkout.
+      # Public component repositories clone over tokenless HTTPS. If the
+      # organization keeps them private, define COMPONENT_TOKEN with
+      # Contents: Read so the fetch scripts can authenticate.
+      - name: Configure component repository access
+        env:
+          COMPONENT_TOKEN: ${{ secrets.COMPONENT_TOKEN }}
+        run: ./scripts/ci-git-auth.sh
+
+      # env/versions.toml uses SSH URLs for the component repositories.
+      # Rewrite them to HTTPS; the credential store above handles private
+      # components.
       - name: Use HTTPS for component repositories
         run: git config --global url."https://github.com/".insteadOf "git@github.com:"
 
