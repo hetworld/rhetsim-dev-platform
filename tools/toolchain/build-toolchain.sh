@@ -65,6 +65,7 @@ sed "s|@SYSROOT@|$tmp/sysroot|g" \
     "$ROOT/tools/toolchain/configs/musl/musl-gcc.specs.in" > "$tmp/sysroot/lib/musl-gcc.specs"
 # The wrapper generates a specs file from the template at run time so the
 # sysroot stays relocatable (SDK bundles are extracted at arbitrary paths).
+mkdir -p "$tmp/sysroot/bin"
 cat > "$tmp/sysroot/bin/musl-gcc" <<'EOF'
 #!/bin/sh
 set -eu
