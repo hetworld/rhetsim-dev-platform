@@ -15,6 +15,9 @@
 #   * float outputs: max abs diff <= tolerance and cosine >= 0.9999
 #
 # The report is written to logs/k230-ai/k230-ai-report.{json,md}.
+# The same boot also writes the K230 KPU L1 performance report to
+# logs/k230-ai/perf[-rN]/k230-perf.{json,md}; repeated runs must reproduce it
+# byte-for-byte in addition to the tensor hashes.
 #
 # Modes:
 #   --handshake-only  run the K3.0 KPU/AI2D register probe test instead
@@ -41,12 +44,19 @@ MAX_ABS_DIFF="${MAX_ABS_DIFF:-0.05}"
 MIN_COSINE="${MIN_COSINE:-0.9999}"
 GOLD="${RHETSIM_K230_AI_GOLD:-$ROOT/software/k230-ai/reference/test.kmodel.gold.bin}"
 AI2D_GOLD="${RHETSIM_K230_AI2D_GOLD:-$ROOT/software/k230-ai/reference/test.kmodel.ai2d.gold.bin}"
+KPU_MODEL="${K230_AI_KPU_MODEL:-functional}"
+NO_COMPARE="${K230_AI_NO_COMPARE:-0}"
+PERF_REPORT_DIR="${K230_AI_PERF_DIR:-}"
+PERF_LABEL="${K230_AI_PERF_LABEL:-}"
+REFERENCE_SUMMARY="${K230_AI_REFERENCE_SUMMARY:-}"
 
 usage() {
     cat <<EOF
 usage: $0 [--instance NAME] [--no-build] [--steps N] [--timeout SEC]
           [--image PATH] [--handshake-only|--kpu-only|--full]
           [--repeat N] [--max-abs-diff F] [--min-cosine F]
+          [--kpu-model functional|performance] [--no-compare]
+          [--perf-report-dir DIR] [--perf-label NAME] [--reference-summary FILE]
 EOF
 }
 
@@ -70,6 +80,15 @@ while [ $# -gt 0 ]; do
         --max-abs-diff=*) MAX_ABS_DIFF="${1#*=}"; shift ;;
         --min-cosine) MIN_COSINE="$2"; shift 2 ;;
         --min-cosine=*) MIN_COSINE="${1#*=}"; shift ;;
+        --kpu-model) KPU_MODEL="$2"; shift 2 ;;
+        --kpu-model=*) KPU_MODEL="${1#*=}"; shift ;;
+        --no-compare) NO_COMPARE=1; shift ;;
+        --perf-report-dir) PERF_REPORT_DIR="$2"; shift 2 ;;
+        --perf-report-dir=*) PERF_REPORT_DIR="${1#*=}"; shift ;;
+        --perf-label) PERF_LABEL="$2"; shift 2 ;;
+        --perf-label=*) PERF_LABEL="${1#*=}"; shift ;;
+        --reference-summary) REFERENCE_SUMMARY="$2"; shift 2 ;;
+        --reference-summary=*) REFERENCE_SUMMARY="${1#*=}"; shift ;;
         --help|-h) usage; exit 0 ;;
         -*) die "unknown argument: $1 (try --help)" ;;
         *) INSTANCE="$1"; shift ;;
@@ -81,6 +100,17 @@ case "$REPEAT" in
     ''|*[!0-9]*) die "--repeat expects a positive integer" ;;
 esac
 [ "$REPEAT" -ge 1 ] || die "--repeat expects a positive integer"
+case "$KPU_MODEL" in
+    functional|performance) ;;
+    *) die "--kpu-model expects functional or performance" ;;
+esac
+case "$NO_COMPARE" in
+    0|1) ;;
+    *) die "--no-compare is a flag" ;;
+esac
+if [ "$KPU_MODEL" = "performance" ] && [ "$NO_COMPARE" -ne 1 ]; then
+    die "the performance KPU model does not compute golden outputs; pass --no-compare"
+fi
 
 if [ "$MODE" = "handshake-only" ]; then
     probe_args=(--instance "$INSTANCE" --steps "$STEPS" --timeout "$BOOT_TIMEOUT"
@@ -132,6 +162,12 @@ marker() {
     log_msg "ok: $name"
 }
 
+# Extract an integer field from a `k230-kpu:` summary line.
+kpu_field() {
+    local line="$1" key="$2"
+    printf '%s\n' "$line" | sed -n "s/.* ${key}=\([0-9][0-9]*\).*/\1/p" | head -n1
+}
+
 log_msg "preparing the official Linux bundle"
 linux_bundle="$("$ROOT/scripts/build-k230-image.sh" --image "$IMAGE" | tail -n1)"
 for f in fw_payload.bin official-Image official-patched.dtb; do
@@ -156,6 +192,7 @@ fi
 log_msg "kmodel matches the gold reference ($gold_model_sha)"
 
 declare -a run_hashes=()
+declare -a run_reports=()
 for ((run = 1; run <= REPEAT; run++)); do
     suffix=""
     if [ "$run" -gt 1 ]; then
@@ -165,7 +202,9 @@ for ((run = 1; run <= REPEAT; run++)); do
     rt_log="$logdir/k230-ai-rt$suffix.log"
     runlog="$logdir/k230-ai-run$suffix.log"
     scratch="$logdir/k230-ai-scratch$suffix.bin"
+    perf_dir="${PERF_REPORT_DIR:-$logdir/perf}${suffix}"
     rm -f "$scratch"
+    rm -rf "$perf_dir"
     log_msg "run $run/$REPEAT: booting Linux (CPU0) and the AI harness firmware (CPU1) steps=$STEPS"
     set +e
     RHETSIM_FIRMWARE="$linux_bundle/fw_payload.bin" \
@@ -175,6 +214,11 @@ for ((run = 1; run <= REPEAT; run++)); do
         timeout "$BOOT_TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
         --batch --steps "$STEPS" --sd-image "$IMAGE" \
         --big-core-firmware "$rt_bundle/fw_payload.bin" \
+        --k230-kpu-model "$KPU_MODEL" \
+        $(if [ "$KPU_MODEL" = "performance" ]; then
+            printf '%s\n' "--k230-perf-report" "$perf_dir" \
+                "--k230-perf-label" "${PERF_LABEL:-ai-$MODE}"
+        fi) \
         --uart-log "$linux_log" --aux-uart-log "$rt_log" \
         --dump-mem-bin "0x14000000:0x800000:$scratch" \
         >"$runlog" 2>&1
@@ -211,6 +255,35 @@ for ((run = 1; run <= REPEAT; run++)); do
         fail "clock failure in the Linux log (run $run, see $linux_log)"
     fi
     require_file "$scratch"
+    sim_log="$ws/logs/latest/sim.log"
+    require_file "$sim_log"
+    kpu_line="$(grep -a 'k230-kpu: model=' "$sim_log" | tail -n1 || true)"
+    [ -n "$kpu_line" ] || fail "missing k230-kpu summary in $sim_log (run $run)"
+    if [ "$KPU_MODEL" = "functional" ]; then
+        ref="${REFERENCE_SUMMARY:-$logdir/k230-kpu-functional.txt}"
+        mkdir -p "$(dirname "$ref")"
+        printf '%s\n' "$kpu_line" > "$ref"
+        REFERENCE_SUMMARY="$ref"
+        log_msg "functional KPU summary: $(printf '%s' "$kpu_line" | sed 's/^.*k230-kpu: //')"
+    else
+        require_file "$perf_dir/k230-perf.json"
+        require_file "$perf_dir/k230-perf.md"
+        [ -n "$REFERENCE_SUMMARY" ] && [ -f "$REFERENCE_SUMMARY" ] ||
+            fail "performance mode requires --reference-summary from a functional run"
+        ref_line="$(cat "$REFERENCE_SUMMARY")"
+        perf_jobs="$(kpu_field "$kpu_line" jobs)"
+        ref_jobs="$(kpu_field "$ref_line" jobs)"
+        perf_steps="$(kpu_field "$kpu_line" kpu_steps)"
+        ref_steps="$(kpu_field "$ref_line" kpu_steps)"
+        perf_failed="$(kpu_field "$kpu_line" failed_jobs)"
+        [ "$perf_failed" = "0" ] || fail "performance KPU failed $perf_failed job(s) (run $run)"
+        [ "$perf_jobs" = "$ref_jobs" ] ||
+            fail "performance jobs $perf_jobs != functional jobs $ref_jobs (run $run)"
+        [ "$perf_steps" = "$ref_steps" ] ||
+            fail "performance kpu_steps $perf_steps != functional kpu_steps $ref_steps (run $run)"
+        log_msg "cross-model: jobs=$perf_jobs kpu_steps=$perf_steps match the functional run"
+        run_reports+=("$(cat "$perf_dir/k230-perf.json")")
+    fi
     run_hashes+=("$(grep -aE '^AI_(IN|AI2D|OUT) ' "$rt_log" |
         sed -E 's/ phys=0x[0-9a-f]+//')")
 done
@@ -220,17 +293,28 @@ for ((run = 1; run < REPEAT; run++)); do
     if [ "${run_hashes[$run]}" != "${run_hashes[0]}" ]; then
         deterministic=false
     fi
+    if [ "$KPU_MODEL" = "performance" ]; then
+        if [ "${run_reports[$run]}" != "${run_reports[0]}" ]; then
+            deterministic=false
+        fi
+    fi
 done
 if [ "$deterministic" != true ]; then
-    fail "repeated runs produced different tensor hashes"
+    fail "repeated runs produced different tensor hashes or perf reports"
 fi
 if [ "$REPEAT" -gt 1 ]; then
-    log_msg "deterministic across $REPEAT runs"
+    log_msg "deterministic across $REPEAT runs (tensors and perf report)"
 fi
 
 count="$(grep -ac '^AI_OUT ' "$rt_log" || true)"
 [ "$count" -gt 0 ] || fail "no AI_OUT markers in $rt_log"
 log_msg "guest produced $count output tensors"
+
+if [ "$NO_COMPARE" -ne 0 ]; then
+    log_msg "golden compare skipped (no-compare mode)"
+    log_msg "PASS canmv-k230 AI workload on the performance KPU model"
+    exit 0
+fi
 
 log_msg "comparing against $GOLD"
 set +e

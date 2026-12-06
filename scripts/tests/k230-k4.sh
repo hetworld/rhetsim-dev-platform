@@ -103,11 +103,12 @@ run_step fmt cargo fmt --manifest-path "$src/Cargo.toml" --all -- --check
 run_step clippy env CARGO_TARGET_DIR="$CARGO_TARGET_DIR" \
     cargo clippy --manifest-path "$src/Cargo.toml" \
     -p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox \
-    -p rhetsim-io-k230-media --all-targets --no-deps -- -D warnings
+    -p rhetsim-io-k230-media -p rhetsim-accel-kpu -p rhetsim-perf-kpu \
+    --all-targets --no-deps -- -D warnings
 run_step unit_tests env CARGO_TARGET_DIR="$CARGO_TARGET_DIR" \
     cargo test --manifest-path "$src/Cargo.toml" \
     -p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox \
-    -p rhetsim-io-k230-media
+    -p rhetsim-io-k230-media -p rhetsim-accel-kpu -p rhetsim-perf-kpu
 
 if [ "$BUILD" -eq 1 ]; then
     # build-simulator.sh probes pkg-config before its cache lookup, so the
@@ -129,7 +130,15 @@ run_step k230_official_rt env \
 run_step k230_ai env \
     RHETSIM_RVV_CENSUS="$report_dir/census-ai.txt" \
     "$ROOT/run.sh" test k230-ai --instance "$INSTANCE" --no-build
+run_step k230_ai_perf "$ROOT/run.sh" test k230-ai --instance "$INSTANCE" --no-build \
+    --kpu-model performance --no-compare \
+    --reference-summary "$ws/logs/k230-ai/k230-kpu-functional.txt"
+run_step k230_perf python3 "$ROOT/scripts/tests/k230-perf-check.py" \
+    "$ws/logs/k230-ai/perf/k230-perf.json"
 run_step k230_media "$ROOT/run.sh" test k230-media --instance "$INSTANCE" --no-build
+run_step k230_perf_device "$ROOT/run.sh" test k230-perf-device \
+    --instance "$INSTANCE" --no-build \
+    --reference "$ws/logs/k230-media/k230-kpu.txt"
 
 set +e
 python3 - "$report_dir" "$INSTANCE" "$rhetsim_commit" "$platform_commit" "$failed" \
@@ -216,6 +225,8 @@ payload = {
         "official_rt_smart_unmodified": "k230_official_rt",
         "ai_inference_matches_golden": "k230_ai",
         "media_chain_reaches_model_loop": "k230_media",
+        "performance_device_cross_model": "k230_perf_device",
+        "l1_performance_model": "k230_perf",
     },
 }
 canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -280,6 +291,8 @@ lines.extend([
     "| official RT-Smart/demo runs unmodified | `k230_official_rt` |",
     "| AI inference matches the golden reference | `k230_ai` |",
     "| sensor -> ISP/VICAP -> VSE -> model media chain | `k230_media` |",
+    "| pure-performance KPU device cross-model check | `k230_perf_device` |",
+    "| K230 KPU L1 performance report and digest | `k230_perf` |",
     "",
 ])
 with open(f"{report_dir}/k230-k4.md", "w") as handle:

@@ -175,6 +175,9 @@ for ((run = 1; run <= REPEAT; run++)); do
 
     sim_log="$ws/logs/latest/sim.log"
     require_file "$sim_log"
+    kpu_line="$(grep -a 'k230-kpu: model=' "$sim_log" | tail -n1 || true)"
+    [ -n "$kpu_line" ] || fail "missing k230-kpu summary in $sim_log (run $run)"
+    printf '%s\n' "$kpu_line" > "$logdir/k230-kpu$suffix.txt"
     # Keep only the stable fields: the tracing timestamp is wall-clock and
     # must not take part in the determinism comparison.
     summary="$(grep -a 'k230-media: summary' "$sim_log" | tail -n1 |
