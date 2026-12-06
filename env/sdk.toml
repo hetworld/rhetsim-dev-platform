@@ -13,5 +13,5 @@ env_asset = "rhetsim-sdk-env-<version>.tar.gz"
 sdk_asset = "rhetsim-<instance>-env<env-version>-sdk-<scenario>-v<sdk-version>.tar.gz"
 
 [env_asset]
-dirs = ["env", "scripts", "tools"]
+dirs = ["env", "scripts", "tools", "platforms"]
 files = ["run.sh", "README.md", "manifest.json"]

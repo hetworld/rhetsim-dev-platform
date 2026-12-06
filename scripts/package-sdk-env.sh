@@ -55,6 +55,12 @@ cp -a "$ROOT/env" "$pkg/env"
 cp -a "$ROOT/scripts" "$pkg/scripts"
 cp -a "$ROOT/tools" "$pkg/tools"
 cp -f "$ROOT/run.sh" "$pkg/run.sh"
+# Reference platform manifests and DTBs are generated from the rhetsim source
+# tree; ship them so an external rhetsim-cli can build instances without a
+# simulator checkout (set RHETSIM_SRC to the env root).
+require_dir "$REPOS_DIR/rhetsim/platforms/reference"
+mkdir -p "$pkg/platforms"
+cp -a "$REPOS_DIR/rhetsim/platforms/reference" "$pkg/platforms/reference"
 # Build recipes only: tests and the SDK packaging/publishing scripts live in
 # the software platform, not in the env asset.
 rm -rf "$pkg/scripts/tests" \
@@ -74,12 +80,13 @@ Layout:
                   configs/, patches/ and every instance definition
 - scripts/        build/create/fetch orchestration (tests excluded)
 - tools/          optional toolchain/initramfs maintainer recipes
+- platforms/      rhetsim reference platform manifests and DTBs
 - run.sh          command entry
 
 Usage:
     ./run.sh fetch                 # clone the pinned component sources
     ./run.sh create <instance>     # materialize env/instances/<name>
-    RHETSIM_CLI=<rhetsim-cli> ./run.sh build <instance>
+    RHETSIM_SRC=$PWD RHETSIM_CLI=<rhetsim-cli> ./run.sh build <instance>
 
 External resources (distribution images, firmware) are referenced with
 SHA-256 in manifest.json; they are not bundled.
