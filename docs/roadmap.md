@@ -74,7 +74,9 @@
 - [x] Provide an OCI/devcontainer image (also solves the simulator's glibc host
   issue). `containers/Containerfile` pins Ubuntu 22.04 + Rust 1.100.1 and
   installs libslirp, dtc, the RISC-V cross toolchain, tmux and the Spike build
-  deps; `.devcontainer/` mounts the checkout; `./run.sh container build|run`
+  deps; it also builds the soft-float musl toolchain into the image and sets
+  `NPU_CC`, so the default build includes the NPU initramfs overlay.
+  `.devcontainer/` mounts the checkout; `./run.sh container build|run`
   and `./run.sh test container` drive it. CI builds and smoke-tests the image
   and publishes `ghcr.io/hetworld/rhetsim-dev-platform:latest`/`:sha-<short>`
   on `main`; `boot-matrix` and `mttcg` run in the image instead of installing

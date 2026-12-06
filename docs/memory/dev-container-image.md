@@ -59,9 +59,14 @@ metadata:
 
 ## 验证状态
 
-- CI 验证：2026-12-07 的 `container` 工作流（run 47679113365，commit
-  `51bdb4e`）镜像构建和冒烟门禁均通过；本机仍无 docker/podman，无法本地
+- CI 验证：2026-12-07 的 `container` 工作流（run 47685298136，commit
+  `6a5e01c`）构建并发布了含 musl 工具链的镜像；此前的 run 47679113365
+  （`51bdb4e`）验证了基础镜像和冒烟门禁。本机仍无 docker/podman，无法本地
   重建镜像。
+- 镜像工具链层首次构建暴露了两个问题：`gcc-12-source` 的干净图层没有
+  `sysroot/bin/`，以及 musl 源优先走 GitHub 可达的 `musl.libc.org`
+  （阿里云兜底）。修复后工具链构建通过（`6a5e01c`）。
+- 接下来用新 `:latest` 重跑 boot-matrix，验证 custom golden 的 NPU 标记。
 - 静态验证：新增脚本 `bash -n`、devcontainer JSON 解析、`run.sh container
   build --dry-run`、`./run.sh test container` 的 skip 路径；Containerfile
   中全部 apt 包名在 Ubuntu 22.04（本机 `apt-cache policy`）存在。
