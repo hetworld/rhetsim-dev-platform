@@ -68,7 +68,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # the full boot signature (including the CI boot-matrix golden) available.
 COPY tools/toolchain /opt/rhetsim-tools/tools/toolchain
 COPY scripts/lib/common.sh /opt/rhetsim-tools/scripts/lib/common.sh
-RUN apt-get update \
+RUN set -eux \
+    && apt-get update \
     && apt-get install -y --no-install-recommends gcc-12-source \
     && gcc_src="$(ls /usr/src/gcc-12/gcc-*.tar.xz | head -n1)" \
     && gcc_top="$(tar -tf "$gcc_src" | head -n1 | cut -d/ -f1)" \
@@ -76,8 +77,12 @@ RUN apt-get update \
     && tar -xf "$gcc_src" -C /opt/gcc-src --strip-components=1 \
         "$gcc_top/libgcc" "$gcc_top/include" \
     && mkdir -p /tmp/musl-src \
-    && curl -fsSL "https://mirrors.aliyun.com/debian/pool/main/m/musl/musl_1.2.5.orig.tar.gz" \
-        -o /tmp/musl.tar.gz \
+    && (curl -fsSL --retry 3 --connect-timeout 20 \
+            "https://musl.libc.org/releases/musl-1.2.5.tar.gz" \
+            -o /tmp/musl.tar.gz \
+        || curl -fsSL --retry 3 --connect-timeout 20 \
+            "https://mirrors.aliyun.com/debian/pool/main/m/musl/musl_1.2.5.orig.tar.gz" \
+            -o /tmp/musl.tar.gz) \
     && echo "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4  /tmp/musl.tar.gz" \
         | sha256sum -c - \
     && tar -xzf /tmp/musl.tar.gz -C /tmp/musl-src --strip-components=1 \
