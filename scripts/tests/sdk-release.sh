@@ -14,6 +14,7 @@ VERSION=""
 BUILD=1
 BOOT=1
 TAG=0
+ALLOW_EXISTING_TAG=0
 STEP_TIMEOUT="${SDK_RELEASE_STEP_TIMEOUT:-3600}"
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -24,16 +25,22 @@ while [ $# -gt 0 ]; do
         --no-build) BUILD=0; shift ;;
         --skip-boot) BOOT=0; shift ;;
         --tag) TAG=1; shift ;;
+        --allow-existing-tag) ALLOW_EXISTING_TAG=1; shift ;;
         --step-timeout) STEP_TIMEOUT="$2"; shift 2 ;;
         --step-timeout=*) STEP_TIMEOUT="${1#*=}"; shift ;;
         --help|-h)
             echo "usage: $0 [--instance NAME] [--version VER] [--no-build]"
-            echo "          [--skip-boot] [--tag] [--step-timeout SEC]"
+            echo "          [--skip-boot] [--tag] [--allow-existing-tag] [--step-timeout SEC]"
+            echo "  --allow-existing-tag  validate on a newer commit when v<version>"
+            echo "                        already points at the original release commit"
             exit 0
             ;;
         *) die "unknown argument: $1" ;;
     esac
 done
+
+[ "$TAG" -eq 0 ] || [ "$ALLOW_EXISTING_TAG" -eq 0 ] ||
+    die "--tag and --allow-existing-tag are mutually exclusive"
 
 validate_instance_name "$INSTANCE"
 VERSION="${VERSION:-$(sdk_env_version)}"
@@ -89,12 +96,24 @@ platform_commit="$(git -C "$ROOT" rev-parse HEAD)"
 rhetsim_commit="$(git -C "$REPOS_DIR/rhetsim" rev-parse HEAD)"
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" show -s --format=%ct HEAD)}"
 tag_ref="refs/tags/v$VERSION"
+tag_commit=""
+validation_tag_commit=""
 if git -C "$ROOT" rev-parse -q --verify "$tag_ref" >/dev/null; then
     [ "$(git -C "$ROOT" cat-file -t "v$VERSION")" = "tag" ] ||
         fail "tag v$VERSION is not annotated"
-    [ "$(git -C "$ROOT" rev-parse "v$VERSION^{}")" = "$platform_commit" ] ||
+    tag_commit="$(git -C "$ROOT" rev-parse "v$VERSION^{}")"
+    if [ "$tag_commit" = "$platform_commit" ]; then
+        log_msg "reusing tag v$VERSION at $platform_commit"
+    elif [ "$TAG" -eq 1 ]; then
         fail "tag v$VERSION exists at another commit"
-    log_msg "reusing tag v$VERSION at $platform_commit"
+    elif [ "$ALLOW_EXISTING_TAG" -eq 1 ]; then
+        validation_tag_commit="$tag_commit"
+        log_msg "validation run: tag v$VERSION is at $tag_commit, HEAD is $platform_commit"
+    else
+        fail "tag v$VERSION exists at another commit (pass --allow-existing-tag for a validation rerun)"
+    fi
+else
+    tag_commit=""
 fi
 log_msg "version=$VERSION platform=$platform_commit rhetsim=$rhetsim_commit epoch=$SOURCE_DATE_EPOCH"
 
@@ -176,19 +195,22 @@ if env.get("dev_platform_commit") != platform_expected:
 print("provenance ok")
 PY
 
-run_step dry_run bash -c '
-    set -euo pipefail
-    cli_cmd="$(tr -s " " < "$1/package_cli.log")"
-    env_cmd="$(tr -s " " < "$1/package_env.log")"
-    printf "%s\n" "$cli_cmd" | grep -q "gh release create v$2 "
-    printf "%s\n" "$cli_cmd" | grep -q -- "--repo hetworld/rhetsim "
-    printf "%s\n" "$cli_cmd" | grep -q -- "--target $3"
-    printf "%s\n" "$env_cmd" | grep -q "gh release create v$2 "
-    printf "%s\n" "$env_cmd" | grep -q -- "--repo hetworld/rhetsim-dev-platform "
-    printf "%s\n" "$env_cmd" | grep -q -- "--target $4"
-    ! printf "%s\n%s\n" "$cli_cmd" "$env_cmd" | grep -q -- "--execute"
-' _ "$report_dir" "$VERSION" "${cli_manifest_commit:-missing}" "$platform_commit"
-
+if [ -n "$validation_tag_commit" ]; then
+    log_msg "dry_run: skipped (v$VERSION is already tagged at $validation_tag_commit)"
+else
+    run_step dry_run bash -c '
+        set -euo pipefail
+        cli_cmd="$(tr -s " " < "$1/package_cli.log")"
+        env_cmd="$(tr -s " " < "$1/package_env.log")"
+        printf "%s\n" "$cli_cmd" | grep -q "gh release create v$2 "
+        printf "%s\n" "$cli_cmd" | grep -q -- "--repo hetworld/rhetsim "
+        printf "%s\n" "$cli_cmd" | grep -q -- "--target $3"
+        printf "%s\n" "$env_cmd" | grep -q "gh release create v$2 "
+        printf "%s\n" "$env_cmd" | grep -q -- "--repo hetworld/rhetsim-dev-platform "
+        printf "%s\n" "$env_cmd" | grep -q -- "--target $4"
+        ! printf "%s\n%s\n" "$cli_cmd" "$env_cmd" | grep -q -- "--execute"
+    ' _ "$report_dir" "$VERSION" "${cli_manifest_commit:-missing}" "$platform_commit"
+fi
 if [ "$failed" -ne 0 ]; then
     fail "one or more SDK release steps failed; see $report_dir"
 fi
@@ -227,7 +249,8 @@ fi
 # --- report ----------------------------------------------------------------
 python3 - "$report_dir" "$steps_file" "$VERSION" "$INSTANCE" \
     "$platform_commit" "$rhetsim_commit" "$SOURCE_DATE_EPOCH" \
-    "$cli_archive" "$env_archive" "${tag_commit:-}" <<'PY'
+    "$cli_archive" "$env_archive" "${tag_commit:-}" \
+    "${validation_tag_commit:-}" <<'PY'
 import hashlib
 import json
 import sys
@@ -235,7 +258,7 @@ from pathlib import Path
 
 (
     report_dir, steps_file, version, instance, platform_commit, rhetsim_commit,
-    epoch, cli_archive, env_archive, tag_commit,
+    epoch, cli_archive, env_archive, tag_commit, validation_tag_commit,
 ) = sys.argv[1:]
 
 steps = []
@@ -270,6 +293,8 @@ payload = {
     "source_date_epoch": int(epoch),
     "tag": f"v{version}" if tag_commit else None,
     "tag_commit": tag_commit or None,
+    "validation_only": bool(validation_tag_commit),
+    "validation_tag_commit": validation_tag_commit or None,
     "steps": steps,
     "result": "passed" if all(s["status"] == "passed" for s in steps) else "failed",
     "cli": {
@@ -312,6 +337,12 @@ lines = [
     f"- rhetsim commit: `{rhetsim_commit}`",
     f"- tag: `{payload['tag'] or '-'}`",
     f"- digest: `{payload['digest']}`",
+]
+if validation_tag_commit:
+    lines.append(
+        f"- validation only: `v{version}` is tagged at `{validation_tag_commit}`"
+    )
+lines += [
     "",
     "| Step | Status | Seconds |",
     "|---|---|---:|",
