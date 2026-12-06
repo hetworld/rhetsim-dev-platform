@@ -77,8 +77,9 @@
   deps; `.devcontainer/` mounts the checkout; `./run.sh container build|run`
   and `./run.sh test container` drive it. CI builds and smoke-tests the image
   and publishes `ghcr.io/hetworld/rhetsim-dev-platform:latest`/`:sha-<short>`
-  on `main`; the development host itself has no Docker/Podman, so local image
-  builds remain unavailable.
+  on `main`; `boot-matrix` and `mttcg` run in the image instead of installing
+  host packages per run. The development host itself has no Docker/Podman, so
+  local image builds remain unavailable.
 - Add per-instance port allocation, cgroup limits and an optional
   bubblewrap/container sandbox backend. (Two-console tmux sessions are already
   implemented for `x86-kvm` instances.)

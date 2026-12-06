@@ -22,23 +22,22 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   boot:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
+    # The dev image provides libslirp, dtc, the RISC-V cross toolchain and
+    # Rust; Containerfile changes are validated by container.yml.
+    container:
+      image: ghcr.io/hetworld/rhetsim-dev-platform:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      options: --user root
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install host dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential cpio device-tree-compiler file flex \
-            libelf-dev libssl-dev python3 rsync gcc-riscv64-linux-gnu \
-            binutils-riscv64-linux-gnu libslirp-dev libglib2.0-dev pkg-config
-
-      - uses: dtolnay/rust-toolchain@stable
 
       # env/versions.toml uses SSH URLs for the component repositories. They
       # are public, so rewrite them to HTTPS for tokenless checkout.

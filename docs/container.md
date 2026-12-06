@@ -83,6 +83,11 @@ authenticate with `GITHUB_TOKEN` for private packages. CI jobs that need the
 full build stack can use the image as their job container; add
 `options: --user root` if the job must write the mounted checkout.
 
+`boot-matrix` and `mttcg` now run in this image (root user, `GITHUB_TOKEN`
+credentials) and no longer install apt packages or rustup per run. The image
+is private by default, so pull requests from forks cannot pull it until the
+package is made public; same-repository pushes and PRs can.
+
 ## Version contract
 
 - Base `ubuntu:22.04` (glibc 2.35). Binaries built in the image require
