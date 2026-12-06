@@ -1,6 +1,6 @@
 ---
 name: k230-dual-console
-description: "canmv-k230 默认加载小核 Linux + 大核自建 RT-Smart，交互式 start 打开 tmux 双 console（UART0 Linux 可交互，UART3 RT-Smart 只读日志）；--no-big-core 保留 K1 小核 stub"
+description: "canmv-k230 默认加载小核 Linux + 大核自建 RT-Smart，交互式 start 打开 tmux 双 console；SiFive finisher 迁到 0x91200000 使 guest poweroff/reboot 生效；--no-big-core 保留 K1 小核 stub"
 metadata:
   node_type: memory
   type: project
@@ -25,6 +25,24 @@ metadata:
   - pane 标题 `Linux (UART0)` / `RT-Smart (UART3)`。
 - `--batch` 或非 tty 时不开 tmux，但大核固件仍会自动加载；UART3 输出需要
   显式 `--aux-uart-log <path>`。
+
+## Poweroff / reboot
+
+K230 的 DTB 自带 `test@100000`（syscon）与 `/poweroff`、`/reboot` 节点，
+但 0x100000 在 DRAM 里是 IPCM 共享窗口，CLI 不能在该地址映射 SiFive test
+finisher。rhetsim `86d8f7f` 起：当 manifest 占用 0x100000 时，CLI 把
+finisher 搬到 **0x91200000**（K230 外设区空洞，PUF 0x91210000 之下），并在
+启动时把 DTB 的 `test@...` 节点 `reg` 重定位过去；`/poweroff`、`/reboot`
+的 phandle 不变。OpenSBI generic 由此注册 SBI SRST，Linux 的
+`poweroff -f` 会走到 finisher，模拟器输出 `guest poweroff requested` 并以
+0 退出。
+
+- Linux 日志里的 `syscon-poweroff: probe of poweroff failed with error -16`
+  是正常的：`pm_power_off` 已被 `sbi_srst_power_off` 占用，实际关机走
+  SBI SRST。
+- riscv-virt 的 0x100000 没有被占用，finisher 仍在原地址；行为不变。
+- 已实测：K1（`--no-big-core`）与默认双核启动都能 poweroff；boot layout
+  打印 `TEST @ 0x91200000 (poweroff/reboot (relocated syscon))`。
 
 ## 验证
 
