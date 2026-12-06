@@ -2,11 +2,20 @@
 """Validate RhetSim K230 end-to-end AI2D -> KPU pipeline performance reports.
 
 Usage: k230-pipeline-perf-check.py [--ai2d-report PATH] [--kpu-report PATH]
-    [--expect-ai2d-jobs N] [--expect-kpu-jobs N] <pipeline.json> [...]
+    [--expect-frames N] [--expect-ai2d-jobs N] [--expect-kpu-jobs N]
+    [--expect-ai2d-jobs-per-frame N] [--expect-kpu-jobs-per-frame N]
+    <pipeline.json> [...]
+
+The aggregate stage rows cover the whole multi-frame run; the per-frame rows
+divide the aggregate work counters by the frame count and are accounted
+separately. The pipeline rows are one frame's serialized latency, and
+steady_state adds the serialized and ideal cross-frame overlap bounds.
+Aggregate durations are not asserted to be frames * per-frame durations:
+ceil terms and the KPU queue-depth stall apply to the aggregate work.
 
 The pipeline report is self-contained; when the individual stage reports are
-supplied, the stage rows and timing parameters must match them field for
-field. Exits non-zero on the first failed check.
+supplied, the aggregate stage rows and timing parameters must match them
+field for field. Exits non-zero on the first failed check.
 """
 
 import json
@@ -66,6 +75,9 @@ KPU_FIELDS = [
     "stall_ns",
     "duration_ns",
 ]
+# Work counters that must scale exactly with the frame count.
+AI2D_WORK = ["output_pixels", "pad_pixels", "taps", "src_bytes", "dst_bytes"]
+KPU_WORK = ["ops", "macs", "element_ops", "l2_bytes", "ddr_bytes", "fetch_bytes"]
 
 
 def fail(path, message):
@@ -229,10 +241,31 @@ def check_stage_report(path, expected_name, expected_schema):
     return payload
 
 
-def check_pipeline(path, payload, ai2d_report, kpu_report, expect_ai2d, expect_kpu):
+def check_timing_row(path, stage, scope, row, jobs, params, fields):
+    if not isinstance(row, dict):
+        fail(path, f"missing stages.{stage}.{scope}")
+    for name in fields:
+        check_int(row.get(name), path, f"{stage}.{scope}.{name}")
+    if row["jobs"] != jobs:
+        fail(path, f"{stage}.{scope}.jobs {row['jobs']} != {jobs}")
+    expected = (
+        expected_ai2d(row, params)
+        if stage == "ai2d"
+        else expected_kpu(row, params)
+    )
+    if expected is None:
+        fail(path, f"{stage}.{scope} work identities are inconsistent")
+    for name in fields:
+        if row[name] != expected[name]:
+            fail(path, f"{stage}.{scope}.{name} {row[name]} != expected {expected[name]}")
+    if row["duration_ns"] == 0:
+        fail(path, f"{stage}.{scope}.duration_ns is zero")
+
+
+def check_pipeline(path, payload, ai2d_report, kpu_report, expect):
     if payload.get("report") != "rhetsim-k230-pipeline-perf":
         fail(path, "unexpected report name")
-    if payload.get("schema") != 1:
+    if payload.get("schema") != 2:
         fail(path, "unsupported schema")
     label = payload.get("label")
     if not isinstance(label, str) or not label:
@@ -246,11 +279,18 @@ def check_pipeline(path, payload, ai2d_report, kpu_report, expect_ai2d, expect_k
     if not isinstance(payload.get("assumptions"), list) or not payload["assumptions"]:
         fail(path, "missing assumptions")
 
+    frames = check_positive(payload.get("frames"), path, "frames")
+    if expect["frames"] is not None and frames != expect["frames"]:
+        fail(path, f"frames {frames} != expected {expect['frames']}")
+
     pipeline = payload.get("pipeline")
+    steady = payload.get("steady_state")
     stages = payload.get("stages")
     models = payload.get("models")
     if not isinstance(pipeline, dict) or pipeline.get("fast") is not None:
         fail(path, "pipeline.fast must be null")
+    if not isinstance(steady, dict) or steady.get("fast") is not None:
+        fail(path, "steady_state.fast must be null")
     if not isinstance(stages, dict):
         fail(path, "missing stages")
     if not isinstance(models, dict):
@@ -273,45 +313,63 @@ def check_pipeline(path, payload, ai2d_report, kpu_report, expect_ai2d, expect_k
     for stage in ("ai2d", "kpu"):
         if models.get(stage, {}).get("fast") is not None:
             fail(path, f"models.{stage}.fast must be null")
-        timing = stages.get(stage, {}).get("timing")
-        if not isinstance(timing, dict) or timing.get("fast") is not None:
-            fail(path, f"stages.{stage}.timing.fast must be null")
-        jobs = check_int(stages.get(stage, {}).get("jobs"), path, f"{stage}.jobs")
-        if jobs == 0:
-            fail(path, f"{stage}.jobs must be positive")
-        failed = check_int(
-            stages.get(stage, {}).get("failed_jobs"), path, f"{stage}.failed_jobs"
-        )
+
+    per_frame_jobs = {}
+    for stage in ("ai2d", "kpu"):
+        entry = stages.get(stage)
+        if not isinstance(entry, dict):
+            fail(path, f"missing stages.{stage}")
+        jobs = check_positive(entry.get("jobs"), path, f"{stage}.jobs")
+        failed = check_int(entry.get("failed_jobs"), path, f"{stage}.failed_jobs")
         if failed != 0:
             fail(path, f"{stage}.failed_jobs is not zero")
-        if expect_ai2d is not None and stage == "ai2d" and jobs != expect_ai2d:
-            fail(path, f"ai2d jobs {jobs} != expected {expect_ai2d}")
-        if expect_kpu is not None and stage == "kpu" and jobs != expect_kpu:
-            fail(path, f"kpu jobs {jobs} != expected {expect_kpu}")
-
-    for stage in ("ai2d", "kpu"):
-        fields = AI2D_FIELDS if stage == "ai2d" else KPU_FIELDS
-        timing = stages[stage]["timing"]
-        for level in ("balanced", "accurate"):
-            row = timing.get(level)
-            if not isinstance(row, dict):
-                fail(path, f"missing stages.{stage}.timing.{level}")
-            for name in fields:
-                check_int(row.get(name), path, f"{stage}.{level}.{name}")
-            if row["jobs"] != stages[stage]["jobs"]:
-                fail(path, f"{stage}.{level}.jobs != {stage}.jobs")
-            expected = (
-                expected_ai2d(row, stage_params["ai2d"][level])
-                if stage == "ai2d"
-                else expected_kpu(row, stage_params["kpu"][level])
+        per_frame = entry.get("per_frame")
+        if not isinstance(per_frame, dict):
+            fail(path, f"missing stages.{stage}.per_frame")
+        pf_jobs = check_positive(
+            per_frame.get("jobs"), path, f"{stage}.per_frame.jobs"
+        )
+        if jobs != frames * pf_jobs:
+            fail(path, f"{stage}.jobs {jobs} != frames {frames} * per_frame {pf_jobs}")
+        if expect[f"{stage}_jobs"] is not None and jobs != expect[f"{stage}_jobs"]:
+            fail(path, f"{stage} jobs {jobs} != expected {expect[f'{stage}_jobs']}")
+        if (
+            expect[f"{stage}_jobs_per_frame"] is not None
+            and pf_jobs != expect[f"{stage}_jobs_per_frame"]
+        ):
+            fail(
+                path,
+                f"{stage} per-frame jobs {pf_jobs} != expected "
+                f"{expect[f'{stage}_jobs_per_frame']}",
             )
-            if expected is None:
-                fail(path, f"{stage}.{level} work identities are inconsistent")
-            for name in fields:
-                if row[name] != expected[name]:
-                    fail(path, f"{stage}.{level}.{name} {row[name]} != expected {expected[name]}")
-            if row["duration_ns"] == 0:
-                fail(path, f"{stage}.{level}.duration_ns is zero")
+        per_frame_jobs[stage] = pf_jobs
+
+        timing = entry.get("timing")
+        pf_timing = per_frame.get("timing")
+        if not isinstance(timing, dict) or timing.get("fast") is not None:
+            fail(path, f"stages.{stage}.timing.fast must be null")
+        if not isinstance(pf_timing, dict) or pf_timing.get("fast") is not None:
+            fail(path, f"stages.{stage}.per_frame.timing.fast must be null")
+        fields = AI2D_FIELDS if stage == "ai2d" else KPU_FIELDS
+        work = AI2D_WORK if stage == "ai2d" else KPU_WORK
+        for level in ("balanced", "accurate"):
+            check_timing_row(
+                path, stage, f"timing.{level}", timing.get(level), jobs,
+                stage_params[stage][level], fields,
+            )
+            check_timing_row(
+                path, stage, f"per_frame.timing.{level}", pf_timing.get(level),
+                pf_jobs, stage_params[stage][level], fields,
+            )
+            for name in work:
+                aggregate = timing[level][name]
+                per_frame_value = pf_timing[level][name]
+                if aggregate != frames * per_frame_value:
+                    fail(
+                        path,
+                        f"{stage}.{level}.{name} {aggregate} != frames {frames} * "
+                        f"per-frame {per_frame_value}",
+                    )
 
     verification = payload.get("verification")
     if not isinstance(verification, dict) or verification.get("source") != "performance":
@@ -339,10 +397,10 @@ def check_pipeline(path, payload, ai2d_report, kpu_report, expect_ai2d, expect_k
         kpu_ns = check_int(row.get("kpu_ns"), path, f"pipeline.{level}.kpu_ns")
         duration = check_int(row.get("duration_ns"), path, f"pipeline.{level}.duration_ns")
         fps = check_int(row.get("fps_milli"), path, f"pipeline.{level}.fps_milli")
-        if ai2d_ns != stages["ai2d"]["timing"][level]["duration_ns"]:
-            fail(path, f"pipeline.{level}.ai2d_ns != AI2D stage duration")
-        if kpu_ns != stages["kpu"]["timing"][level]["duration_ns"]:
-            fail(path, f"pipeline.{level}.kpu_ns != KPU stage duration")
+        if ai2d_ns != stages["ai2d"]["per_frame"]["timing"][level]["duration_ns"]:
+            fail(path, f"pipeline.{level}.ai2d_ns != AI2D per-frame duration")
+        if kpu_ns != stages["kpu"]["per_frame"]["timing"][level]["duration_ns"]:
+            fail(path, f"pipeline.{level}.kpu_ns != KPU per-frame duration")
         if duration != ai2d_ns + kpu_ns:
             fail(path, f"pipeline.{level}.duration_ns != ai2d_ns + kpu_ns")
         if duration == 0:
@@ -350,36 +408,75 @@ def check_pipeline(path, payload, ai2d_report, kpu_report, expect_ai2d, expect_k
         if fps != 1_000_000_000_000 // duration:
             fail(path, f"pipeline.{level}.fps_milli is inconsistent")
         durations[level] = duration
+
+        steady_row = steady.get(level)
+        if not isinstance(steady_row, dict):
+            fail(path, f"missing steady_state.{level}")
+        s_ai2d = check_int(steady_row.get("ai2d_ns"), path, f"steady_state.{level}.ai2d_ns")
+        s_kpu = check_int(steady_row.get("kpu_ns"), path, f"steady_state.{level}.kpu_ns")
+        serialized = check_int(
+            steady_row.get("serialized_ns"), path, f"steady_state.{level}.serialized_ns"
+        )
+        serialized_fps = check_int(
+            steady_row.get("serialized_fps_milli"),
+            path,
+            f"steady_state.{level}.serialized_fps_milli",
+        )
+        overlapped = check_int(
+            steady_row.get("overlapped_ns"), path, f"steady_state.{level}.overlapped_ns"
+        )
+        overlapped_fps = check_int(
+            steady_row.get("overlapped_fps_milli"),
+            path,
+            f"steady_state.{level}.overlapped_fps_milli",
+        )
+        bound = steady_row.get("bound")
+        if s_ai2d != ai2d_ns or s_kpu != kpu_ns:
+            fail(path, f"steady_state.{level} stage ns differ from pipeline.{level}")
+        if serialized != ai2d_ns + kpu_ns or serialized != duration:
+            fail(path, f"steady_state.{level}.serialized_ns is inconsistent")
+        if serialized_fps != 1_000_000_000_000 // serialized:
+            fail(path, f"steady_state.{level}.serialized_fps_milli is inconsistent")
+        if overlapped != max(ai2d_ns, kpu_ns):
+            fail(path, f"steady_state.{level}.overlapped_ns != max(ai2d_ns, kpu_ns)")
+        if overlapped_fps != 1_000_000_000_000 // overlapped:
+            fail(path, f"steady_state.{level}.overlapped_fps_milli is inconsistent")
+        expected_bound = "ai2d" if ai2d_ns > kpu_ns else "kpu"
+        if bound != expected_bound:
+            fail(path, f"steady_state.{level}.bound {bound} != {expected_bound}")
     if durations["accurate"] < durations["balanced"]:
         fail(path, "accurate duration is below balanced")
 
     if ai2d_report is not None:
         if ai2d_report["verification"]["jobs"] != stages["ai2d"]["jobs"]:
-            fail(path, "AI2D report jobs != pipeline ai2d jobs")
+            fail(path, "AI2D report jobs != pipeline aggregate ai2d jobs")
         if ai2d_report["ai2d"]["metrics"]["jobs"] != stages["ai2d"]["jobs"]:
-            fail(path, "AI2D report metrics.jobs != pipeline ai2d jobs")
+            fail(path, "AI2D report metrics.jobs != pipeline aggregate ai2d jobs")
         for level in ("balanced", "accurate"):
             if stages["ai2d"]["timing"][level] != ai2d_report["ai2d"]["timing"][level]:
-                fail(path, f"AI2D {level} timing row differs from the stage report")
+                fail(path, f"AI2D aggregate {level} timing row differs from the stage report")
         if models["ai2d"] != ai2d_report["models"]["ai2d"]:
             fail(path, "AI2D timing parameters differ from the stage report")
     if kpu_report is not None:
         if kpu_report["verification"]["jobs"] != stages["kpu"]["jobs"]:
-            fail(path, "KPU report jobs != pipeline kpu jobs")
+            fail(path, "KPU report jobs != pipeline aggregate kpu jobs")
         if kpu_report["kpu"]["metrics"]["jobs"] != stages["kpu"]["jobs"]:
-            fail(path, "KPU report metrics.jobs != pipeline kpu jobs")
+            fail(path, "KPU report metrics.jobs != pipeline aggregate kpu jobs")
         for level in ("balanced", "accurate"):
             if stages["kpu"]["timing"][level] != kpu_report["kpu"]["timing"][level]:
-                fail(path, f"KPU {level} timing row differs from the stage report")
+                fail(path, f"KPU aggregate {level} timing row differs from the stage report")
         if models["kpu"] != kpu_report["models"]["kpu"]:
             fail(path, "KPU timing parameters differ from the stage report")
 
     print(
         f"k230-pipeline-perf-check: {path}: ok "
-        f"({label}, ai2d_jobs={stages['ai2d']['jobs']}, "
-        f"kpu_jobs={stages['kpu']['jobs']}, "
+        f"({label}, frames={frames}, "
+        f"ai2d_jobs={stages['ai2d']['jobs']} ({per_frame_jobs['ai2d']}/frame), "
+        f"kpu_jobs={stages['kpu']['jobs']} ({per_frame_jobs['kpu']}/frame), "
         f"balanced={durations['balanced']}ns/{pipeline['balanced']['fps_milli']}mFPS, "
-        f"accurate={durations['accurate']}ns/{pipeline['accurate']['fps_milli']}mFPS)"
+        f"overlapped={steady['balanced']['overlapped_ns']}ns/"
+        f"{steady['balanced']['overlapped_fps_milli']}mFPS/"
+        f"{steady['balanced']['bound']})"
     )
 
 
@@ -387,8 +484,14 @@ def main():
     args = sys.argv[1:]
     ai2d_path = None
     kpu_path = None
-    expect_ai2d = None
-    expect_kpu = None
+    expect_names = {
+        "--expect-frames": "frames",
+        "--expect-ai2d-jobs": "ai2d_jobs",
+        "--expect-kpu-jobs": "kpu_jobs",
+        "--expect-ai2d-jobs-per-frame": "ai2d_jobs_per_frame",
+        "--expect-kpu-jobs-per-frame": "kpu_jobs_per_frame",
+    }
+    expect = {name: None for name in expect_names.values()}
     paths = []
     index = 0
     while index < len(args):
@@ -405,7 +508,7 @@ def main():
                 print("--kpu-report expects a path", file=sys.stderr)
                 return 2
             kpu_path = args[index]
-        elif arg in ("--expect-ai2d-jobs", "--expect-kpu-jobs"):
+        elif arg in expect_names:
             index += 1
             if index >= len(args):
                 print(f"{arg} expects an integer", file=sys.stderr)
@@ -415,10 +518,10 @@ def main():
             except ValueError:
                 print(f"{arg} expects an integer", file=sys.stderr)
                 return 2
-            if arg == "--expect-ai2d-jobs":
-                expect_ai2d = value
-            else:
-                expect_kpu = value
+            if value < 1:
+                print(f"{arg} expects a positive integer", file=sys.stderr)
+                return 2
+            expect[expect_names[arg]] = value
         elif arg.startswith("-"):
             print(f"unknown option {arg}", file=sys.stderr)
             return 2
@@ -429,7 +532,9 @@ def main():
     if not paths:
         print(
             "usage: k230-pipeline-perf-check.py [--ai2d-report PATH] [--kpu-report PATH] "
-            "[--expect-ai2d-jobs N] [--expect-kpu-jobs N] <pipeline.json> [...]",
+            "[--expect-frames N] [--expect-ai2d-jobs N] [--expect-kpu-jobs N] "
+            "[--expect-ai2d-jobs-per-frame N] [--expect-kpu-jobs-per-frame N] "
+            "<pipeline.json> [...]",
             file=sys.stderr,
         )
         return 2
@@ -445,7 +550,7 @@ def main():
 
     for path in paths:
         payload = load_report(path)
-        check_pipeline(path, payload, ai2d_report, kpu_report, expect_ai2d, expect_kpu)
+        check_pipeline(path, payload, ai2d_report, kpu_report, expect)
     return 0
 
 
