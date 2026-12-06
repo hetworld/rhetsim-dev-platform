@@ -475,6 +475,17 @@ machine 一致）。
     快速路径；`k230-ai` 保留原镜像并加同一 SIGILL 检查覆盖 keygen。
     CPU 单测 176。详见 [[k230-userspace-isa]]。
 
+- **进展（2026-12-06，电源域/PLL/hardlock）**：K4 可选增强的保真收口。
+  - `rhetsim-misc-k230`：SYSCTL power page 0x91103000（页偏移 0x3000）
+    的 ctl/state 互斥锁存与 repair_status，消除 Linux
+    `disp_domain power on fail`；sysctl_boot 0x91102000 的 PLL lock 位
+    读作已锁定，消除 `[ERROR K230_CLK]`。
+  - `rhetsim-io-mailbox`：0xA0 起 128 个 hardlock 读锁信号量（匹配
+    RT-Smart 驱动 `0xA0 + base`）；Linux hardlock 驱动缺 `+0xA0` 的
+    `unlock failed` 作为既有内核 bug 保留，不伪造 mailbox 状态。
+  - 回归：official-rt/AI 新增电源/时钟负检查；`test k230-k4` 的单测/
+    clippy 扩展到 misc/mailbox crate；详见 [[k230-power]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。

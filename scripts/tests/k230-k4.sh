@@ -102,10 +102,11 @@ run_step verify_lock "$ROOT/run.sh" verify-lock
 run_step fmt cargo fmt --manifest-path "$src/Cargo.toml" --all -- --check
 run_step clippy env CARGO_TARGET_DIR="$CARGO_TARGET_DIR" \
     cargo clippy --manifest-path "$src/Cargo.toml" \
-    -p rhetsim-cpu-riscv -p rhetsim-tcg --all-targets --no-deps -- -D warnings
+    -p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox \
+    --all-targets --no-deps -- -D warnings
 run_step unit_tests env CARGO_TARGET_DIR="$CARGO_TARGET_DIR" \
     cargo test --manifest-path "$src/Cargo.toml" \
-    -p rhetsim-cpu-riscv -p rhetsim-tcg
+    -p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox
 
 if [ "$BUILD" -eq 1 ]; then
     # build-simulator.sh probes pkg-config before its cache lookup, so the

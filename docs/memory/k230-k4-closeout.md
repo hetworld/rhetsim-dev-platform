@@ -19,8 +19,8 @@ metadata:
 |---|---|
 | `verify_lock` | `./run.sh verify-lock`（4 个组件） |
 | `fmt` | 实例源树的 `cargo fmt --all -- --check` |
-| `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
-| `unit_tests` | `cargo test -p rhetsim-cpu-riscv -p rhetsim-tcg`（用户态 ISA 修复后 176 + 60 项） |
+| `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
+| `unit_tests` | `cargo test` 同上四个 crate（CPU 176 + TCG 60 + misc 9 + mailbox 7） |
 | `build` | `./run.sh build canmv-k230` |
 | `k230` | K1 双核引导 |
 | `k230_rtos` | K2b 自建 RT-Smart 双核 |
@@ -88,6 +88,13 @@ official-rt 用预置 SSH 主机密钥的派生镜像
   kpu_jobs=31、first_sum=0x568bcdc5）。两路 census 与基线一致
   （AI 21/0、official 17/0）。耗时：official-rt 365s、ai 256s、
   rtos 157s、media 127s。
+- **电源/时钟建模后复跑（2026-12-06）**：rhetsim `159fa54`、platform
+  `1250791`（报告树；本记录与脚本改动在报告之后提交）；`result:
+  passed`，digest `fnv1a64:dc81a51121060cee`，CPU 176 + TCG 60 +
+  misc 9 + mailbox 7。official-rt/AI 新增电源/时钟负检查
+  （`[K230_POWER]:Error`、`[ERROR K230_CLK]`），Linux 日志清零且
+  DSI/DRM 正常绑定；两路 census 与基线一致（AI 21/0、official
+  17/0）。耗时：official-rt 358s、ai 254s、rtos 154s、media 119s。
 
 相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
 [[x86-kvm-dpu-host-prereqs]]。

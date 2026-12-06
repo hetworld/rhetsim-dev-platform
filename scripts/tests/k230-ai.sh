@@ -204,6 +204,12 @@ for ((run = 1; run <= REPEAT; run++)); do
     if grep -aq "unhandled signal 4" "$linux_log"; then
         fail "user-mode illegal instruction in the official rootfs (run $run, see $linux_log)"
     fi
+    if grep -aq "\[K230_POWER\]:Error" "$linux_log"; then
+        fail "power-domain failure in the Linux log (run $run, see $linux_log)"
+    fi
+    if grep -aq "\[ERROR K230_CLK\]" "$linux_log"; then
+        fail "clock failure in the Linux log (run $run, see $linux_log)"
+    fi
     require_file "$scratch"
     run_hashes+=("$(grep -aE '^AI_(IN|AI2D|OUT) ' "$rt_log" |
         sed -E 's/ phys=0x[0-9a-f]+//')")

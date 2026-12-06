@@ -67,6 +67,9 @@ metadata:
   UART3 的官方 OpenSBI/MPP/Hello/msh 标记、IPCM 共享区握手的
   `<ipcm> phys 0x180000`，以及 nncase demo 打印
   `press 'q' to exit application!!` 且不出现 `terminate:load_model failed`。
+  Linux 日志还要求不出现用户态 `unhandled signal 4`、电源域
+  `[K230_POWER]:Error` 和时钟 `[ERROR K230_CLK]`（见 [[k230-power]]、
+  [[k230-userspace-isa]]）。
 - **媒体链路（K4.3）**：在 I2C/GPIO/SYSCTL、CSI/ISP、DSI、VSE 模型接入后，
   `fastboot_app.elf` 不只停在 `press 'q'`，而是继续完成 sensor/ISP/VICAP/
   VO-DSI 初始化并进入 `dump_frame → model.run → dump_release` 推理循环；

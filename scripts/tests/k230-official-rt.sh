@@ -137,4 +137,15 @@ if grep -aq "unhandled signal 4" "$linux_log"; then
 fi
 log_msg "ok: no user-mode illegal instructions"
 
+# The kernel's power-domain and PLL drivers must not report failures.  The
+# SYSCTL models latch the power state and report the PLLs locked; a mismatch
+# here means the display domain or a media clock silently dropped out.
+if grep -aq "\[K230_POWER\]:Error" "$linux_log"; then
+    fail "power-domain failure in the Linux log (see $linux_log)"
+fi
+if grep -aq "\[ERROR K230_CLK\]" "$linux_log"; then
+    fail "clock failure in the Linux log (see $linux_log)"
+fi
+log_msg "ok: no power-domain or clock failures"
+
 log_msg "PASS canmv-k230 K2c official RT-Smart boot"
