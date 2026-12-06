@@ -88,6 +88,31 @@ cd /home/leo/leo/workspace/rhetsim-software-dev-platform
   --env-tarball .../workspace/dist/releases/rhetsim-sdk-env-0.3.0.tar.gz
 ```
 
+## 标签后验证重跑（2026-12-07）
+
+release gate 新增 `--allow-existing-tag`（platform `7570c6b`）：当
+`v<version>` 已指向原始发布提交时，允许在新 HEAD 上做验证重跑；标签仍须
+是 annotated，`--tag` 与之互斥，发布 dry-run 步骤按设计跳过，报告记录
+`validation_only` 与原 tag commit。
+
+在 rhetsim `ba31144` / platform `7570c6b` 上运行：
+
+```bash
+./run.sh test sdk-release --version 0.3.0 --allow-existing-tag
+```
+
+结果 `passed`，10 步全过，digest `fnv1a64:2f334a0ca435376c`。新资产：
+
+- CLI `rhetsim-cli-0.3.0-x86_64.tar.gz` sha
+  `a669d0517bd7dbc389d331922db173ab8455c00ddfddf4938641ddf693048e3e`，
+  build id `b6267345e64b77d2`，rhetsim commit `ba31144`；
+- env `rhetsim-sdk-env-0.3.0.tar.gz` sha
+  `8bc929be21d4bb4fb012c0937ee67721b0f221a9f779f659b2e6b717e7894d18`，
+  dev-platform commit `7570c6b`。
+
+这些资产与 `v0.3.0` 标签不配套，只用于验证 CLI 阶段 2 后发布链仍可用，
+不能发布到该 tag。真实发布仍需用户 `gh auth login`。
+
 ## 非目标/后续
 
 - 未 push 两个仓库，未执行 `gh release create`；发布需要用户 `gh auth login`。

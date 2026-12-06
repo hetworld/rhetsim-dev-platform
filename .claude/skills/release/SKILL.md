@@ -23,6 +23,12 @@ and publishes SDKs from them.
    - `workspace/dist/releases/rhetsim-sdk-env-0.3.0.tar.gz`
    - `workspace/instances/<name>/logs/sdk-release/sdk-release.{json,md}`
 
+   To re-validate the pipeline on a newer commit after `v<version>` already
+   exists, add `--allow-existing-tag` (no `--tag`): the tag must still be
+   annotated, the publication dry-run is skipped and the report marks the run
+   `validation_only`. Those assets are evidence only, never published to that
+   tag.
+
 3. Inspect the evidence and dry-run publication:
    ```bash
    ./scripts/package-rhetsim-release.sh --version 0.3.0 --dry-run-publish

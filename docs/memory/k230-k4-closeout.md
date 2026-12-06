@@ -4,7 +4,7 @@ description: "K4 收口门禁：./run.sh test k230-k4 串起 verify-lock/fmt/cli
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-06T21:15:00+08:00
+  modified: 2026-12-07T01:10:00+08:00
 ---
 
 # K4 收口门禁（2026-12-06）
@@ -195,6 +195,13 @@ official-rt 用预置 SSH 主机密钥的派生镜像
     16,960,063/19,392,906 ns（含 2,900 ns 队列 stall）。
   - 耗时：official-rt 408s、ai 281s、ai_perf 29s、perf_device 327s、
     rtos 167s、media 45s。详见 [[k230-pipeline-steady-state]]。
+- **CLI 阶段 2 后复跑（2026-12-07）**：rhetsim `ba31144`、platform
+  `7570c6b`（报告树；本记录在报告之后提交）；`result: passed`，15/15
+  步全过，digest `fnv1a64:d942a75a2055b5c6`。两路 census 与基线完全
+  一致（AI 21/0 `04aec37c…`、official 17/0 `989392f3…`）。耗时：
+  official-rt 375s、ai 265s、rtos 157s、media 43s、perf_device 321s。
+  结论：finisher 重定位与 `ParsedArgs` 解析重构没有引入 RVV/media/AI
+  漂移。
 
 相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
 [[x86-kvm-dpu-host-prereqs]]。

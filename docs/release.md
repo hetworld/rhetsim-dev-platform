@@ -34,9 +34,20 @@ The gate:
 3. packages both assets twice and requires byte-identical archives;
 4. extracts the archives and verifies manifests, artifact hashes, instance
    config digests, external-resource checksums, ownership and modes;
-5. checks the publication dry runs;
+5. checks the publication dry runs (skipped in validation reruns);
 6. with `--tag`, creates the annotated `v<version>` tag on the producing
    commit and writes `logs/sdk-release/sdk-release.{json,md}`.
+
+To re-validate the pipeline on a newer commit after `v<version>` was already
+tagged, pass `--allow-existing-tag`. The tag must still be annotated; the
+report records the original tag commit under `validation_only`, and the
+publication dry-run step is skipped because these assets do not belong to
+that tag. Such a run is evidence only and must not be published.
+
+```bash
+./run.sh test sdk-release --version 0.3.0 --instance riscv-virt \
+    --allow-existing-tag
+```
 
 Outputs:
 
