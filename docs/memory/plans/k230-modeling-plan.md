@@ -535,6 +535,15 @@ machine 一致）。
   pad、691,200 taps、1,371,600 源字节；AI2D 输出仍逐字节一致，KPU
   `31/43547` 不变。详见 [[k230-ai2d-perf]]。
 
+- **进展（2026-12-06，K7 端到端流水线性能）**：CLI 侧合成
+  `k230-pipeline-perf` 报告（AI2D→KPU 阶段分解、顺序总延迟、整数
+  milli-FPS 与 FNV digest）；checker 重算两个 timing 分解并与两份阶段
+  报告逐字段交叉校验；`k230-ai.sh` 在双性能模式产出该报告并纳入 repeat
+  确定性；新增 `./run.sh test k230-perf-bench`（默认 repeat 2）；K4
+  增加 `k230_pipeline_perf` 步骤与退出标准。实测单推理 balanced
+  5,866,738 ns（170.452 FPS）、accurate 6,785,686 ns（147.369 FPS）。
+  详见 [[k230-pipeline-perf]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。

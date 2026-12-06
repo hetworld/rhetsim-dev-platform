@@ -135,6 +135,7 @@ python3 scripts/tests/k230-ai2d-perf-check.py --expect-jobs 15 \
 ## 相关
 
 - [[k230-perf]] — K5 KPU 性能设备（同一套构建时选择/延迟完成模式）
+- [[k230-pipeline-perf]] — K7 端到端 AI2D→KPU 流水线性能报告与基准
 - [[k230-kpu-isa]] — AI2D 寄存器与像素语义
 - [[k230-ai2d]] — K3.2 AI2D 功能路径（若无独立笔记见 k230-kpu-isa）
 - [[k230-k4-closeout]] — K6 门禁步骤与记录

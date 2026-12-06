@@ -26,9 +26,10 @@ metadata:
 | `k230_rtos` | K2b 自建 RT-Smart 双核 |
 | `k230_official_rt` | K2c 官方 RT-Smart + demo（同时采集 census） |
 | `k230_ai` | K3.2/K3.3 AI2D + KPU 推理 golden（同时采集 census，写功能参考 summary） |
-| `k230_ai_perf` | 性能 KPU + 性能 AI2D 跑 AI harness（`--kpu-model performance --ai2d-model performance --no-compare`），同时比对两份功能参考（jobs/kpu_steps 与 AI2D 九项 work） |
+| `k230_ai_perf` | 性能 KPU + 性能 AI2D 跑 AI harness（`--kpu-model performance --ai2d-model performance --no-compare`），同时比对两份功能参考（jobs/kpu_steps 与 AI2D 九项 work），并产出 `pipeline-full` 端到端报告 |
 | `k230_perf` | `scripts/tests/k230-perf-check.py` 校验性能 AI 报告（KPU schema 2、`source=performance`、计时/标定） |
 | `k230_ai2d_perf` | `scripts/tests/k230-ai2d-perf-check.py --expect-jobs 15` 校验 AI2D 报告（schema 1、work 恒等式、计时分解） |
+| `k230_pipeline_perf` | `scripts/tests/k230-pipeline-perf-check.py` 校验 AI2D+KPU 流水线报告（阶段重算 + 与两份阶段报告逐字段交叉校验） |
 | `k230_media` | K4.3 sensor → ISP/VICAP → VSE → model 链路（功能模型） |
 | `k230_perf_device` | 功能 media 参考 + 性能 probe（KPU + AI2D 异常路径）/media 跨模型校对 |
 
@@ -158,6 +159,22 @@ official-rt 用预置 SSH 主机密钥的派生镜像
     first_sum=0x568bcdc5；两路 census 与基线一致（AI 21/0、
     official 17/0）。耗时：official-rt 391s、ai 275s、ai_perf 294s、
     perf_device 318s、rtos 170s、media 46s。详见 [[k230-ai2d-perf]]。
+- **K7 端到端流水线性能后复跑（2026-12-06）**：rhetsim `824e5bb`、platform
+  `ea7bd8f`（报告树；本记录、bench 结果与文档在报告之后提交）；
+  `result: passed`，digest `fnv1a64:30186f571d7f05c9`，15/15 步全过。
+  - `k230_ai_perf`（280s）：更新后的脚本产出 `pipeline-full` 报告；
+    AI2D 15 瓦片、KPU 31/43547 的跨模型校验不变。
+  - `k230_pipeline_perf`（0s）：流水线 checker 通过
+    （ai2d_jobs=15、kpu_jobs=31、balanced=5,866,738 ns/170,452 mFPS、
+    accurate=6,785,686 ns/147,369 mFPS），阶段行与两份阶段报告逐字段
+    一致。
+  - `k230_perf`/`k230_ai2d_perf`（0s）阶段 checker 仍通过；media 46s、
+    perf_device 322s；两路 census 与基线一致（AI 21/0、official 17/0）。
+  - `k230-perf-bench --repeat 2`：两次 pipeline JSON 逐字节一致，三次
+    checker 通过；表格 balanced 5,866,738 ns/170.452 FPS、accurate
+    6,785,686 ns/147.369 FPS；digest `fnv1a64:0d586602bb607b32`。
+  - 耗时：official-rt 397s、ai 278s、ai_perf 280s、perf_device 322s、
+    rtos 167s、media 46s。详见 [[k230-pipeline-perf]]。
 
 相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
 [[x86-kvm-dpu-host-prereqs]]。
