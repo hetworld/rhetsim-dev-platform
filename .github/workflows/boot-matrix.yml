@@ -72,7 +72,13 @@ jobs:
         run: ./run.sh create riscv-virt
 
       - name: Build platform
-        run: ./run.sh build riscv-virt
+        run: |
+          set -o pipefail
+          if ! ./run.sh build riscv-virt 2>&1 | tee /tmp/build.log; then
+            msg="$(tail -n 30 /tmp/build.log | tr '\n' ' ' | tr -s ' ' | cut -c1-3500)"
+            echo "::error::build failed: $msg"
+            exit 1
+          fi
 
       - name: ISA compliance (riscv-tests)
         run: ./run.sh test isa riscv-virt
