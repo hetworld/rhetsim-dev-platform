@@ -1,0 +1,9 @@
+# The image is built from apt/rustup only; keep the build context small.
+.git
+.github
+repos
+workspace
+**/target
+**/*.tar.gz
+**/*.tar.xz
+**/*.tar.bz2

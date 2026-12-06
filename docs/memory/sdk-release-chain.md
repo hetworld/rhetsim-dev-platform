@@ -124,7 +124,9 @@ release gate 新增 `--allow-existing-tag`（platform `7570c6b`）：当
 ## 非目标/后续
 
 - 未 push 两个仓库，未执行 `gh release create`；发布需要用户 `gh auth login`。
-- P4：CI 自动打包、OCI 镜像、远端 software 仓库的 consumer CI。
+- P4：CI 自动打包、远端 software 仓库的 consumer CI；OCI/devcontainer 镜像
+  已加入（`docs/container.md`，本机无 docker/podman，由 `container.yml`
+  首次构建验证）。
 - 后续场景：在 software 仓库加 scenario 源与构建，复用同一 env。
 
 相关：[[dev-platform-architecture]]、[[dev-platform-layout]]、

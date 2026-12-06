@@ -12,7 +12,7 @@
 | P1 | Done | Fetch + version lock + optional toolchain/rootfs tooling |
 | P2 | Done | Reproducible simulator/OpenSBI/Linux build + prebuilt rootfs |
 | P3 | In progress | SDK release assets done; software-platform local loop done; published consumer CI pending |
-| P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
+| P4 | In progress | OCI/devcontainer image and smoke gate done; release automation and sandboxed/parallel runs pending |
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 | P6 | Done | QEMU-style quick CLI + generated device trees |
 | P7 | In progress | JIT/SMP performance: tiering, fast TLB, WFI, TB cache merge, MTTCG and 4/8-hart support done; page-level invalidation attempted (not merged) |
@@ -71,7 +71,13 @@
 ## P4 — release and isolation
 
 - Automate release packaging/publishing with a build runner.
-- Provide an OCI/devcontainer image (also solves the simulator's glibc host issue).
+- [x] Provide an OCI/devcontainer image (also solves the simulator's glibc host
+  issue). `containers/Containerfile` pins Ubuntu 22.04 + Rust 1.100.1 and
+  installs libslirp, dtc, the RISC-V cross toolchain, tmux and the Spike build
+  deps; `.devcontainer/` mounts the checkout; `./run.sh container build|run`
+  and `./run.sh test container` drive it. CI builds and smoke-tests the image.
+  The development host has no Docker/Podman, so the local image build is
+  pending; the workflow is the validation path.
 - Add per-instance port allocation, cgroup limits and an optional
   bubblewrap/container sandbox backend. (Two-console tmux sessions are already
   implemented for `x86-kvm` instances.)

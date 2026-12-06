@@ -1,0 +1,86 @@
+# RhetSim dev-platform build/CI image.
+#
+# A stable Ubuntu 22.04 host with the simulator's native dependencies
+# (libslirp, glibc, dtc), the RISC-V cross toolchain and a pinned Rust
+# toolchain. It carries no repository checkout, credentials or proprietary
+# guest images: mount the workspace and fetch resources at run time.
+#
+#   ./scripts/container-build.sh
+#   ./scripts/container-run.sh
+#
+# Build args:
+#   USER_UID/USER_GID  container user ids (default 1000; the build script
+#                      defaults them to the invoking user so bind mounts work)
+#   USERNAME           container user name (default dev)
+#   RUST_TOOLCHAIN     rustup toolchain (keep in sync with the verified host)
+
+FROM ubuntu:22.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+ARG USER_UID=1000
+ARG USER_GID=1000
+ARG USERNAME=dev
+ARG RUST_TOOLCHAIN=1.100.1
+
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    TZ=UTC
+
+# Native dependencies for the simulator (libslirp/glib), OpenSBI/Linux
+# (dtc, flex/bison, libssl/libelf), the RISC-V cross toolchain, the K230
+# RT-Smart build (scons) and the test/tmux tooling.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        bc \
+        binutils-riscv64-linux-gnu \
+        bison \
+        build-essential \
+        bzip2 \
+        ca-certificates \
+        cpio \
+        curl \
+        device-tree-compiler \
+        file \
+        flex \
+        gcc-riscv64-linux-gnu \
+        git \
+        jq \
+        less \
+        libboost-regex-dev \
+        libboost-system-dev \
+        libelf-dev \
+        libglib2.0-dev \
+        libncurses-dev \
+        libslirp-dev \
+        libssl-dev \
+        openssh-client \
+        pkg-config \
+        python3 \
+        rsync \
+        scons \
+        shellcheck \
+        tmux \
+        xz-utils \
+        zstd \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:${PATH}
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+        | sh -s -- -y --no-modify-path --profile minimal \
+            --default-toolchain "${RUST_TOOLCHAIN}" -c rustfmt -c clippy
+
+RUN groupadd --gid "${USER_GID}" "${USERNAME}" \
+    && useradd --uid "${USER_UID}" --gid "${USER_GID}" \
+        --create-home --shell /bin/bash "${USERNAME}" \
+    && mkdir -p /workspaces/rhetsim-dev-platform \
+    && chown "${USERNAME}:${USERNAME}" /workspaces/rhetsim-dev-platform \
+    && chown -R "${USERNAME}:${USERNAME}" "${RUSTUP_HOME}" "${CARGO_HOME}"
+
+USER ${USERNAME}
+WORKDIR /workspaces/rhetsim-dev-platform
+
+# The platform scripts, not the image, select CARGO_TARGET_DIR and the
+# workspace layout. Keep the default command a plain shell.
+CMD ["bash"]

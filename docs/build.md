@@ -26,6 +26,10 @@ never shadowed.
 On Ubuntu 22.04 the cross toolchain comes from `gcc-riscv64-linux-gnu` and
 `binutils-riscv64-linux-gnu`.
 
+To skip the host setup entirely, use the pinned container image described in
+[`container.md`](container.md): it provides libslirp, dtc, the cross toolchain
+and Rust, and `./run.sh test container` verifies the environment.
+
 ## Fetch sources
 
 ```bash

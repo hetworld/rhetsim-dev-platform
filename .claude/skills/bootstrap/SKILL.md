@@ -9,7 +9,14 @@ description: Set up the RhetSim dev-platform host, fetch pinned component source
    ```bash
    ./run.sh check-host
    ```
-   Install anything reported missing before continuing.
+   Install anything reported missing before continuing. Alternatively use the
+   pinned container image, which already provides libslirp, dtc, the RISC-V
+   cross toolchain and Rust:
+   ```bash
+   ./run.sh container build
+   ./run.sh container
+   ```
+   See `docs/container.md`.
 
 2. Fetch pinned sources into `repos/` and verify the lock:
    ```bash

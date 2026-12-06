@@ -63,6 +63,21 @@ kernel); use `./run.sh build` for the external-initrd layout.
 `./run.sh help` lists all commands. `make` targets are thin aliases. The default
 instance is `riscv-virt`.
 
+## Container / devcontainer
+
+A pinned Ubuntu 22.04 image provides libslirp, dtc, the RISC-V cross
+toolchain and Rust, so no user-local libslirp prefix or `PKG_CONFIG_PATH` is
+needed:
+
+```bash
+./run.sh container build
+./run.sh container                 # shell with this repository mounted
+./run.sh test container            # build + in-container smoke gate
+```
+
+VS Code/Codespaces can use `.devcontainer/devcontainer.json`. See
+[`docs/container.md`](docs/container.md) for KVM, devcontainer and CI details.
+
 A full-system heterogeneous instance is also available:
 
 ```bash

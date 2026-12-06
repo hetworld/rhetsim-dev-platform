@@ -19,11 +19,12 @@ Commands:
   build <instance> [opts]      Build or link an instance
   start <instance> [args]      Run the simulator; extra args go to rhetsim-cli
   console <instance>           Attach an interactive console (tmux if available)
+  container [build|run|test]   Build/run the OCI dev image or smoke-test it
   update <instance>            Refresh instance config from its definition
   export <instance>            Export instance artifacts as a tarball
   clean <instance> [opts]      Remove instance build/run state
   destroy <instance>           Remove the instance workspace
-  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-console|k230-image|k230-rtos|k230-official-rt|k230-media|k230-perf-device|k230-sharefs|k230-probe|k230-ai|k230-k4|k230-perf-bench|sdk-release|evidence|p1-closeout]
+  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-console|k230-image|k230-rtos|k230-official-rt|k230-media|k230-perf-device|k230-sharefs|k230-probe|k230-ai|k230-k4|k230-perf-bench|sdk-release|evidence|p1-closeout|container]
                                Run tests (default: smoke)
   bench [opts]                 Benchmark the Linux boot or a guest compute workload
   gc [opts]                    Garbage-collect the shared build cache
@@ -77,6 +78,19 @@ case "$cmd" in
         ;;
     console)
         exec "$ROOT/scripts/instance-console.sh" "$@"
+        ;;
+    container)
+        sub="${1:-run}"
+        if [ $# -gt 0 ]; then
+            shift
+        fi
+        case "$sub" in
+            build) exec "$ROOT/scripts/container-build.sh" "$@" ;;
+            run|shell) exec "$ROOT/scripts/container-run.sh" "$@" ;;
+            test) exec "$ROOT/scripts/tests/container.sh" "$@" ;;
+            help|--help|-h) usage ;;
+            *) die "unknown container command: $sub (expected build|run|test)" ;;
+        esac
         ;;
     update)
         exec "$ROOT/scripts/instance-update.sh" "$@"
@@ -259,8 +273,11 @@ case "$cmd" in
                 fi
                 exec "$ROOT/scripts/tests/sdk-release.sh" "$@"
                 ;;
+            container)
+                exec "$ROOT/scripts/tests/container.sh" "$@"
+                ;;
             *)
-                die "unknown test suite: $sub (expected smoke|boot|boot-matrix|smp|isa|difftest|sim|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-image|k230-rtos|k230-official-rt|k230-media|k230-perf-device|k230-sharefs|k230-probe|k230-ai|k230-k4|k230-perf-bench|sdk-release|evidence|p1-closeout)"
+                die "unknown test suite: $sub (expected smoke|boot|boot-matrix|smp|isa|difftest|sim|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-console|k230-image|k230-rtos|k230-official-rt|k230-media|k230-perf-device|k230-sharefs|k230-probe|k230-ai|k230-k4|k230-perf-bench|sdk-release|evidence|p1-closeout|container)"
                 ;;
         esac
         ;;

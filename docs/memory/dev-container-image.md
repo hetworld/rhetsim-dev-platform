@@ -1,0 +1,59 @@
+---
+name: dev-container-image
+description: "P4 OCI/devcontainer 镜像：containers/Containerfile 基于 Ubuntu 22.04 + Rust 1.100.1，装好 libslirp/dtc/交叉工具链；./run.sh container build|run、./run.sh test container；本机无 docker/podman，镜像构建由 CI 工作流验证"
+metadata:
+  node_type: memory
+  type: project
+---
+
+# 开发容器镜像（P4，2026-12-07）
+
+## 结论
+
+新增可选的稳定宿主镜像，目标是让 SDK/CI 不再依赖宿主手工前置
+（`/tmp/libslirp-prefix`、user-local dtc、glibc 版本）：
+
+- `containers/Containerfile`：`ubuntu:22.04`，apt 安装 libslirp-dev、
+  libglib2.0-dev、device-tree-compiler、gcc/binutils-riscv64-linux-gnu、
+  flex/bison、libssl/libelf、tmux、scons、shellcheck、Spike 的 boost 依赖；
+  rustup 固定工具链 **1.100.1** + rustfmt/clippy。镜像不含仓库、凭据、
+  K230 SD 镜像或 x86 发行版镜像。
+- 构建期用 `--build-arg USER_UID/USER_GID`（脚本默认取当前用户），
+  `/usr/local/rustup` 与 `/usr/local/cargo` chown 给该用户，bind mount 的
+  `workspace/` 可写。
+- `.dockerignore` 排除 `repos/`、`workspace/`、`.git/`；镜像完全由
+  apt/rustup 构建，不需要构建上下文内容。
+- glibc 基线为 22.04 的 2.35；发布/CI 二进制以此为准。
+
+## 用法
+
+```bash
+./run.sh container build [--tag IMAGE] [--rust-toolchain VERSION]
+./run.sh container [--kvm] [--] [COMMAND...]   # 挂载仓库到
+                                               # /workspaces/rhetsim-dev-platform
+./run.sh test container [--no-build] [--with-build]
+```
+
+- `container-run.sh` 透传 `SSH_AUTH_SOCK`；`--kvm` 传 `/dev/kvm` 并加入
+  宿主 kvm 组（x86 实例需要）。
+- 冒烟门禁检查：无 `PKG_CONFIG_PATH` 时 `./run.sh check-host`、rustc/cargo/
+  rustfmt/clippy、slirp/dtc/tmux/glibc 版本；无 docker/podman 时打印 skip
+  并退出 0；日志在 `workspace/logs/container-test.log`。
+- `.devcontainer/devcontainer.json` 用同一 Containerfile，`remoteUser=dev`，
+  `updateRemoteUserUID`；没有 SSH agent 时把 GitHub SSH URL 改写为 HTTPS
+  便于 `./run.sh fetch`。KVM 默认不传（Docker Desktop 无 `/dev/kvm`）。
+- `.github/workflows/container.yml` 在 push/PR 构建镜像并跑冒烟门禁。
+
+## 验证状态
+
+- 静态验证：新增脚本 `bash -n`、devcontainer JSON 解析、`run.sh container
+  build --dry-run`、`./run.sh test container` 的 skip 路径；Containerfile
+  中全部 apt 包名在 Ubuntu 22.04（本机 `apt-cache policy`）存在。
+- **本机没有 docker/podman，镜像尚未实际构建**；`container.yml` 是首次
+  真实构建的验证路径。首次 push 后应检查该工作流，并把镜像 digest 记入
+  发布证据。
+
+## 与宿主前置的关系
+
+直接宿主构建仍可用 [[x86-kvm-dpu-host-prereqs]] 的 user-local recipes；
+容器路径优先，因为它把这些前置固化且可复现。相关：[[sdk-release-chain]]。

@@ -1,0 +1,23 @@
+{
+  "name": "RhetSim dev-platform",
+  "build": {
+    "dockerfile": "../containers/Containerfile",
+    "context": "..",
+    "args": {
+      "RUST_TOOLCHAIN": "1.100.1"
+    }
+  },
+  "workspaceFolder": "/workspaces/rhetsim-dev-platform",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/rhetsim-dev-platform,type=bind",
+  "remoteUser": "dev",
+  "updateRemoteUserUID": true,
+  "postCreateCommand": "if [ -z \"${SSH_AUTH_SOCK:-}\" ]; then git config --global url.https://github.com/.insteadOf git@github.com:; fi",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "vadimcn.vscode-lldb"
+      ]
+    }
+  }
+}
