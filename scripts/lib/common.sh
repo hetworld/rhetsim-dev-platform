@@ -82,6 +82,12 @@ instance_config_get() {
         --default "$default" "$section" "$key"
 }
 
+# SDK env version from the committed contract (env/sdk.toml [sdk] version).
+sdk_env_version() {
+    python3 "$ROOT/scripts/lib/instance.py" --file "$ROOT/env/sdk.toml" \
+        --default "" sdk version
+}
+
 instance_machine_type() { instance_config_get "$1" machine type riscv; }
 # x86 build flavor: "hetero" (RISC-V PCIe endpoint) or "plain" (host-only VM).
 # The historical x86 build staged the endpoint, so hetero is the safe default
