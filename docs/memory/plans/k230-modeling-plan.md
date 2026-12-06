@@ -522,6 +522,19 @@ machine 一致）。
   得到的配置在重放中为 0；时长模型在该负载上访存受限，故建模时长不变。
   MAC 不是跨模型校对量，以重放定义冻结。详见 [[k230-perf]]。
 
+- **进展（2026-12-06，K6 AI2D 性能设备）**：AI2D 复用 K5 的双模型模式。
+  功能模型补 `Ai2dWork` 实际计数（行/像素/taps/字节/DMA 事务）、共享
+  `TilePlan` 的 `measure`、`failed_jobs()`/`work()`；新
+  `rhetsim-perf-ai2d` 解码 36 字窗口、按 800 MHz/2 px/cycle + line
+  buffer/DDR 带宽 + 每瓦片延迟折算时长，在 CLINT 截止点写回
+  `intr_num` 并拉 IRQ 191（纯性能、不写输出）。CLI 用
+  `--k230-ai2d-model` 选择，启动循环对 KPU/AI2D 取最小 deadline 并
+  同时 poll。独立 `k230-ai2d-perf` schema 1 报告与 checker；K4 增加
+  `k230_ai2d_perf` 步骤，`k230_ai_perf`/`k230_perf_device` 扩展为
+  两个性能设备。功能 AI 实测 15 个瓦片、172,800 内容像素、134,400
+  pad、691,200 taps、1,371,600 源字节；AI2D 输出仍逐字节一致，KPU
+  `31/43547` 不变。详见 [[k230-ai2d-perf]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。

@@ -19,17 +19,18 @@ metadata:
 |---|---|
 | `verify_lock` | `./run.sh verify-lock`（4 个组件） |
 | `fmt` | 实例源树的 `cargo fmt --all -- --check` |
-| `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox -p rhetsim-io-k230-media -p rhetsim-accel-kpu -p rhetsim-perf-kpu --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
-| `unit_tests` | `cargo test` 同上七个 crate（CPU 176 + TCG 60 + misc 13 + mailbox 7 + media 17 + 功能 KPU + 性能 KPU） |
+| `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox -p rhetsim-io-k230-media -p rhetsim-accel-kpu -p rhetsim-perf-kpu -p rhetsim-accel-ai2d -p rhetsim-perf-ai2d --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
+| `unit_tests` | `cargo test` 同上九个 crate（CPU 176 + TCG 60 + misc 13 + mailbox 7 + media 17 + 功能 KPU + 性能 KPU + 功能 AI2D + 性能 AI2D） |
 | `build` | `./run.sh build canmv-k230` |
 | `k230` | K1 双核引导 |
 | `k230_rtos` | K2b 自建 RT-Smart 双核 |
 | `k230_official_rt` | K2c 官方 RT-Smart + demo（同时采集 census） |
 | `k230_ai` | K3.2/K3.3 AI2D + KPU 推理 golden（同时采集 census，写功能参考 summary） |
-| `k230_ai_perf` | 性能 KPU 跑 AI harness（`--kpu-model performance --no-compare`），与功能参考比对 jobs/kpu_steps |
-| `k230_perf` | `scripts/tests/k230-perf-check.py` 校验性能 AI 报告（schema 2、`source=performance`、计时/标定） |
+| `k230_ai_perf` | 性能 KPU + 性能 AI2D 跑 AI harness（`--kpu-model performance --ai2d-model performance --no-compare`），同时比对两份功能参考（jobs/kpu_steps 与 AI2D 九项 work） |
+| `k230_perf` | `scripts/tests/k230-perf-check.py` 校验性能 AI 报告（KPU schema 2、`source=performance`、计时/标定） |
+| `k230_ai2d_perf` | `scripts/tests/k230-ai2d-perf-check.py --expect-jobs 15` 校验 AI2D 报告（schema 1、work 恒等式、计时分解） |
 | `k230_media` | K4.3 sensor → ISP/VICAP → VSE → model 链路（功能模型） |
-| `k230_perf_device` | 功能 media 参考 + 性能 probe/media 跨模型校对（jobs/kpu_steps/failed_jobs、重复确定性） |
+| `k230_perf_device` | 功能 media 参考 + 性能 probe（KPU + AI2D 异常路径）/media 跨模型校对 |
 
 平台测试都以 `--no-build` 运行；构建只在 `build` 步骤做一次。默认
 `--step-timeout 1800`，可用 `K230_K4_STEP_TIMEOUT` 覆盖。

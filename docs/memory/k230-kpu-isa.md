@@ -604,6 +604,11 @@ CLINT 截止点完成/拉 IRQ。功能模型新增 `kpu_steps()` 作为跨模型
 tensor 表，标量 load 读表外 L2/DDR 数据的配置会偏离（MAC 差 1.66%），
 但步数/L2/DDR 字节/建模时长一致。详见 [[k230-perf]]。
 
+AI2D 在 K6 复用同一模式：`rhetsim-perf-ai2d` 以 IRQ 191、0x8C bit31
+触发和 CLINT 截止点延迟完成；功能/性能共用 36 字窗口的 `TilePlan`，
+跨模型校对 15 个瓦片的像素/taps/字节/DMA 事务。详见
+[[k230-ai2d-perf]]。
+
 ## 下一步（收尾）
 
 - fn4 残余 4/25600 个 fp16 乘加舍入差（`.25/.5` 边界，`quant_type=3`
