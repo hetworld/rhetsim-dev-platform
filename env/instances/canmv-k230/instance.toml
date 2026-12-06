@@ -22,3 +22,7 @@ fragments = ["smp-2hart.config", "initramfs.config"]
 [run]
 jit = true
 trace = ["int", "plic"]
+# Big-core firmware staged by the build; start loads it on CPU1 and, in an
+# interactive terminal, opens a two-console tmux view (UART0 Linux, UART3
+# RT-Smart). Pass --no-big-core to keep CPU1 in the little-core OpenSBI stub.
+big_core = "big-core-fw_payload.bin"

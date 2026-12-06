@@ -13,6 +13,7 @@ INSTANCE="${RHETSIM_INSTANCE:-$DEFAULT_INSTANCE}"
 RUN_ID=""
 NO_LOCK=0
 WAIT_LOCK=0
+NO_BIG_CORE=0
 PASSTHROUGH=()
 SCENARIO=""
 BOOT_MODE="${RHETSIM_BOOT:-}"
@@ -30,6 +31,7 @@ Instance selection:
   --run-id ID       Use a specific run id (default: UTC timestamp)
   --wait            Wait for an already-running instance to finish
   --no-lock         Do not take the per-instance run lock
+  --no-big-core     Do not load the configured big-core firmware (K230 K1)
   --platform        Boot the built platform kernel/initramfs
   --distro          Boot the distribution image/kernel declared in [distro]
 
@@ -62,6 +64,7 @@ while [ $# -gt 0 ]; do
         --run-id=*) RUN_ID="${1#*=}"; shift ;;
         --wait) WAIT_LOCK=1; shift ;;
         --no-lock) NO_LOCK=1; shift ;;
+        --no-big-core) NO_BIG_CORE=1; shift ;;
         --platform) BOOT_MODE=platform; shift ;;
         --distro) BOOT_MODE=distro; shift ;;
         --help|-h) usage; exit 0 ;;
@@ -80,6 +83,7 @@ ws="$(instance_workspace "$INSTANCE")"
 load_instance_env "$INSTANCE"
 
 machine_type="$(instance_machine_type "$INSTANCE")"
+big_core="$(instance_run_big_core "$INSTANCE")"
 if [ "$machine_type" = "x86-kvm" ]; then
     export RHETSIM_RISCV_SOC_FIRMWARE="${RHETSIM_RISCV_SOC_FIRMWARE:-$ROOT/software/hetero/firmware/hetero.bin}"
 fi
@@ -95,6 +99,22 @@ if [ "$machine_type" = "x86-kvm" ] &&
             exec "$ROOT/scripts/instance-x86-tmux.sh" "$INSTANCE" "${ORIGINAL_ARGS[@]}"
         else
             warn "tmux not found; run scripts/install-tmux-local.sh or install tmux; starting without split view"
+        fi
+    fi
+fi
+
+# K230 dual-console view: CPU0 Linux on UART0, CPU1 RT-Smart on UART3.
+if [ "$machine_type" != "x86-kvm" ] && [ "$NO_BIG_CORE" -eq 0 ] &&
+    [ -n "$big_core" ] && [ "${RHETSIM_NO_TMUX:-0}" != "1" ] && [ -t 1 ]; then
+    has_batch=0
+    for a in "${PASSTHROUGH[@]}"; do
+        [ "$a" = "--batch" ] && has_batch=1
+    done
+    if [ "$has_batch" -eq 0 ]; then
+        if tmux_bin="$(resolve_tmux 2>/dev/null)"; then
+            exec "$ROOT/scripts/instance-k230-tmux.sh" "$INSTANCE" "${ORIGINAL_ARGS[@]}"
+        else
+            warn "tmux not found; starting with the Linux console only"
         fi
     fi
 fi
@@ -198,6 +218,25 @@ else
         platform|distro) ;;
         *) die "invalid boot mode '$boot_mode' (expected platform or distro)" ;;
     esac
+
+    # [run] big_core defaults the CPU1 firmware; an explicit simulator flag
+    # wins and --no-big-core suppresses it (K1 keeps the little-core stub).
+    if [ "$boot_mode" = "platform" ] && [ "$NO_BIG_CORE" -eq 0 ] && [ -n "$big_core" ]; then
+        has_big_core=0
+        for a in "${PASSTHROUGH[@]}"; do
+            case "$a" in
+                --big-core-firmware|--big-core-firmware=*) has_big_core=1 ;;
+            esac
+        done
+        if [ "$has_big_core" -eq 0 ]; then
+            big_core_path="$ws/bin/$big_core"
+            if [ -f "$big_core_path" ]; then
+                run_args+=(--big-core-firmware "$big_core_path")
+            else
+                warn "big-core firmware '$big_core' not found; run ./run.sh build $INSTANCE"
+            fi
+        fi
+    fi
 
     # [run] max_reboots is a default; an explicit simulator flag wins.
     has_reboots=0

@@ -72,7 +72,7 @@ marker_re() {
 log_msg "booting instance=$INSTANCE steps=$STEPS"
 set +e
 timeout "$BOOT_TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
-    --batch --steps "$STEPS" --uart-log "$log" >"$runlog" 2>&1
+    --batch --steps "$STEPS" --uart-log "$log" --no-big-core >"$runlog" 2>&1
 rc=$?
 set -e
 if [ "$rc" -ne 0 ]; then

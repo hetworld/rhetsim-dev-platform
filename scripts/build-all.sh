@@ -54,6 +54,20 @@ if [ -n "${RHETSIM_CLI:-}" ]; then
 else
     sim="$("$ROOT/scripts/build-simulator.sh" "${sim_patches[@]}" | tail -n1)"
 fi
+big_core_fw=""
+if [ "$profile" = "canmv-k230" ]; then
+    # Stage the big-core RT-Smart firmware so an interactive `start` can load
+    # both CPUs; the K1 tests suppress it with --no-big-core.
+    big_core_entry="$(instance_run_big_core "$INSTANCE")"
+    if [ -n "$big_core_entry" ]; then
+        if big_core_bundle="$("$ROOT/scripts/build-k230-rt-smart.sh" | tail -n1)" &&
+            [ -f "$big_core_bundle/fw_payload.bin" ]; then
+            big_core_fw="$big_core_bundle/fw_payload.bin"
+        else
+            warn "big-core RT-Smart firmware unavailable; CPU1 will stay in the little-core OpenSBI"
+        fi
+    fi
+fi
 if [ "$profile" = "canmv-k230" ]; then
     # The K230 little-core OpenSBI payload embeds the kernel, so build the
     # kernel first and then wrap it with the vendor OpenSBI.
@@ -171,6 +185,9 @@ install_artifact() {
 mkdir -p "$ws/bin"
 install_artifact "$sim" "$ws/bin/rhetsim-cli"
 install_artifact "$fw" "$ws/bin/fw_jump.bin"
+if [ -n "$big_core_fw" ]; then
+    install_artifact "$big_core_fw" "$ws/bin/big-core-fw_payload.bin"
+fi
 if [ -n "$fw_distro" ]; then
     install_artifact "$fw_distro" "$ws/bin/fw_jump.distro.bin"
 fi
@@ -206,6 +223,12 @@ manifest_artifacts=(
 if [ -n "$fw_distro" ]; then
     manifest_build_ids+=(--build-id "fw_jump.distro.bin=$(basename "$(dirname "$fw_distro")")")
     manifest_artifacts+=("fw_jump.distro.bin=$ws/bin/fw_jump.distro.bin")
+fi
+if [ -n "$big_core_fw" ]; then
+    manifest_build_ids+=(
+        --build-id "big-core-fw_payload.bin=$(basename "$(dirname "$big_core_fw")")"
+    )
+    manifest_artifacts+=("big-core-fw_payload.bin=$ws/bin/big-core-fw_payload.bin")
 fi
 
 python3 "$ROOT/scripts/lib/write_runtime_manifest.py" \
