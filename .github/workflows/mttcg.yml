@@ -71,10 +71,12 @@ jobs:
 
       - name: Build platform
         run: |
-          set -o pipefail
-          if ! ./run.sh build riscv-virt 2>&1 | tee /tmp/build.log; then
-            msg="$(tail -n 30 /tmp/build.log | tr '\n' ' ' | tr -s ' ' | cut -c1-3500)"
+          if ./run.sh build riscv-virt > /tmp/build.log 2>&1; then
+            tail -n 20 /tmp/build.log
+          else
+            msg="$(tail -n 12 /tmp/build.log | tr '\n' ' ' | tr -s ' ' | cut -c1-900)"
             echo "::error::build failed: $msg"
+            tail -n 100 /tmp/build.log
             exit 1
           fi
 
