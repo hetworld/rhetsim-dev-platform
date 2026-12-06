@@ -331,16 +331,14 @@ def check_pipeline(path, payload, ai2d_report, kpu_report, expect):
         )
         if jobs != frames * pf_jobs:
             fail(path, f"{stage}.jobs {jobs} != frames {frames} * per_frame {pf_jobs}")
-        if expect[f"{stage}_jobs"] is not None and jobs != expect[f"{stage}_jobs"]:
-            fail(path, f"{stage} jobs {jobs} != expected {expect[f'{stage}_jobs']}")
-        if (
-            expect[f"{stage}_jobs_per_frame"] is not None
-            and pf_jobs != expect[f"{stage}_jobs_per_frame"]
-        ):
+        expected_jobs = expect[f"{stage}_jobs"]
+        if expected_jobs is not None and jobs != expected_jobs:
+            fail(path, f"{stage} jobs {jobs} != expected {expected_jobs}")
+        expected_pf = expect[f"{stage}_jobs_per_frame"]
+        if expected_pf is not None and pf_jobs != expected_pf:
             fail(
                 path,
-                f"{stage} per-frame jobs {pf_jobs} != expected "
-                f"{expect[f'{stage}_jobs_per_frame']}",
+                f"{stage} per-frame jobs {pf_jobs} != expected {expected_pf}",
             )
         per_frame_jobs[stage] = pf_jobs
 
