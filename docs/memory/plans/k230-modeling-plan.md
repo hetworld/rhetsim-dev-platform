@@ -63,6 +63,11 @@ platforms/reference/embedded/canmv-k230/
 `k230/machine.toml` 引用。实例建议 `env/instances/canmv-k230/`（实例名与
 machine 一致）。
 
+> 2026-12-07：该占位目录已重命名为
+> `platforms/reference/embedded/c908-full/`（machine 名仍为 `k230`），
+> 与完整板级 `canmv-k230/` 区分；boot-matrix 的 `c908-full` profile
+> 指向新路径。
+
 ## 3. 模型清单
 
 | 模块 | K230 能力 | RhetSim 模型 | 层 | 保真 | 阶段 |

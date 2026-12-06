@@ -81,7 +81,7 @@ the pinned commit (detached HEAD). The lock format also supports tarball resourc
   `advanced` (the simulator's complete standard profile), `u74` or
   `c908-full`. Reference profiles resolve to a machine directory in the
   simulator source (`platforms/reference/embedded/riscv-virt`,
-  `embedded/visionfive2`, `embedded/k230`, or `server/riscv-virt-advanced`);
+  `embedded/visionfive2`, `embedded/c908-full`, or `server/riscv-virt-advanced`);
   `build` flattens the machine to `bin/<manifest>` and copies its SoC DTB to
   `bin/<dtb>`. `start` uses those by default, and `RHETSIM_MANIFEST` /
   `RHETSIM_DTB` still override. Change the profile with `./run.sh update` after
@@ -490,7 +490,7 @@ checks each run for:
 
 New reference profiles resolve to machine directories in the instance
 worktree: `embedded/riscv-virt`, `embedded/visionfive2` (u74),
-`embedded/k230` (c908-full) and `server/riscv-virt-advanced`, each with its
+`embedded/c908-full` and `server/riscv-virt-advanced`, each with its
 SoC files under `soc/`. The `custom` profile always runs the instance's own
 manifest with the reference `riscv-virt` SoC DTB, independent of the profile
 the instance selected.
