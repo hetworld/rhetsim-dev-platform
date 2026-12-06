@@ -423,6 +423,20 @@ machine 一致）。
     PASS；census 与基线一致（AI 21 HIT/0 TRAP、official 17 HIT/0 TRAP）。
     详见 [[k230-rvv]]。
 
+- **进展（2026-12-06，K4 收口门禁）**：新增 `./run.sh test k230-k4`
+  （`scripts/tests/k230-k4.sh`），把 K4.0–K4.4 的验收固化为单个可重复
+  门禁：verify-lock、fmt、clippy、RVV 单测、实例构建、五个平台测试，并在
+  official-rt/AI 两个负载上顺带采集 census 校验冻结基线（AI 21 HIT/0
+  TRAP、official 17 HIT/0 TRAP，SHA 固定）。报告写到
+  `<instance>/logs/k230-k4/k230-k4.{json,md}`，含逐步耗时、census 对照
+  、K4 出口映射与 FNV digest；任一步或 census 漂移即非零退出。
+  - 首次全量运行通过：rhetsim `c367e86`，digest
+    `fnv1a64:1ff05306945dabc2`，约 13 分钟。
+  - 门禁自身修复：census 期望值 argv 字符串需转 int；libslirp pkg-config
+    缺失时提前报错（缓存构建也需要该变量）。
+  - cargo target 默认独立为 `$SHARED_DIR/cargo-target-k230-k4`，避免跨
+    worktree 的旧测试二进制。详见 [[k230-k4-closeout]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。

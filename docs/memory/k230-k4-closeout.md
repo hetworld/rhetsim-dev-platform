@@ -1,0 +1,76 @@
+---
+name: k230-k4-closeout
+description: "K4 收口门禁：./run.sh test k230-k4 串起 verify-lock/fmt/clippy/RVV 单测、canmv-k230 五个平台测试，并在 official-rt/AI 负载上校验冻结的 RVV census 基线，产出 JSON/Markdown 报告"
+metadata:
+  node_type: memory
+  type: project
+  modified: 2026-12-06T23:20:00+08:00
+---
+
+# K4 收口门禁（2026-12-06）
+
+`./run.sh test k230-k4`（`scripts/tests/k230-k4.sh`）把 K4.0–K4.4 的验收
+固化为一个可重复门禁。任何一步失败或 census 与基线不一致都会让门禁非零
+退出，报告标记 `result: failed`。
+
+## 步骤
+
+| 步骤 | 内容 |
+|---|---|
+| `verify_lock` | `./run.sh verify-lock`（4 个组件） |
+| `fmt` | 实例源树的 `cargo fmt --all -- --check` |
+| `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
+| `unit_tests` | `cargo test -p rhetsim-cpu-riscv -p rhetsim-tcg`（K4.4 后 161 + 60 项） |
+| `build` | `./run.sh build canmv-k230` |
+| `k230` | K1 双核引导 |
+| `k230_rtos` | K2b 自建 RT-Smart 双核 |
+| `k230_official_rt` | K2c 官方 RT-Smart + demo（同时采集 census） |
+| `k230_ai` | K3.2/K3.3 AI2D + KPU 推理 golden（同时采集 census） |
+| `k230_media` | K4.3 sensor → ISP/VICAP → VSE → model 链路 |
+
+五个平台测试都以 `--no-build` 运行；构建只在 `build` 步骤做一次。默认
+`--step-timeout 1800`，可用 `K230_K4_STEP_TIMEOUT` 覆盖。
+
+## Census 基线（门禁常量）
+
+| 负载 | HIT | TRAP | SHA-256 |
+|---|---:|---:|---|
+| `k230-ai` | 21 | 0 | `1619e8e8fe334717d695a65c16d59c440fdc44c714001d0d3a50a477f7d797ca` |
+| `k230-official-rt` | 17 | 0 | `989392f3c0915d28535cb031b7abae8aa229d4f463a2be17314f18d06d135a70` |
+
+census 文件在同一个 boot 中通过 `RHETSIM_RVV_CENSUS=<report_dir>/census-*.txt`
+采集，不额外重跑负载。基线漂移（编码类别、行序或 hash 变化）视为失败。
+
+## 报告
+
+`<instance>/logs/k230-k4/k230-k4.{json,md}`：
+
+- JSON：commit、逐步状态/耗时、census 实际值与期望值、K4 exit criteria、
+  FNV-1a64 digest（覆盖除 digest 外的全部字段）。
+- Markdown：验证矩阵、census 对照表、K4 出口映射。
+- 每一步的完整输出在 `logs/k230-k4/<step>.log`。
+
+## 环境与实现细节
+
+- **必须导出 `PKG_CONFIG_PATH`**（本机为 `/tmp/libslirp-prefix/lib`）：
+  `build-simulator.sh` 在查缓存之前就探测 `pkg-config --exists slirp`，
+  所以缓存命中也要该变量。`/tmp` 被清理后按 [[x86-kvm-dpu-host-prereqs]]
+  重建 prefix；门禁在构建前会提前检查并给出明确错误。
+- **cargo target 独立**：默认 `$SHARED_DIR/cargo-target-k230-k4`，避免
+  跨 worktree 复用 `workspace/shared/cargo-target` 里的旧测试二进制；
+  可用 `RHETSIM_K4_CARGO_TARGET` 覆盖。
+- 首次全量运行暴露并修复了两个门禁自身的问题：census 期望值从 argv
+  传入时是字符串，需转 int 再比较；libslirp 缺失时 build 步骤 0 秒失败，
+  现在提前报错。
+- `--no-build` 跳过构建步骤，但要求已有 `bin/rhetsim-cli`。
+
+## 首次通过记录
+
+- 代码：rhetsim `c367e86`，platform `b6c8607` 基础上运行。
+- 结果：`passed`，digest `fnv1a64:1ff05306945dabc2`，总耗时约 13 分钟
+  （official-rt 357s、rtos 153s、ai 153s、media 107s，其余 <3s）。
+- 说明：报告里的 platform commit 是门禁运行时的树；门禁脚本本身的提交
+  在报告生成之后。
+
+相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
+[[x86-kvm-dpu-host-prereqs]]。
