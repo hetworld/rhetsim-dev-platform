@@ -55,6 +55,12 @@ cp -a "$ROOT/env" "$pkg/env"
 cp -a "$ROOT/scripts" "$pkg/scripts"
 cp -a "$ROOT/tools" "$pkg/tools"
 cp -f "$ROOT/run.sh" "$pkg/run.sh"
+# The default build overlays the NPU KMD into the initramfs; these platform-
+# owned guest sources are build inputs, not fetched components.
+if [ -d "$ROOT/software/npu" ]; then
+    mkdir -p "$pkg/software"
+    cp -a "$ROOT/software/npu" "$pkg/software/npu"
+fi
 # Reference platform manifests and DTBs are generated from the rhetsim source
 # tree; ship them so an external rhetsim-cli can build instances without a
 # simulator checkout (set RHETSIM_SRC to the env root).
@@ -80,6 +86,7 @@ Layout:
                   configs/, patches/ and every instance definition
 - scripts/        build/create/fetch orchestration (tests excluded)
 - tools/          optional toolchain/initramfs maintainer recipes
+- software/npu/   platform-owned guest driver sources used by the default build
 - platforms/      rhetsim reference platform manifests and DTBs
 - run.sh          command entry
 

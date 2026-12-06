@@ -8,14 +8,17 @@
 # produce byte-identical archives.
 
 release_epoch() {
-    local root="${1:-}"
+    local root="${1:-}" epoch=""
     if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
         printf '%s\n' "$SOURCE_DATE_EPOCH"
         return 0
     fi
     if [ -n "$root" ] && git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then
-        git -C "$root" show -s --format=%ct HEAD
-        return 0
+        epoch="$(git -C "$root" show -s --format=%ct HEAD 2>/dev/null || true)"
+        if [ -n "$epoch" ]; then
+            printf '%s\n' "$epoch"
+            return 0
+        fi
     fi
     date +%s
 }

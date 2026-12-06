@@ -19,6 +19,8 @@ The SDK is the release contract from `rhetsim-dev-platform` (source/build) to
      `platform.toml`, `init.sh`, `scenarios/`, `README.md`, ...);
    - `scripts/` minus tests: the build/create/fetch recipes;
    - `tools/`: optional maintainer toolchain/initramfs recipes;
+   - `software/npu/`: platform-owned guest driver sources used by the default
+     build;
    - `platforms/reference/`: rhetsim reference platform manifests and DTBs
      (needed to build instances without a simulator source checkout);
    - `run.sh`;
