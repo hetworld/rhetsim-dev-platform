@@ -75,9 +75,9 @@
   issue). `containers/Containerfile` pins Ubuntu 22.04 + Rust 1.100.1 and
   installs libslirp, dtc, the RISC-V cross toolchain, tmux and the Spike build
   deps; `.devcontainer/` mounts the checkout; `./run.sh container build|run`
-  and `./run.sh test container` drive it. CI builds and smoke-tests the image.
-  The development host has no Docker/Podman, so the local image build is
-  pending; the workflow is the validation path.
+  and `./run.sh test container` drive it. CI builds and smoke-tests the image
+  (run 47679113365 passed on 2026-12-07); the development host itself has no
+  Docker/Podman, so local image builds remain unavailable.
 - Add per-instance port allocation, cgroup limits and an optional
   bubblewrap/container sandbox backend. (Two-console tmux sessions are already
   implemented for `x86-kvm` instances.)

@@ -46,12 +46,14 @@ metadata:
 
 ## 验证状态
 
+- CI 验证：2026-12-07 的 `container` 工作流（run 47679113365，commit
+  `51bdb4e`）镜像构建和冒烟门禁均通过；本机仍无 docker/podman，无法本地
+  重建镜像。
 - 静态验证：新增脚本 `bash -n`、devcontainer JSON 解析、`run.sh container
   build --dry-run`、`./run.sh test container` 的 skip 路径；Containerfile
   中全部 apt 包名在 Ubuntu 22.04（本机 `apt-cache policy`）存在。
-- **本机没有 docker/podman，镜像尚未实际构建**；`container.yml` 是首次
-  真实构建的验证路径。首次 push 后应检查该工作流，并把镜像 digest 记入
-  发布证据。
+- 首次 CI（run 47678816724）暴露冒烟脚本 `ldd | head` 在 `pipefail` 下的
+  SIGPIPE（exit 141）；改为 `sed -n '1p'` 后通过（`51bdb4e`）。
 
 ## 与宿主前置的关系
 
