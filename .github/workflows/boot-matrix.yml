@@ -54,6 +54,14 @@ jobs:
           restore-keys: |
             boot-${{ runner.os }}-
 
+      # The cache archive keeps the host runner's uid; git refuses repos
+      # owned by another user ("dubious ownership") even when running as root.
+      - name: Take ownership of restored caches
+        run: |
+          for dir in "$GITHUB_WORKSPACE/repos" "$GITHUB_WORKSPACE/workspace"; do
+            if [ -d "$dir" ]; then chown -R root:root "$dir"; fi
+          done
+
       - name: Fetch pinned sources
         run: ./run.sh fetch
 
