@@ -72,10 +72,16 @@ have no `/dev/kvm`; on Linux add `"runArgs": ["--device=/dev/kvm"]` if needed.
 
 ## CI
 
-`.github/workflows/container.yml` builds the image and runs the smoke gate on
-push and pull request. CI jobs that need the full build stack can use the
-image as their job container; the image user ids are not relevant there
-because the workflow does not need to write the checkout.
+`.github/workflows/container.yml` builds the image with Buildx and runs the
+smoke gate on push and pull request. On `main` it also publishes
+`ghcr.io/hetworld/rhetsim-dev-platform:latest` and `:sha-<short>` using the
+run's `GITHUB_TOKEN` (`packages: write`).
+
+Make the GHCR package public (GitHub → package settings → visibility) if
+consumers should pull it without credentials; same-repository workflows can
+authenticate with `GITHUB_TOKEN` for private packages. CI jobs that need the
+full build stack can use the image as their job container; add
+`options: --user root` if the job must write the mounted checkout.
 
 ## Version contract
 
