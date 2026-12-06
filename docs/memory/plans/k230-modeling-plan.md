@@ -437,6 +437,14 @@ machine 一致）。
   - cargo target 默认独立为 `$SHARED_DIR/cargo-target-k230-k4`，避免跨
     worktree 的旧测试二进制。详见 [[k230-k4-closeout]]。
 
+- **调研（2026-12-06，媒体加速器）**：官方标准镜像 + 验收负载不访问
+  DPU(Depth)、2.5D GPU（GC8000UL）、VPU codec、audio codec。证据：
+  标准镜像 DTS 无 DPU 节点；GPU/VPU/audio 的 Linux 驱动未内建或无配置，
+  `vg_lite.ko` 虽存在但未被加载且 probe 不读写寄存器；`--trace mmio`
+  完整运行 597 次未映射访问全部落在 VO、安全引擎（PUF/RSA/RNG）、USB、
+  ADC、WDT/温度计、NOC、PDMA，目标四块零访问。决定不为它们建模型；
+  重新评估条件见文档。详见 [[k230-media-accelerators]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。
