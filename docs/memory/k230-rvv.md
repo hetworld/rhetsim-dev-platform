@@ -119,6 +119,12 @@ metadata:
   `1619e8e8…d797ca`）；`k230-official-rt` 17 HIT/0 TRAP（SHA
   `989392f3c0915d28535cb031b7abae8aa229d4f463a2be17314f18d06d135a70`）。
   四个平台测试 `k230`/`k230-rtos`/`k230-official-rt`/`k230-ai` 全部 PASS。
+- **K8 多帧 harness 后 census 更新（2026-12-06）**：v3 harness
+  （`--frames`）使 `k230-ai` 的 21 个编码类别与 raw 编码完全不变，只有
+  首次执行 PC 随镜像增大整体平移；用缓存 v2 harness 重放精确复现旧 SHA
+  `1619e8e8…` 后，冻结基线上调为
+  `04aec37ce0ea9c0febb6c5f493952c6f7bcc69adb5b0f92d3ceb2911ff81ae38`
+  （21 HIT/0 TRAP）。见 [[k230-pipeline-steady-state]]。
 - **静默误译（已修）**：旧实现按 funct6 单独分派，导致 FP 向量
   （OPFVV/OPFVF, funct3 1/5）被当整数执行（vfadd→vadd、vmfeq→vmseq 等）、
   定点 vaadd/vasub（0x09–0x0B, f3 2/6）被当逻辑运算、vnsrl.wv/wx 被当

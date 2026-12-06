@@ -23,7 +23,10 @@ source "$ROOT/scripts/lib/common.sh"
 INSTANCE="canmv-k230"
 BUILD=1
 STEP_TIMEOUT="${K230_K4_STEP_TIMEOUT:-1800}"
-AI_CENSUS_SHA="1619e8e8fe334717d695a65c16d59c440fdc44c714001d0d3a50a477f7d797ca"
+AI_CENSUS_SHA="04aec37ce0ea9c0febb6c5f493952c6f7bcc69adb5b0f92d3ceb2911ff81ae38"
+# v3 harness (--frames): the same 21 encoding classes execute, but every
+# first-sighting PC shifts with the larger harness image; verified against a
+# v2 replay (21 identical class keys, 0 traps).
 AI_CENSUS_HIT=21
 AI_CENSUS_TRAP=0
 OFFICIAL_CENSUS_SHA="989392f3c0915d28535cb031b7abae8aa229d4f463a2be17314f18d06d135a70"
