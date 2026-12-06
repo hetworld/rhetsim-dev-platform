@@ -140,6 +140,24 @@ official-rt 用预置 SSH 主机密钥的派生镜像
   first_sum=0x568bcdc5；两路 census 与基线一致（AI 21/0、
   official 17/0）。耗时：official-rt 393s、ai 270s、ai_perf 285s、
   perf_device 328s、rtos 167s、media 46s。详见 [[k230-perf]]。
+- **K6 AI2D 性能设备后复跑（2026-12-06）**：rhetsim `3064a68`、platform
+  `6975198`（报告树；本记录、脚本修复与文档在报告之后提交）；
+  `result: passed`，digest `fnv1a64:b75f691af987e5f9`，14/14 步全过，
+  单测 CPU 176 + TCG 60 + misc 13 + mailbox 7 + media 17 + 功能 KPU
+  34 + 性能 KPU 28 + 功能 AI2D 13 + 性能 AI2D 19。
+  - `k230_ai_perf`（294s）：两个性能模型跑 AI；AI2D 九项 work 与功能
+    参考完全一致（jobs=15、output_pixels=172800、pad=134400、
+    taps=691200、src=1371600、dst=307200、reads=5400、writes=4800），
+    KPU 仍 jobs=31/kpu_steps=43547。
+  - `k230_ai2d_perf`（0s）：AI2D checker `jobs=15 pixels=307200
+    balanced=214350ns accurate=322350ns`。
+  - `k230_perf_device`（318s）：probe 同时验证 KPU 空程序与 AI2D 空
+    窗口异常 IRQ（RT 日志 `AI2D: poll=1 intr_num=2`），media 跨模型
+    jobs=31/kpu_steps=43547。
+  - media 46s，summary 仍为 frames=3、kpu_jobs=31、
+    first_sum=0x568bcdc5；两路 census 与基线一致（AI 21/0、
+    official 17/0）。耗时：official-rt 391s、ai 275s、ai_perf 294s、
+    perf_device 318s、rtos 170s、media 46s。详见 [[k230-ai2d-perf]]。
 
 相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
 [[x86-kvm-dpu-host-prereqs]]。
