@@ -1,12 +1,12 @@
 ---
 name: cli-options-table
-description: "rhetsim-cli 选项单一来源：tools/rhetsim-cli/options.toml + build.rs 生成 OPTIONS 表、--help、quick 模式检测与未知选项校验（阶段 1）；解析调用暂保留"
+description: "rhetsim-cli 选项单一来源：tools/rhetsim-cli/options.toml + build.rs 生成 OPTIONS 表、--help、quick 模式检测、未知选项校验；args::ParsedArgs 统一解析与类型化访问（阶段 2，rhetsim ba31144）"
 metadata:
   node_type: memory
   type: project
 ---
 
-# rhetsim-cli 选项表（阶段 1，2026-12-07）
+# rhetsim-cli 选项表（阶段 1/2，2026-12-07）
 
 ## 结论
 
@@ -25,34 +25,55 @@ metadata:
 - `usage_text()`/`print_usage()`：Manifest options 自动对齐渲染 + 静态段；
 - `is_quick_flag()`：由 `selects_quick` 生成，`quick.rs` 只做转发；
 - `validate_args()`：未知长/短选项返回 `unknown option '...' (try --help)`，
-  `main` 在 logging 初始化、`--help`/`--list-units` 之后调用，退出码 2。
-  带值选项会跳过下一个 token（`--flag value`），支持 `--flag=value`；
-  `--` 之后不再校验。
+  `ParsedArgs::parse` 会先调用它，`main` 在 logging 初始化后构建 parser，
+  出错退出码 2。带值选项会跳过下一个 token（`--flag value`），支持
+  `--flag=value`；`--` 之后不再校验。
 
-阶段 1 只收敛元数据/帮助/校验；`parse_str_opt`/`parse_opt` 等类型化解析
-调用仍在各自代码里，选项名字符串仍出现在调用点。阶段 2（通用解析器 +
-访问器）未做。
+阶段 1 收敛元数据/帮助/校验（`1df3132`）。阶段 2（`ba31144`）新增
+`tools/rhetsim-cli/src/args.rs`：
+
+- `ParsedArgs::parse(&args)`：按 OPTIONS 一次扫描，别名归一化到 canonical
+  name，记录每次出现；支持 `--flag value` 与 `--flag=value`；拒绝未知选项、
+  缺值、以及 flag 带内联值。`main` 在 logging 初始化后构建一次，manifest
+  路径取自 `positionals()`。
+- 访问器：`flag()`、`str()`/`str_all()`/`str_last()`、`num()`、`addr()`、
+  `addr_checked()`、`positionals()`。`str/num/addr` 取首次出现（沿用原
+  `parse_str_opt/parse_opt/parse_addr_opt`），quick 模式标量用 `str_last`
+  保持原 match 的“后者覆盖”；`addr_checked` 非法地址退出 2。
+- 旧的 `parse_str_opt/parse_str_all/parse_opt/parse_addr_opt` 已删除；
+  `main`、`boot_riscv_linux`、`quick`、`mttcg`、`timeline`、`x86` 均改为
+  访问器。`-bios/--bios` 合并为 `--firmware` 的别名。
+- `quick::parse(args)` 仅测试用；运行路径为 `quick::run(&ParsedArgs)` →
+  `parse_parsed()`。x86 quick/manifest 所需 `--riscv-soc-firmware` 现在
+  也能通过 quick 解析（此前会被 quick match 拒绝）。
 
 ## 怎么加一个选项
 
 1. 在 `options.toml` 加 `[[option]]`（写清 `arg`、`help`、`help_section`，
    quick 模式首参再加 `selects_quick = true`）；
-2. 在 `main.rs`/`quick.rs` 里继续用现有 `parse_*` 读取；
-3. 运行 `cargo test -p rhetsim-cli`（含 usage/校验/quick 检测单测）与
+2. 在 `main.rs`/`quick.rs` 里用 `ParsedArgs` 访问器读取，例如
+   `parsed.str("--foo")`（首次）、`parsed.str_last("--foo")`（quick 标量）、
+   `parsed.flag("--foo")`、`parsed.str_all("--foo")`（可重复）；
+3. 运行 `cargo test -p rhetsim-cli`（含 ParsedArgs 单测）与
    `./run.sh test boot riscv-virt`、`./run.sh test k230`。
 
-未知选项现在会被拒绝；如果脚本里用了未登记的历史 flag，会在 CLI 退出 2
-（本次已核对全部 89 个长选项与短选项）。
+未知选项由生成的 `validate_args()` 拒绝（`ParsedArgs::parse` 会先调用它），
+退出码 2；如果脚本里用了未登记的历史 flag，会在 CLI 退出 2
+（阶段 1 已核对全部长选项与短选项）。`--` 之后不再当作选项。
 
 ## 验证
 
 ```bash
-cargo test -p rhetsim-cli        # 30 单测 + 13 x86 集成
+cargo test -p rhetsim-cli        # 35 单测 + 13 x86 集成
 cargo clippy -p rhetsim-cli --all-targets --no-deps -- -D warnings
 cargo run -p rhetsim-cli -- --help
 cargo run -p rhetsim-cli -- --bogus   # exit 2
 ./run.sh test boot riscv-virt
 ./run.sh test k230
 ```
+
+x86 集成测试中的 `manifest_mode_enumerates_riscv_soc` 需要
+`RHETSIM_RISCV_SOC_FIRMWARE` 指向任意可读文件（如 `/bin/true`），否则该
+用例会因缺固件失败；这是既有环境要求，与本次解析重构无关。
 
 相关：[[rhetsim-rust-toolchain]]。
