@@ -46,7 +46,14 @@ profile="$(instance_platform_profile "$INSTANCE")"
 sim_patches=(--patch-dir "$ENV_DIR/patches/rhetsim" --patch-dir "$ws/config/patches/rhetsim")
 fw_patches=(--patch-dir "$ENV_DIR/patches/opensbi" --patch-dir "$ws/config/patches/opensbi")
 linux_patches=(--patch-dir "$ENV_DIR/patches/linux" --patch-dir "$ws/config/patches/linux")
-sim="$("$ROOT/scripts/build-simulator.sh" "${sim_patches[@]}" | tail -n1)"
+if [ -n "${RHETSIM_CLI:-}" ]; then
+    # The SDK software platform downloads the simulator release instead of
+    # building rhetsim; everything else is built with the same recipes.
+    require_file "$RHETSIM_CLI"
+    sim="$RHETSIM_CLI"
+else
+    sim="$("$ROOT/scripts/build-simulator.sh" "${sim_patches[@]}" | tail -n1)"
+fi
 if [ "$profile" = "canmv-k230" ]; then
     # The K230 little-core OpenSBI payload embeds the kernel, so build the
     # kernel first and then wrap it with the vendor OpenSBI.
@@ -178,8 +185,12 @@ else
 fi
 cp -f --remove-destination "$dtb_src" "$ws/bin/$dtb_name"
 
+sim_build_id="$(basename "$(dirname "$sim")")"
+if [ -n "${RHETSIM_CLI:-}" ] && [ -n "${RHETSIM_CLI_BUILD_ID:-}" ]; then
+    sim_build_id="$RHETSIM_CLI_BUILD_ID"
+fi
 manifest_build_ids=(
-    --build-id "rhetsim-cli=$(basename "$(dirname "$sim")")"
+    --build-id "rhetsim-cli=$sim_build_id"
     --build-id "fw_jump.bin=$(basename "$(dirname "$fw")")"
     --build-id "Image=$(basename "$(dirname "$kernel")")"
     --build-id "initramfs.cpio=$resource_id"
