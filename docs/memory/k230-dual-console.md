@@ -1,6 +1,6 @@
 ---
 name: k230-dual-console
-description: "canmv-k230 默认加载小核 Linux + 大核自建 RT-Smart，交互式 start 打开 tmux 双 console；SiFive finisher 迁到 0x91200000 使 guest poweroff/reboot 生效；--no-big-core 保留 K1 小核 stub"
+description: "canmv-k230 默认加载小核 Linux + 大核自建 RT-Smart，交互式 start 打开 tmux 双 console（UART3 经 FIFO 可输入）；SiFive finisher 迁到 0x91200000 使 guest poweroff/reboot 生效；--no-big-core 保留 K1 小核 stub"
 metadata:
   node_type: memory
   type: project
@@ -21,7 +21,9 @@ metadata:
 - 交互式 `./run.sh start canmv-k230`（tty、非 `--batch`、`RHETSIM_NO_TMUX` 未置位）
   会 exec `scripts/instance-k230-tmux.sh`：
   - 左 pane：CPU0 Linux，UART0，可交互；
-  - 右 pane：CPU1 RT-Smart 的 UART3 日志（`logs/big-core-uart.log`，只读 tail）；
+  - 右 pane：CPU1 RT-Smart 的 UART3，可交互；输出 tail
+    `logs/big-core-uart.log`，键盘经 `run/big-core-uart.in` FIFO 送入
+    aux UART；
   - pane 标题 `Linux (UART0)` / `RT-Smart (UART3)`。
 - `--batch` 或非 tty 时不开 tmux，但大核固件仍会自动加载；UART3 输出需要
   显式 `--aux-uart-log <path>`。
@@ -59,7 +61,10 @@ tmux 实测（非 tty 直接跑脚本会 attach 失败，但会话保留）：
 ```bash
 ./scripts/instance-k230-tmux.sh canmv-k230 --platform
 tmux capture-pane -p -t rhetsim-canmv-k230:0.0   # Linux shell
-tmux capture-pane -p -t rhetsim-canmv-k230:0.1   # RT-Smart msh
+# 向右侧 RT-Smart 控制台输入，RT-Thread msh 会回显并执行
+tmux send-keys -t rhetsim-canmv-k230:0.1 'help' Enter
+grep -a "RT-Thread shell commands" \
+  workspace/instances/canmv-k230/logs/big-core-uart.log
 ```
 
 ## 注意
@@ -68,7 +73,11 @@ tmux capture-pane -p -t rhetsim-canmv-k230:0.1   # RT-Smart msh
   小核 OpenSBI”的原语义。
 - K2b/official/AI/media/probe 测试都显式传 `--big-core-firmware`，不会被
   默认值重复覆盖。
-- 右 pane 只读：`--aux-uart-input` 在 CLI 启动时一次性读入，不是流式输入；
-  RT-Smart 的交互输入暂未接通。
+- 右 pane 输入：模拟器新增 `--aux-uart-input-fifo <fifo>`（须配合
+  `--aux-uart-log`，否则 aux UART 不会实例化）；reader 线程把 FIFO 字节
+  `push_input` 到当前 boot 的 aux UART，reboot 时 slot 更新。tmux 右 pane
+  运行 `scripts/uart-relay.py`（原 x86-inner-uart-relay.py 泛化），把 pane
+  的原始按键写入 FIFO，同时 tail 日志。`--aux-uart-input` 仍是启动时一次性
+  读入。实测输入 `help` 后 RT-Thread 回显并打印 `RT-Thread shell commands`。
 - 大核固件构建失败时 build-all 只告警，不阻塞小核构建；此时 start 会告警并
   退回单核。

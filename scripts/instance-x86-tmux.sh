@@ -79,7 +79,7 @@ for arg in "$@"; do
 done
 left+="; $(quote "$tmux_bin") kill-session -t $(quote "$session") 2>/dev/null || true"
 if [ "$use_inner" -eq 1 ]; then
-    right="stty -echo -icanon -isig min 1 time 0 2>/dev/null; exec python3 $(quote "$ROOT/scripts/x86-inner-uart-relay.py") $(quote "$inner_in") $(quote "$inner_log")"
+    right="stty -echo -icanon -isig min 1 time 0 2>/dev/null; exec python3 $(quote "$ROOT/scripts/uart-relay.py") $(quote "$inner_in") $(quote "$inner_log") 'inner RISC-V UART (keyboard enabled)'"
 else
     right="stty -echo 2>/dev/null; printf 'scenario %s has no inner UART\\r\\n' $(quote "$scenario"); tail -n +1 -F $(quote "$inner_log")"
 fi

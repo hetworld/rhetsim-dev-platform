@@ -478,7 +478,7 @@ full-system scenarios (`virtio`, `inner`, `vdpa`) and asserts the 64 KiB
 readback plus the inner `M5D_SERVICE_READY`/`M5D_SERVICE_CMD` markers; the
 M5-A bare-metal scenario is intentionally not part of that suite.
 
-The right pane is interactive: `scripts/x86-inner-uart-relay.py` tails the
+The right pane is interactive: `scripts/uart-relay.py` tails the
 inner UART log and forwards keyboard bytes to `run/inner-uart.in`. The
 simulator option `--inner-uart-input <fifo>` (manifest
 `riscv_soc_inner_uart_input`) opens the FIFO with `O_NONBLOCK` and pushes

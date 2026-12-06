@@ -98,7 +98,7 @@ cosmetic (no controlling tty on hvc0).
 
 The inner UART was output-only. The current path is:
 
-1. `scripts/x86-inner-uart-relay.py` runs in the right pane, tails
+1. `scripts/uart-relay.py` runs in the right pane, tails
    `logs/inner-uart.log`, and reads raw keyboard bytes;
 2. the relay writes the bytes to `run/inner-uart.in` (a FIFO);
 3. the simulator option `--inner-uart-input <fifo>` (manifest
@@ -131,7 +131,7 @@ not part of the suite because it is not a full-system environment.
   "x86-kvm"`), `init.sh`, `scenarios/*.toml`, `README.md`;
 - `scripts/build-x86-instance.sh`, `scripts/build-x86-rootfs.sh`,
   `scripts/lib/x86.sh` (host bzImage resolution), `scripts/lib/tmux.sh`;
-- `scripts/instance-x86-tmux.sh`, `scripts/x86-inner-uart-relay.py`,
+- `scripts/instance-x86-tmux.sh`, `scripts/uart-relay.py`,
   `scripts/install-tmux-local.sh`;
 - `scripts/tests/hetero-soc.sh`, wired as `./run.sh test hetero-soc`;
 - x86 branches in `scripts/instance-build.sh` / `scripts/instance-run.sh`
