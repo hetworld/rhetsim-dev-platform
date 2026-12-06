@@ -46,7 +46,7 @@ require_cmd "${CROSS_COMPILE}gcc"
 
 NPU_CC="${NPU_CC:-}"
 if [ -z "$NPU_CC" ]; then
-    NPU_CC="$(find "$SHARED_DIR/toolchain" -path '*/sysroot/bin/musl-gcc' -type f 2>/dev/null | head -n1)"
+    NPU_CC="$(find "$SHARED_DIR/toolchain" -path '*/sysroot/bin/musl-gcc' -type f 2>/dev/null | head -n1 || true)"
 fi
 [ -n "$NPU_CC" ] || die "soft-float musl-gcc not found; set NPU_CC or build tools/toolchain"
 
@@ -65,8 +65,8 @@ done < <(find "$SRC" -type f \
     -not -name '*.ko' -not -name '*.o' -not -name '*.mod' -not -name '*.mod.c' \
     -not -name '*.cmd' -not -path '*/.tmp_versions/*' | sort)
 kbuild_id="$(basename "$(dirname "$KBUILD")")"
-cc_version="$("${CROSS_COMPILE}gcc" --version | head -n1)"
-npu_cc_version="$("$NPU_CC" --version | head -n1)"
+cc_version="$("${CROSS_COMPILE}gcc" --version | sed -n '1p')"
+npu_cc_version="$("$NPU_CC" --version | sed -n '1p')"
 build_id="$(make_build_id "${inputs[@]}" "kernel=$kbuild_id" \
     "cc=$cc_version" "npu_cc=$NPU_CC:$npu_cc_version")"
 out_dir="$SHARED_DIR/guest-drivers/npu/$build_id"

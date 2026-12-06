@@ -51,6 +51,11 @@ metadata:
   `GITHUB_TOKEN` credentials），删除了每轮的 apt 安装和 rustup 步骤。
   `build`/`hetero-uapi` 仍留在宿主 runner 上，保持一个不依赖镜像的独立
   信号。
+- 镜像不含可选软浮点 musl 工具链。CI 缓存里没有
+  `workspace/shared/toolchain` 时，NPU KMD overlay 会被跳过并打印 warning；
+  `./run.sh test npu*` 仍需在准备好的宿主上运行。
+- 容器 job 的 `run` 步骤默认使用镜像的 `sh`（dash）；不要写
+  `set -o pipefail`，否则会在构建开始前 exit 2。
 
 ## 验证状态
 

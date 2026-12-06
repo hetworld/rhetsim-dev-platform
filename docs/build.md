@@ -574,6 +574,12 @@ Optional maintainer tools (not part of `./run.sh build`):
   should carry a toolchain).
 - `tools/initramfs/build-initramfs.sh` — rebuild BusyBox/initramfs from source.
 
+When the guest kernel has `CONFIG_MODULES=y`, the default build overlays the
+NPU KMD and its userspace tools into the initramfs **only if** a soft-float
+`musl-gcc` exists under `workspace/shared/toolchain` (or `NPU_CC` is set).
+Without that optional toolchain the build logs a warning and keeps the base
+initramfs; `./run.sh test npu`/`npu-bench` still require the toolchain.
+
 ## Important details
 
 - The default CPU is `rhetsim-rv64imac` (I/M/A/C + S/U + Zicsr/Zifencei/Sstc,
