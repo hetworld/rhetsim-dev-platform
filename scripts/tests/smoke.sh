@@ -11,7 +11,7 @@ check_file() { [ -f "$ROOT/$1" ] || { echo "MISSING file: $1"; fail=1; }; }
 
 while IFS= read -r script; do
     bash -n "$script" || { echo "SYNTAX error: ${script#$ROOT/}"; fail=1; }
-done < <(find "$ROOT/scripts" "$ROOT/sdk/scripts" "$ROOT/tools" -name '*.sh' -type f; echo "$ROOT/run.sh")
+done < <(find "$ROOT/scripts" "$ROOT/tools" -name '*.sh' -type f; echo "$ROOT/run.sh")
 
 for f in \
     CLAUDE.md Makefile run.sh .gitignore \
@@ -43,7 +43,8 @@ for f in \
     .claude/skills/release/SKILL.md \
     .claude/skills/memory-sync/SKILL.md \
     docs/memory/MEMORY.md \
-    sdk/layout.md sdk/manifest.schema.json; do
+    scripts/package-rhetsim-release.sh \
+    scripts/package-sdk-env.sh; do
     check_file "$f"
 done
 

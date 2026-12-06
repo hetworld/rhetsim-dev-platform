@@ -30,9 +30,6 @@ build: ## Build or link artifacts for the instance
 run: ## Run the instance; pass simulator args with ARGS="..."
 	@./run.sh start $(INSTANCE) $(ARGS)
 
-sdk: ## Package an SDK bundle from the instance
-	@./run.sh sdk $(INSTANCE)
-
 test: ## Run smoke tests
 	@./run.sh test smoke
 
