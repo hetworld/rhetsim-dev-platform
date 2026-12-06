@@ -479,7 +479,9 @@ machine 一致）。
   - `rhetsim-misc-k230`：SYSCTL power page 0x91103000（页偏移 0x3000）
     的 ctl/state 互斥锁存与 repair_status，消除 Linux
     `disp_domain power on fail`；sysctl_boot 0x91102000 的 PLL lock 位
-    读作已锁定，消除 `[ERROR K230_CLK]`。
+    读作已锁定，并预置 BootROM/DDR init 的四个 PLL 分频值（pll0/3
+    1.6 GHz、pll1 2.376 GHz、pll2 2.664 GHz），派生时钟速率按 TRM
+    计算，消除 `[ERROR K230_CLK]`。
   - `rhetsim-io-mailbox`：0xA0 起 128 个 hardlock 读锁信号量（匹配
     RT-Smart 驱动 `0xA0 + base`）；Linux hardlock 驱动缺 `+0xA0` 的
     `unlock failed` 作为既有内核 bug 保留，不伪造 mailbox 状态。

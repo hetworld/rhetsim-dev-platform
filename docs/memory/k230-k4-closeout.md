@@ -20,7 +20,7 @@ metadata:
 | `verify_lock` | `./run.sh verify-lock`（4 个组件） |
 | `fmt` | 实例源树的 `cargo fmt --all -- --check` |
 | `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg -p rhetsim-misc-k230 -p rhetsim-io-mailbox --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
-| `unit_tests` | `cargo test` 同上四个 crate（CPU 176 + TCG 60 + misc 9 + mailbox 7） |
+| `unit_tests` | `cargo test` 同上四个 crate（CPU 176 + TCG 60 + misc 10 + mailbox 7） |
 | `build` | `./run.sh build canmv-k230` |
 | `k230` | K1 双核引导 |
 | `k230_rtos` | K2b 自建 RT-Smart 双核 |
@@ -95,6 +95,14 @@ official-rt 用预置 SSH 主机密钥的派生镜像
   （`[K230_POWER]:Error`、`[ERROR K230_CLK]`），Linux 日志清零且
   DSI/DRM 正常绑定；两路 census 与基线一致（AI 21/0、official
   17/0）。耗时：official-rt 358s、ai 254s、rtos 154s、media 119s。
+- **PLL 分频值后复跑（2026-12-06）**：rhetsim `d18cf4c`、platform
+  `4e7a841`（报告树；本记录与 pin 在报告之后提交）；`result:
+  passed`，digest `fnv1a64:4762f255bad1b7f3`，CPU 176 + TCG 60 +
+  misc 10 + mailbox 7。四个 PLL 分频启动值使 Linux/RT 时钟速率与
+  TRM 一致；gate 位保持复位（置位会扰动自建 RT-Smart、复现
+  `Bad page map`，因果实验见 [[k230-power]]）。两路 census 与基线
+  一致（AI 21/0、official 17/0）。耗时：official-rt 355s、ai 262s、
+  rtos 156s、media 118s。
 
 相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
 [[x86-kvm-dpu-host-prereqs]]。
