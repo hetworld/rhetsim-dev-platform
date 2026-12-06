@@ -445,6 +445,21 @@ machine 一致）。
   ADC、WDT/温度计、NOC、PDMA，目标四块零访问。决定不为它们建模型；
   重新评估条件见文档。详见 [[k230-media-accelerators]]。
 
+- **进展（2026-12-06，K4.4 RVV 尾项）**：补齐 K4.4 列出的剩余 RVV 项。
+  - 内存组寻址重构：编码宽度按形式区分（unit/strided 是数据 EEW，
+    indexed 是 index EEW），数据/index EMUL=(EEW/SEW)×LMUL，段字段
+    步进 max(1,EMUL)（修正分数 LMUL 字段折叠），新增 Emul/重叠/按字节
+    访问助手、对齐/跨度/require_vm 检查、whole-register NREG 对齐、
+    FF lane-0 故障语义。
+  - indexed segment（vluxei/vsuxei nf>0，字段/掩码/vstart/重叠规则）、
+    vrgatherei16.vv（16 位 index、index EMUL、掩码）、掩码 gather、
+    整数/FP 掩码 slide（require_vm、up 形式 rd≠rs2）。
+  - 向量 ALU 在 vstart≠0 时 trap；vta/vma 固定为 undisturbed 并用四种
+    组合测试锁定。
+  - 回归：CPU 单测 174、TCG 60、clippy 干净；`test k230-k4` 通过，
+    census 基线不变。保留：vlm/vsm 整寄存器、同宽 ALU/FP 对齐校验、
+    FP16/bf16、SEW=64 宽化/窄化。详见 [[k230-rvv]]。
+
 ## 7. 验证与证据
 
 - 组件单测：寄存器行为、DMA/IRQ、AI2D 算子、KPU 算子。

@@ -20,7 +20,7 @@ metadata:
 | `verify_lock` | `./run.sh verify-lock`（4 个组件） |
 | `fmt` | 实例源树的 `cargo fmt --all -- --check` |
 | `clippy` | `-p rhetsim-cpu-riscv -p rhetsim-tcg --all-targets --no-deps -D warnings`（避开 workspace 旧 lint） |
-| `unit_tests` | `cargo test -p rhetsim-cpu-riscv -p rhetsim-tcg`（K4.4 后 161 + 60 项） |
+| `unit_tests` | `cargo test -p rhetsim-cpu-riscv -p rhetsim-tcg`（K4.4 尾项后 174 + 60 项） |
 | `build` | `./run.sh build canmv-k230` |
 | `k230` | K1 双核引导 |
 | `k230_rtos` | K2b 自建 RT-Smart 双核 |
@@ -71,6 +71,10 @@ census 文件在同一个 boot 中通过 `RHETSIM_RVV_CENSUS=<report_dir>/census
   （official-rt 357s、rtos 153s、ai 153s、media 107s，其余 <3s）。
 - 说明：报告里的 platform commit 是门禁运行时的树；门禁脚本本身的提交
   在报告生成之后。
+- **K4.4 尾项后复跑（2026-12-06）**：rhetsim `e7f0659`、platform
+  `5d5b247`；`result: passed`，digest `fnv1a64:bc1d2e379e87d359`，
+  CPU 单测 174 + TCG 60，两路 census SHA 与基线一致（AI 21/0、
+  official 17/0）。
 
 相关：[[k230-rvv]]、[[k230-media]]、[[k230-official-rt]]、
 [[x86-kvm-dpu-host-prereqs]]。

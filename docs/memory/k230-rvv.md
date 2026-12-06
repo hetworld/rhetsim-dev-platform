@@ -1,10 +1,10 @@
 ---
 name: k230-rvv
-description: "K230 大核 RVV 1.0 子集：VLEN=128 向量状态/CSR、mstatus.VS 懒使能契约（stval 必须带指令字）、load/store lumop 编码、掩码逻辑/vfirst/vsetvl/段加载、官方 demo 运行进度；K4 per-CPU profile/DTB 一致性、RVV 编码 census 与解码硬化、覆盖面补全；K4.4 向量 FP（单宽/转换/宽化/rec7）、定点 VXRM/VXSAT、vwmulsu/高位乘/slide1"
+description: "K230 大核 RVV 1.0 子集：VLEN=128 向量状态/CSR、mstatus.VS 懒使能契约（stval 必须带指令字）、load/store lumop 编码、掩码逻辑/vfirst/vsetvl/段加载、官方 demo 运行进度；K4 per-CPU profile/DTB 一致性、RVV 编码 census 与解码硬化、覆盖面补全；K4.4 向量 FP（单宽/转换/宽化/rec7）、定点 VXRM/VXSAT、vwmulsu/高位乘/slide1；尾项：内存 EEW/EMUL 与对齐、indexed segment、vrgatherei16、掩码 gather/slide、ALU vstart trap、vta/vma 策略"
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-06T22:40:00+08:00
+  modified: 2026-12-07T00:40:00+08:00
 ---
 
 # K230 大核 RVV 1.0 子集（K3b）
@@ -242,3 +242,78 @@ K4.2 结束时以下**合法** RVV 1.0 编码仍显式 trap：全部 OPFVV/OPFVF
 - **验证**：CPU crate 单测 133 → 161；`rhetsim-tcg` 60；clippy
   `-D warnings` 干净；五个平台测试 PASS；census SHA 与基线一致，无新增
   TRAP 行。
+
+# K4.4 RVV 尾项收口（2026-12-06 闭环）
+
+K4.4 主体完成后仍列出：`vrgatherei16.vv`、indexed segment、掩码 slide、
+LMUL>1/分数 LMUL 的组寻址、vta/vma 策略。本轮收完，并修正了两个潜在
+bug（indexed 宽度语义、段字段步进）。六个 rhetsim 提交：
+`848783d`（内存 EEW/EMUL 重构与对齐）、`c3e3a5e`（indexed segment
+测试）、`42a7dbe`（掩码 gather + vrgatherei16）、`1cbea79`（掩码
+slide）、`58e3aa9`（ALU vstart trap）、`e7f0659`（vta/vma 策略）。
+
+## 组寻址重构（`848783d`）
+
+- **编码宽度的含义按形式区分**：unit-stride/strided 的 funct3 是数据
+  EEW，数据组 EMUL=(EEW/SEW)×LMUL；indexed 的 funct3 是 **index
+  EEW**，数据 EEW 取 vtype SEW，index 组 EMUL=(EEW/SEW)×LMUL、数据组
+  EMUL=LMUL。旧实现把 funct3 同时当数据宽度（indexed）且把 LMUL 当
+  字段步进（非 indexed），mixed-width 与分数 LMUL 都会错。
+- **段字段步进** = `max(1, EMUL)` 个寄存器；分数 LMUL 的每个字段仍占
+  一整寄存器（旧代码步进为 0，字段全叠在 vd）。
+- 新增模块级 `Emul { num, den }`（`regs()`=max(1,EMUL)、`legal()`
+  1/8..8、`aligned()` 整数 EMUL 才约束基址）、Spike 的
+  `groups_overlap`/`groups_overlap_widen`、按字节的
+  `vreg_read/write_elem_at` 与 `vector_mem_access`。
+- 逐 lane 前校验：EMUL 合法、组基址对齐（rd 数据组、vs2 index 组）、
+  段跨度 `fields×step ≤ 8` 且 `vd+span ≤ 32`；whole-register 按 NREG
+  对齐；masked load 不得写 v0（`require_vm`）；FF 在 lane 0 故障时
+  真正陷入（原先静默置 vl=0），lane>0 才缩减 vl。
+- whole-register 的 vstart 改为 EEW 元素序号（原为字节）；vlm/vsm 仍
+  保持整 16 字节传输（Spike 为 ceil(vl/8) 字节，记录为后续）。
+- 测试：mixed-width vle32/vle64、单位/跨步段字段、分数 LMUL 段、index
+  宽度 ≠ 数据宽度、EMUL 上下界、对齐/跨度 trap。
+
+## Indexed segment（`c3e3a5e`）
+
+`vluxei/vsuxei` 的 nf>0 形式：字段基址 `vd+f×max(1,LMUL)`，地址
+`base+index+f×SEW`，index 按编码宽度无符号读取，数据按 vtype SEW；
+支持掩码、vstart 重启、按 Spike 规则拒绝多字段 destination/index 组
+重叠；indexed store 允许 vd=0（无 require_vm）。测试覆盖 nf=1/3、
+LMUL=1/2、mf2、index EEW 8/16/32、掩码 store 用 v0 作数据源。
+
+## vrgatherei16.vv 与掩码 gather（`42a7dbe`）
+
+- `vrgatherei16.vv` = funct6 0x0E/funct3=0：index 固定 16 位无符号，
+  index EMUL=(16/SEW)×LMUL，rd/vs2 按 LMUL 对齐、vs1 按 index EMUL
+  对齐，rd≠vs2，noover(rd 组, vs1 组)，vm=0 时 rd≠0；越界 index 写 0。
+  测试覆盖 SEW 8/16/32/64、分数/宽 index EMUL、掩码与所有 trap。
+- `vrgather.vv/vx/vi` 现在支持 vm=0：require_vm、rd/vs2/索引对齐、
+  rd≠vs2、vv 形式 rd≠rs1；inactive lane 保持。
+
+## 掩码 slide（`1cbea79`）
+
+所有整数/FP slide（vslideup/down.vx/.vi、vslide1up/down.vx、
+vfslide1up/down.vf）接受 vm=0：require_vm、vd/vs2 按 LMUL 对齐；up
+形式（slideup/slide1up）要求 rd≠rs2，down 形式允许 in-place；inactive
+lane 不动，slideup 的活跃但 i<offset 的 lane 不动，slide1down 的标量
+只落在活跃的最后一个 lane。
+
+## ALU vstart 与 vta/vma（`58e3aa9`、`e7f0659`）
+
+- 向量 ALU（含 FP）在 `vstart!=0` 时一律非法（Spike
+  `require_vector(true)`）；load/store 保留重启语义。删除了归约块里
+  重复的检查。
+- vta/vma 位继续只存不译：agnostic 允许 undisturbed，本模型对四种
+  组合都保持 tail 与 inactive lane 不变（bits=0 的强制要求也满足）。
+  `vector_config` 注释锁定策略，测试用哨兵覆盖 tu/mu、ta/mu、tu/ma、
+  ta/ma 下的掩码 vadd、vle8、vslideup。
+
+## 验证与保留项
+
+- CPU crate 单测 161→174；`rhetsim-tcg` 60；clippy `-D warnings`
+  干净；`./run.sh test k230-k4` 五个平台测试 PASS，census 与基线一致
+  （AI 21 HIT/0 TRAP、official 17 HIT/0 TRAP，SHA 不变）。
+- 保留：vlm/vsm 整寄存器传输（后续可改 ceil(vl/8)）；同宽 ALU/FP 不
+  新增逐指令对齐校验；FP16/bf16、SEW=64 宽化/窄化继续按架构 trap；
+  vrgatherei16 的 noover 用整数寄存器区间近似 Spike 的 widen 规则。
