@@ -11,7 +11,7 @@
 | P0 | Done | Repository skeleton, instance model, scripts, Claude assets, reuse-existing boot path |
 | P1 | Done | Fetch + version lock + optional toolchain/rootfs tooling |
 | P2 | Done | Reproducible simulator/OpenSBI/Linux build + prebuilt rootfs |
-| P3 | In progress | SDK release assets (dev-platform) done; software-platform local loop |
+| P3 | In progress | SDK release assets done; software-platform local loop done; published consumer CI pending |
 | P4 | Planned | Release automation, OCI image, sandboxed/parallel instance runs |
 | P5 | Done | Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5 |
 | P6 | Done | QEMU-style quick CLI + generated device trees |
@@ -61,11 +61,12 @@
 - [x] Publish the rhetsim-cli binary asset (`hetworld/rhetsim` release) and the
       SDK env asset (env definitions + build recipes + per-instance resource
       references) from `./run.sh test sdk-release`.
-- [ ] Assemble the SDK development environment in
+- [x] Assemble the SDK development environment in
       `rhetsim-software-dev-platform` (downloaded simulator, env-built
-      toolchain/sysroot, hello scenario) and publish the first scenario SDK.
-- [ ] Add consumer-side CI that downloads a released asset, builds the example
-      and boots it.
+      toolchain/sysroot, hello scenario) and package the first scenario SDK;
+      the local loop verifies the extracted bundle end to end.
+- [ ] Add consumer-side CI that downloads a released asset from GitHub, builds
+      the example and boots it (local-loop covers the asset tarball today).
 
 ## P4 — release and isolation
 
