@@ -65,7 +65,16 @@ tmux capture-pane -p -t rhetsim-canmv-k230:0.0   # Linux shell
 tmux send-keys -t rhetsim-canmv-k230:0.1 'help' Enter
 grep -a "RT-Thread shell commands" \
   workspace/instances/canmv-k230/logs/big-core-uart.log
+
+# 自动化门禁（detached 会话 + 自定义 aux log/FIFO）
+./run.sh test k230-console --no-build
 ```
+
+`k230-console` 门禁用 `RHETSIM_TMUX_SESSION` 建立独立会话、以
+`RHETSIM_TMUX_DETACH=1` 跳过 attach，传入自定义 `--aux-uart-log` 与
+`--aux-uart-input-fifo`，等待 msh、`send-keys help`，断言回显和
+`RT-Thread shell commands`，并校验默认 `logs/big-core-uart.log` 未被修改
+（启动器现在会从参数中提取自定义路径，左右窗格共用）。
 
 ## 注意
 

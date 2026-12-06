@@ -23,7 +23,7 @@ Commands:
   export <instance>            Export instance artifacts as a tarball
   clean <instance> [opts]      Remove instance build/run state
   destroy <instance>           Remove the instance workspace
-  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-image|k230-rtos|k230-official-rt|k230-media|k230-perf-device|k230-sharefs|k230-probe|k230-ai|k230-k4|k230-perf-bench|sdk-release|evidence|p1-closeout]
+  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-console|k230-image|k230-rtos|k230-official-rt|k230-media|k230-perf-device|k230-sharefs|k230-probe|k230-ai|k230-k4|k230-perf-bench|sdk-release|evidence|p1-closeout]
                                Run tests (default: smoke)
   bench [opts]                 Benchmark the Linux boot or a guest compute workload
   gc [opts]                    Garbage-collect the shared build cache
@@ -153,6 +153,13 @@ case "$cmd" in
                     exec "$ROOT/scripts/tests/k230.sh" --instance "$inst" "$@"
                 fi
                 exec "$ROOT/scripts/tests/k230.sh" "$@"
+                ;;
+            k230-console)
+                if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+                    inst="$1"; shift
+                    exec "$ROOT/scripts/tests/k230-console.sh" --instance "$inst" "$@"
+                fi
+                exec "$ROOT/scripts/tests/k230-console.sh" "$@"
                 ;;
             k230-image)
                 if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
