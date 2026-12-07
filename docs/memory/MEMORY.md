@@ -60,3 +60,5 @@
 - [Licensing and attribution](licensing.md) — Apache-2.0; OpenFunTech is the umbrella community and copyright holder, HetWorld is the development community; LICENSE/NOTICE ship in every repo and release asset
 - [Simulator review](simulator-review.md) — 2026-12-07 assessment of pinned rhet-sim 377f697: real boots/strong verification vs self-registration and component-independence gaps, silent test skips, doc drift, bus factor 1; positioning vs QEMU
 - [Docs status single source](docs-status-single-source.md) — docs/status.json renders README/roadmap/current-plan status blocks; `./run.sh status check` runs in smoke + p1-closeout and fails on stale blocks or unreviewed pin changes
+- [Component Kit naming](component-kit-naming.md) — 组件开发套件命名：正式名 RhetSim Component Kit (RCK)，日常 CK，接口 Component API，crate `rhetsim-component`；SDK 保留给软件/场景侧，禁用 Component SDK / CPK
+- [Component platform vision](component-platform-vision.md) — 2026-12-07 初心定稿 8 条：积木化/可插拔/统一接口/原生异构/功能性能切换/验证证据/可观测调试/贡献者优先；含 9 条设计原则与达成标准

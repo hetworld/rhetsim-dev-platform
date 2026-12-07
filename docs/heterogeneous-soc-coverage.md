@@ -1,0 +1,143 @@
+# 异构 SoC 建模覆盖矩阵（v0.1）
+
+> 状态：draft · 2026-12-07
+>
+> 目的：把"模拟器要成为异构 SoC 建模第一选择"拆成可验证的覆盖矩阵。
+> 每个参考拓扑是一列；每个能力是一行。任何 `✗` 是抽象缺口，任何 `◐` 是实现/扩展缺口。
+> 新增拓扑时先填一列，再决定是否改核心抽象。
+
+## 1. 参考拓扑
+
+### DC-1：x86-KVM host + PCIe DPU（内部 RISC-V SoC）
+
+```text
+Domain(host)        x86 vCPU / host DRAM / PCIe RC / IOMMU-VIOT
+  ExecScope         HostDriven (KVM)
+Boundary            PcieFunction: config / BAR / MSI-X / DMA / FLR
+Domain(dpu.soc)     4×RISC-V hart / local DRAM-SRAM / PLIC / CLINT / UART / virtio
+  ExecScope         Local (FreeRunning/Deterministic)
+```
+
+- 当前实现：`x86-kvm-dpu` 已跑通 virtio/inner/vdpa/sriov。
+- 现状问题：Domain/Boundary 不是一等对象；内部 SoC 单体实现在 `rhetsim-accel-dpu` 内。
+
+### DC-2：ARM server + SCP + PCIe 加速器
+
+```text
+Domain(ap)          ARM clusters / GIC / SMMU / PCIe RC
+  ExecScope         HostDriven 或 Deterministic
+Domain(scp)         小核 + SCP-firmware + SRAM（always-on）
+  ExecScope         FreeRunning / Local
+Boundary            Channel: MHU doorbell + shared SRAM + SCMI
+Boundary            PowerControl: AP power/clock/reset domains
+Boundary            PcieFunction: GPU/NPU/DPU + SMMU/ATS/PRI/SR-IOV
+```
+
+- 当前实现：ARM CPU 解释器、GICv3 存在；没有 SCP/SCMI/MHU/SMMU/ATS。
+- 关键缺口：管理域、PowerControl、TranslationDomain、IRQ domain（ITS/vGIC）。
+
+### DC-3：Host + CXL 内存/加速器
+
+```text
+Domain(host)        CPU + PCIe/CXL host bridge
+Domain(cxl.mem)     CXL-attached memory / HDM decoder
+Domain(cxl.device)  CXL accelerator
+Boundary            CxlBoundary: CXL.io / CXL.mem / CXL.cache
+Domain              CoherencyDomain: home agent / snoop
+```
+
+- 当前实现：无 CXL；cache 仅有占位。
+- 关键缺口：CxlBoundary、CoherencyDomain、HDM/decode、IDE/TSP。
+
+### EM-1：K230（Linux 小核 + RT-Smart 大核 + KPU/AI2D）
+
+```text
+Domain(soc)         AXI/APB interconnect / SRAM / PLIC / CLINT / peripherals
+Domain(little)      C908 small core + Linux
+  ExecScope         Deterministic
+Domain(big)         C908-V big core + RT-Smart
+  ExecScope         Local / FreeRunning
+Components          KPU / AI2D / CSI / ISP / VSE / DSI / IPCM
+Boundary            Channel: IPCM / shared memory / mailbox
+Boundary            IrqRoute: PLIC / per-core local view
+Boundary            PowerControl: SYSCTL / PLL / hardlock
+```
+
+- 当前实现：K1–K4、K8 已跑通；IPCM、媒体链、AI 流水线、双控制台、电源/PLL 模型存在。
+- 现状问题：Domain/Boundary 未形式化；平台单元在 CLI 中手工装配。
+
+### EM-2：MCU + NPU（嵌入式异构；VisionFive2 是其单 ISA 子集）
+
+```text
+Domain(mcu)         Cortex-M/R 或 RISC-V MCU + NVIC/PLIC + SRAM
+  ExecScope         Deterministic（BareMetal/RTOS 由 CPU 后端承载）
+Domain(soc)         AXI/NoC / peripherals / shared SRAM
+Component(npu)      NPU: MMIO / IRQ / DMA
+Boundary            Channel: mailbox / shared SRAM
+Boundary            Fabric: AXI/NoC window + QoS
+Boundary            Translation: MPU/MMU
+Boundary            PowerControl: PMU / retention / wake
+```
+
+- 当前实现：NPU 模型（functional + analytical）存在；MCU/bare-metal/NoC 未建。
+- 关键缺口：Fabric/NoC、MPU、always-on 管理域、嵌入式 boot。
+
+## 2. 能力覆盖矩阵
+
+图例：
+
+- `R` = 该拓扑需要；`O` = 可选/未来；`–` = 不适用
+- `✅` = 当前抽象 + 实现覆盖；`◐` = 部分/需扩展；`✗` = 缺失
+
+| 能力 | 核心抽象 | DC-1 x86+DPU | DC-2 ARM+SCP | DC-3 CXL | EM-1 K230 | EM-2 MCU+NPU |
+|---|---|---|---|---|---|---|
+| 多 ISA / 多执行域 | Domain + ExecutionScope | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
+| 多 OS / 裸机 / RTOS | CPU backend + BootSequencer | R ✅ | R ◐ | R ◐ | R ✅ | R ✗ |
+| 管理 / 常驻域 | PowerControl + always-on | O ◐ | R ✗ | O – | R ◐ | R ◐ |
+| 加速器 + 本地 SoC | Component + Container | R ✅ | R ◐ | R ✗ | R ✅ | R ◐ |
+| 宿主可见设备边界 | PcieFunction / CxlBoundary | R ✅ | R ✅ | R ✗ | – | – |
+| Fabric / Interconnect / NoC | FabricBoundary | R ◐ | R ◐ | R ✗ | R ◐ | R ◐ |
+| 地址翻译 | TranslationDomain | R ✅ | R ◐ | R ◐ | R ◐ | R ◐ |
+| 一致性 | CoherencyDomain | R ◐ | R ◐ | R ✗ | R ◐ | R ◐ |
+| 中断域 | IrqDomain | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
+| 跨域通道 | ChannelBoundary | R ◐ | R ◐ | R ◐ | R ✅ | R ◐ |
+| DMA | DmaPort | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
+| 电源 / 时钟 / 复位 | PowerControl + Clock/Reset 域 | R ◐ | R ✗ | R ◐ | R ✅ | R ◐ |
+| 安全 / 信任域 | SecurityDomain | R ◐ | R ✗ | R ✗ | R ◐ | R ◐ |
+| 启动时序 | BootSequencer | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
+| 时序 / QoS / 保真 | Boundary QoS + ModelDesc | R ◐ | R ◐ | R ✗ | R ✅ | R ◐ |
+| 确定性 / replay | Timeline + Coordinator | R ◐ | R ◐ | R ◐ | R ✅ | R ◐ |
+| 可观测性 / checker / evidence | Checker + trace + metrics | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
+| 多实例 / 参数化 | Domain-scoped registry | R ✅ | R ✅ | R ✅ | R ✅ | R ✅ |
+
+## 3. 缺口与优先级
+
+| 优先级 | 缺口 | 影响拓扑 | 需要的抽象 |
+|---|---|---|---|
+| P0 | Domain / ExecutionScope / Boundary 不是一等对象 | 全部 | 核心契约冻结 |
+| P0 | 通用 Fabric / Interconnect | DC-1/2/3、EM-1/2 | FabricBoundary：窗口、协议、QoS、firewall |
+| P1 | TranslationDomain（SMMU/MPU/ATS/PRI） | DC-2/3、EM-1/2 | 一等翻译域，不再每设备 ad hoc |
+| P1 | ChannelBoundary + PowerControl（SCP/BMC） | DC-2、EM-1/2 | MHU/共享 SRAM/SCMI 模式 + 电源状态机 |
+| P1 | BootSequencer 多域 | 全部 | 多核/多域启动、reset 顺序、wake |
+| P1 | IRQ domain（ITS/vGIC） | DC-2/3 | MSI/ITS/虚拟中断/remap |
+| P1 | SecurityDomain | DC-2/3、EM-1/2 | TrustZone/secure boot/firewall |
+| P2 | CoherencyDomain | DC-2/3、EM-1/2 | ACE/CHI/CXL.cache |
+| P2 | QoS / 时序 Boundary | 全部 | 带宽/延迟/队列/仲裁 |
+| P2 | CxlBoundary / Chiplet | DC-3 | CXL.io/mem/cache、die-to-die |
+| P2 | Always-on / retention / wake 细化 | DC-2、EM-1/2 | PowerDomain 层次 |
+| P3 | Automotive（lockstep、safety island、deadline） | 未来 | SafetyDomain + 实时 ExecutionScope |
+
+## 4. 设计结论
+
+1. **核心骨架方向正确**：Domain + ExecutionScope + Boundary + Component 能表达全部 5 个拓扑的"域/边界/执行"结构；约 2/3 的能力已有位置。
+2. **缺口集中在横切面**：Fabric、Translation、Coherency、Security、Power、Boot——不是"再补几个设备模型"能解决的。
+3. **数据中心和嵌入式共享大部分能力**：差别在 profile（PCIe/CXL/SMMU/CHI vs AXI/NoC/MPU/mailbox），不是两套核心。
+4. **先冻结核心契约，再补横切能力**：P0 是 Domain/ExecutionScope/Boundary；P1 是 Fabric/Translation/Channel+Power；P2 才是 Coherency/Security/CXL。
+5. **新增拓扑先用矩阵评估**：任何 `✗` 先问"是缺 capability 还是缺模型"，避免把场景特例塞进核心。
+
+## 5. 后续
+
+1. 确认 5 个拓扑与矩阵状态。
+2. 冻结 Domain / ExecutionScope / Boundary 的第一版契约。
+3. 为 P0/P1 缺口各写一页设计（Fabric、Translation、Channel+Power）。
+4. 用 DC-1 和 EM-1 作为第一批 conformance 拓扑；DC-2/3、EM-2 作为第二批。
