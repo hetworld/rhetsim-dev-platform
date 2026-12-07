@@ -56,5 +56,27 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
 文档与示例先展示 L0/L1 简单形式，再给 L2 高级用法。新增格式能力时先问：
 "普通用户需要写吗？" 不需要就默认推导 + 可覆盖。
 
+## F1.1 实现状态（2026-12-07）
+
+- L0 作者 manifest 保持 `units/buses/boot`；v2 `ExpandedManifest` 可手写为
+  独立输入（`schema_version = 2` + `[[domains]]`），loader 自动识别。
+- 域树规则：根 id 固定 `"root"`；非根域 id 为单段，`parent` 指向已存在域；
+  路径由 `parent.child(id)` 组成；声明顺序不限，canonical 顺序为 root first、
+  父先于子。域内 unit/bus id 唯一；所有引用必须本地解析，跨域引用报错并
+  提示走 Boundary。
+- `execution` 支持 `inherit` / `local = "<mode>"` / `passive`；沿 parent 链
+  解析有效绑定；singleton 按域检查；Passive 域拒绝可执行 unit。
+- CLI：`--list-domains` 打印域树；`--print-expanded` 输出 canonical v2；
+  `--flatten` 只接受单域；单域 v2 可启动，多域 boot 明确报错并保留给
+  F1.2/F1.3。
+- 当前限制：ExecutionScope 运行时、Boundary 运行时、PowerControl、
+  Domain 电源/clock/reset 生命周期、L1 composite 子域展开尚未实现。
+
+**Why:** F1.1 先把“域树 + 多域 realize + 内省”做成正式接口，避免在
+Domain/Boundary 语义稳定前批量改写组件。
+
+**How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；跨域通信在
+Boundary 运行时落地前不要通过 bus 引用绕过校验。
+
 相关：[[component-platform-vision]]、[[simulator-review]]、
 [[component-kit-naming]]、[[dev-platform-layout]]。
