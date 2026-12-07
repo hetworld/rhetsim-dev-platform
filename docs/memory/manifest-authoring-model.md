@@ -93,23 +93,38 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
   `--list-boundaries` 显示声明和解析后的默认 view/bus/window。
 - F1.5 只在通用平台路径实例化 boundary；boot 路径遇到 boundary 声明会在
   读取固件/内核/DTB/initrd 之前报错，等 active 子域 boot 再接入。
-- 当前限制：boot 路径 boundary 接线、active 子域 Linux boot、DmaPort、
-  PowerControl/PowerManager、PcieFunction、跨 scope Event/Handshake 与
-  Boundary Timeline 事件、Domain 电源/clock/reset 生命周期、per-scope
-  独立时钟、step、L1 composite 子域展开尚未实现；子域没有独立 boot 资产，
-  也不能被 root 直接访问。
+- F1.6 起 expanded v2 可声明 `always_on` 与 `[[power_grants]]`（boundary、
+  side、target、actions）。Platform 的 PowerManager 独占 Domain 电源状态
+  `Off/On/Suspended/Resetting/Transitioning/Error`；`always_on` 目标禁止
+  `off`，未授权请求返回 Denied，控制图必须无环。电源状态映射到
+  ExecutionScope：On→Running、Suspended→Paused、Off/Resetting→Stopped；
+  Off 后 On 通过 scope restart 完成。Channel 的 capability 增加
+  `power_control`，请求经 `Platform::request_power(boundary, side, target,
+  action)` 提交；`--list-power` 显示 always_on、初始 scope 与 grants。
+- F1.6 的电源转换要求每域独立主 scope；inherit 共享 scope 的域返回
+  NotSupported；组件本地 scope 随域一起切换。host `set_power` 可绕过
+  grant，但仍受 always_on/状态检查。
+- 当前限制：boot 路径 boundary/PowerManager 接线、active 子域 Linux boot、
+  DmaPort、真实 SCP/MHU/SCMI、guest 发起的电源请求、Scheduler 运行期
+  电源切换、FLR/子域级联 reset、Off 期间 MMIO/IRQ/DMA 丢弃、
+  PowerDomain 细分、PcieFunction、跨 scope Event/Handshake 与 Boundary
+  Timeline 事件、per-scope 独立时钟、step、L1 composite 子域展开尚未实现；
+  子域没有独立 boot 资产，也不能被 root 直接访问。
 
 **Why:** F1.1 先把“域树 + 多域 realize + 内省”做成正式接口；F1.2 让单域
 boot 只依赖域视图和预检；F1.3 接通 passive 子域的 realize 管线；F1.4 在通用
 平台路径上实现 scope 分配/生命周期/按 scope 调度；F1.5 把“跨域只能通过
-Boundary”落成可运行的 Channel（窗口、共享状态、IRQ、reset），同时明确
-Linux boot 仍只执行 root。
+Boundary”落成可运行的 Channel（窗口、共享状态、IRQ、reset）；F1.6 补上
+Domain 电源状态、always_on、PowerGrant 授权和 scope 映射，同时明确 boot
+仍只执行 root。
 
-**How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；跨域 MMIO/IRQ
-用显式 `[[boundaries]]`，不要通过 bus 引用绕过校验；通用平台路径可实例化
-Channel，Linux boot 仍只执行 root，子域执行/通信要等 boot boundary 接线与
-每域 boot 资产；不要假设 F1.4 的 pause 会冻结局部时钟，也不要依赖
-Event/Handshake 或 Boundary Timeline 事件。
+**How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；跨域
+MMIO/IRQ 用显式 `[[boundaries]]`，电源授权用最小权限的
+`[[power_grants]]`，不要通过 bus 引用绕过校验；通用平台路径可实例化
+Channel/PowerManager，Linux boot 仍只执行 root，子域执行/通信要等 boot
+boundary 接线与每域 boot 资产；per-domain 电源拓扑使用独立 Local/Passive
+域；不要假设 F1.4 的 pause 会冻结局部时钟，也不要依赖 Event/Handshake、
+Boundary Timeline 事件或运行期 Scheduler 电源切换。
 
 相关：[[component-platform-vision]]、[[simulator-review]]、
 [[component-kit-naming]]、[[dev-platform-layout]]。
