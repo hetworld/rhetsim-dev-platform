@@ -1,0 +1,45 @@
+---
+name: architecture-work-plan
+description: 2026-12-07 架构工作计划：从增加设备转向搭建平台，A0 契约完成，A1 组件对象模型/A2 域边界运行时/A3 CK API 为 P0
+metadata:
+  type: project
+---
+
+# 架构工作计划（2026-12-07）
+
+**方向调整：** 当前阶段不是增加设备模型，而是搭建架构。设备模型冻结为
+迁移/conformance 参考组件，直到 A1–A3 完成。
+
+阶段（详见 `docs/architecture-work-plan.md`）：
+
+- **A0（完成）**：8 条初心、覆盖矩阵、Domain/ExecutionScope/Boundary v1
+  契约、Manifest 双层作者模型。
+- **A1（P0）**：Component/ComponentClass、自注册、域内 scoped registry、
+  强类型配置、execution 绑定、Manifest 展开（作者面→运行时）。
+  验收：新增 UART 只加 crate，不改核心/CLI；扁平 manifest 兼容；多实例。
+- **A2（P0）**：Domain/ExecutionScope/Boundary 运行时、PcieFunction/Channel
+  参考边界、PowerControl/PowerManager、Composite 子域。
+  验收：DC-1（x86+DPU）与 EM-1（K230）可表达；双域 mailbox；电源控制；
+  域隔离。
+- **A3（P0）**：CK/Component API、注册宏、类型化配置、RegisterBank、
+  资源句柄、conformance harness、模板、依赖 CI。
+  验收：外部作者一个 crate + manifest，不改核心/CLI，conformance 通过。
+- **A4（P1）**：ModelDesc/guarantees、功能-性能模型族、TimingModel 接入、
+  交叉校验。
+- **A5（P1）**：Fabric/Translation/IRQ domain/BootSequencer/Security/
+  Clock-Reset-Power 横切能力。
+- **A6（P1）**：组件 conformance、多实例、覆盖矩阵 gate、Domain 树内省、
+  metrics/PMU/RAS、确定性 replay/证据。
+- **A7（P2）**：组件分发/注册表、外部模拟器 Domain（QEMU/SystemC/RTL）、
+  CXL/chiplet、动态插件 ABI；Automotive 为 P3。
+
+**Why:** 模拟器已经能跑真实异构原型，但组合/注册/执行域/边界/验证仍是
+ad-hoc；继续加设备只会放大特例。先把平台骨架和贡献者接口做出来，后续
+设备与拓扑才有稳定挂载点。
+
+**How to apply:** 以 `docs/architecture-work-plan.md` 为执行计划；P0 是
+A1/A2/A3，A1 与 A2 可部分并行，A3 在 A1 后；设备工作只做迁移和
+conformance，不新增功能。
+
+相关：[[component-platform-vision]]、[[manifest-authoring-model]]、
+[[simulator-review]]、[[component-kit-naming]]。

@@ -62,3 +62,5 @@
 - [Docs status single source](docs-status-single-source.md) — docs/status.json renders README/roadmap/current-plan status blocks; `./run.sh status check` runs in smoke + p1-closeout and fails on stale blocks or unreviewed pin changes
 - [Component Kit naming](component-kit-naming.md) — 组件开发套件命名：正式名 RhetSim Component Kit (RCK)，日常 CK，接口 Component API，crate `rhetsim-component`；SDK 保留给软件/场景侧，禁用 Component SDK / CPK
 - [Component platform vision](component-platform-vision.md) — 2026-12-07 初心定稿 8 条：积木化/可插拔/统一接口/原生异构/功能性能切换/验证证据/可观测调试/贡献者优先；含 9 条设计原则与达成标准
+- [Manifest authoring model](manifest-authoring-model.md) — 双层 Manifest：作者面 units/buses/channels/attach 保持简单，Realizer 展开为 domains/boundaries/scopes；Domain 是推导概念，不是用户必填项
+- [Architecture work plan](architecture-work-plan.md) — 2026-12-07 从增加设备转向搭建架构：A0 契约完成，A1 组件对象模型/自注册、A2 域与边界运行时、A3 CK API 为 P0；A4 模型族、A5 横切能力、A6 验证门禁、A7 生态

@@ -12,6 +12,11 @@
 > This file is the execution queue; the detailed backlog lives in
 > [[simulator-platform-roadmap]].
 
+> **2026-12-07 方向调整：** 从"增加设备"转向"搭建架构"。设备模型冻结为
+> 迁移/conformance 参考组件。执行计划见 `docs/architecture-work-plan.md`；
+> 当前队列：A1 组件对象模型/自注册/Manifest 展开、A2 Domain/ExecutionScope/
+> Boundary 运行时、A3 CK/Component API + conformance（P0）。
+
 > 2026-12-04 update: released `v0.2.0` — rhetsim `16e0f4a`, platform `6faaabf`.
 > Validated: `riscv-virt`, `x86-kvm-dpu` (virtio/inner/vdpa), workspace tests,
 > x86 smoke, boot matrix, SMP; `riscv-virt-advanced` platform and distro boot

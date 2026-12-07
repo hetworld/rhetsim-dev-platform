@@ -93,4 +93,5 @@ trait 只是底层契约；没有 SDK 的 trait 不算统一接口。
 
 - 覆盖矩阵回答"还缺哪些能力"；
 - Domain/ExecutionScope/Boundary 契约回答"核心怎么组合"；
+- 架构工作计划（`docs/architecture-work-plan.md`）回答"先做什么、怎么验收"；
 - 本文件回答"为什么做、什么算做成"。

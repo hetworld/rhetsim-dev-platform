@@ -1,0 +1,224 @@
+# 架构工作计划（2026-12-07）
+
+> **方向调整：从"增加设备"转向"搭建架构"。**
+>
+> 依据：`docs/vision.md`（8 条初心）、`docs/heterogeneous-soc-coverage.md`
+> （覆盖矩阵）、`docs/domain-execution-boundary-contract.md`（核心契约）、
+> `docs/memory/manifest-authoring-model.md`（作者面/展开面）。
+>
+> 在 A1–A3 完成前，**不新增设备功能**；现有设备模型只作为迁移和
+> conformance 的参考组件。
+
+## 0. 目标
+
+把"能跑异构原型的模拟器"变成"可组合、可验证、可贡献的异构 SoC 平台"：
+
+- 组件积木化、可插拔、统一 Component API；
+- Domain/ExecutionScope/Boundary 契约落地；
+- 功能/性能模型无缝切换；
+- 验证/证据、可观测/调试、贡献者优先成为默认能力。
+
+## 1. 阶段总览
+
+| 阶段 | 主题 | 规模 | 状态 |
+|---|---|---|---|
+| **A0** | 契约与基线 | S | 已完成 |
+| **A1** | 组件对象模型 + 自注册 + Manifest 展开 | L | 下一步 |
+| **A2** | Domain / ExecutionScope / Boundary 运行时 | L | 待启动 |
+| **A3** | CK / Component API + conformance | L | 待启动 |
+| **A4** | ModelDesc / 功能-性能模型族 | M | 待启动 |
+| **A5** | 异构横切能力（Fabric/Translation/Power/IRQ/Security/Boot） | L | 待启动 |
+| **A6** | 验证/可观测/证据门禁 | M | 待启动 |
+| **A7** | 生态与互操作（组件分发、外部模拟器 Domain、CXL/chiplet） | M/L | 后续 |
+
+## 2. 阶段详情
+
+### A0 — 契约与基线（已完成）
+
+- 8 条初心 + 9 条设计原则（`docs/vision.md`）。
+- 5 参考拓扑覆盖矩阵（`docs/heterogeneous-soc-coverage.md`）。
+- Domain/ExecutionScope/Boundary v1 契约
+  （`docs/domain-execution-boundary-contract.md`）。
+- Manifest 作者面/展开面双层模型（`docs/memory/manifest-authoring-model.md`）。
+- 验收：文档冻结；核心不变量、所有权、生命周期、确定性语义不再改。
+
+### A1 — 组件对象模型 + 自注册 + Manifest 展开
+
+**目标：** 把"trait + 中央注册表"变成"Component/ComponentClass + 自注册
++ 域内 scoped registry"。
+
+交付：
+
+- `Component` / `ComponentClass`：kind、category、roles、models、schema、
+  factory、singleton。
+- 自注册（inventory/linkme 或等价机制）；移除 CLI 中央 kind 列表和
+  `create_unit` 大 `match`。
+- 域内 scoped `UnitRegistry`；层次化 ID；多实例；`singleton` 声明。
+- 强类型配置/schema 校验；`UnitBuildCtx` 提供 typed config。
+- Execution 绑定：`inherit`（默认）/ `local` / `passive`；Realizer 绑 scope。
+- Manifest 双层：作者 manifest → 展开 manifest；v1 扁平自动包成根 Domain；
+  `--print-expanded`。
+- 迁移参考组件：UART、NPU、一个 memory kind。
+
+**验收：**
+
+- 新增一个 UART 变体：只加一个 crate，不改核心/CLI，能实例化。
+- 现有扁平 manifest 照常启动；`--print-expanded` 显示根 Domain。
+- 同一 kind 两个实例互不影响（多实例 conformance）。
+
+### A2 — Domain / ExecutionScope / Boundary 运行时
+
+**目标：** 按 v1 契约实现域、执行域、边界。
+
+交付：
+
+- Domain 树：命名、地址、IRQ、clock ref、reset、生命周期、子域。
+- ExecutionScope：Deterministic / HostDriven / FreeRunning / Passive；
+  一个 scope 驱动多个 Domain；默认 inherit。
+- Boundary 运行时：恰好两侧、view、shared state、capability
+  （AddressWindow / IrqRoute / DmaPort / Sync）。
+- 参考实现：`PcieFunction` boundary、`Channel` boundary。
+- PowerControl / PowerManager：电源状态机、always-on、授权、FLR。
+- Composite/Container：子域、realize/reset/power 顺序。
+- 迁移 DC-1：把 DPU 内层 SoC 包成 child Domain（先用 adapter，不重写内部）。
+
+**验收：**
+
+- DC-1（x86+DPU）和 EM-1（K230）能用契约表达并启动。
+- 双域 mailbox：双向 IRQ、共享状态、reset 后无残留。
+- PowerControl：AP off/on；越权 `Denied`；always-on 不可断电。
+- 域隔离：无跨域直接句柄；越界被 checker 拒绝。
+- 现有平台走兼容路径启动。
+
+### A3 — CK / Component API + conformance
+
+**目标：** 贡献者只读 Component API 就能写组件。
+
+交付：
+
+- `rhetsim-component` façade + `register_component!` 等宏。
+- 强类型配置 derive + schema。
+- `RegisterBank` / `regs!` + MMIO 分发。
+- 资源句柄：IrqOutput、DmaClient、Clock、Trace。
+- 生命周期钩子、错误模型、文档、模板。
+- `rhetsim-component-test` conformance harness：realize、MMIO、IRQ、DMA、
+  reset、fidelity 切换、错误路径、多实例。
+- 依赖规则：组件只依赖 CK；CI 强制。
+
+**验收：**
+
+- 外部作者照模板写一个 timer/UART：一个 crate + 一段 manifest，
+  不改核心/CLI，conformance 通过。
+- 参考组件 UART/PLIC/NPU 迁到 CK。
+
+### A4 — ModelDesc / 功能-性能模型族
+
+**目标：** 功能/性能无缝切换，且"保证"显式。
+
+交付：
+
+- `ModelDesc`：level、name、guarantees、metrics、factory；ComponentClass 声明。
+- 统一 `model` 字符串与 `fidelity`；删除并行轴（保留 deprecated alias）。
+- per-fidelity 工厂/model family 注册。
+- `TimingModel`/SyncBus 生产接入；迁移 K230 KPU/AI2D perf、NPU/GPGPU/DRAM。
+- 统一 metrics 契约；功能/性能交叉校验。
+
+**验收：**
+
+- 同一组件只改 fidelity 切换 functional/performance；
+  MMIO/IRQ/软件栈不变；结果可交叉校验（计数/延迟/guarantees）。
+- K230 perf 不再依赖 CLI 私有 poll loop（或至少由框架驱动）。
+
+### A5 — 异构横切能力
+
+**目标：** 补覆盖矩阵 P1 缺口。
+
+交付：
+
+- Fabric/Interconnect boundary：窗口、协议、QoS、firewall；Fabric Domain。
+- TranslationDomain：IOMMU/SMMU/MPU/ATS/PRI 一等公民。
+- IRQ domain：GIC ITS/vGIC/MSI remap。
+- BootSequencer：多域启动、SCP 先启动、release AP。
+- SecurityDomain / secure channel（TrustZone；CCA 预留）。
+- Clock/Reset/PowerDomain 层次。
+
+**验收：**
+
+- DC-2（ARM server + SCP + PCIe 加速器）可表达：SCP/AP channel + power、
+  SMMU、ITS、boot。
+- EM-2（MCU+NPU）可表达：NoC/MPU/mailbox。
+- 覆盖矩阵 P1 `✗` 消除或列入计划。
+
+### A6 — 验证 / 可观测 / 证据门禁
+
+**目标：** 把"验证与证据、可观测与调试"变成默认能力。
+
+交付：
+
+- 组件 conformance gate；多实例 gate；覆盖矩阵 gate。
+- Domain 树内省（`--list-domains --tree`）；逐组件 metrics；
+  跨域因果 trace；PMU/RAS；错误注入。
+- 确定性 replay/evidence：canonical digest、证据报告。
+- CI/closeout 集成。
+
+**验收：**
+
+- 新增 gate 进入 CI 和 closeout。
+- 覆盖矩阵 P0 无 `✗`；P1 有明确计划。
+- 每次运行有 digest/证据。
+
+### A7 — 生态与互操作（后续）
+
+- 组件包/注册表、模板、贡献 CI。
+- 外部模拟器 Domain（QEMU/SystemC/RTL）通过 Boundary 接入。
+- CXL/Chiplet boundary；动态插件 ABI（可选）。
+- Automotive（lockstep/safety/deadline）暂列 P3。
+
+## 3. 优先级与依赖
+
+```text
+A0 ── A1 ── A2 ── A3 ── A4
+        │      │      │
+        │      └──────┴── A5
+        │             │
+        └─────────────┴── A6
+A7 依赖 A3/A5
+```
+
+- **P0（必须先行）**：A1、A2、A3。
+- **P1**：A4、A5、A6。
+- **P2**：A7。
+- **P3**：Automotive。
+
+A1 与 A2 可部分并行；A3 在 A1 后启动；A4/A5 依赖 A2 的边界/域；
+A6 依赖 A3 的 conformance。
+
+## 4. 验收与度量
+
+- 新增组件：一个 crate + manifest，不改核心/CLI，conformance 通过。
+- 新增拓扑：只写 manifest/边界，不改设备代码。
+- 功能/性能切换：只改 fidelity，MMIO/IRQ/软件栈不变，可交叉校验。
+- 双域：不同 ISA/OS/时间模式，只通过 Boundary；越界被拒绝。
+- 覆盖矩阵：P0 无 `✗`；P1 有计划。
+- 每次运行：确定性 digest + 证据。
+- 外部工具：能作为 Domain 接入（A7）。
+
+## 5. 风险与对策
+
+| 风险 | 对策 |
+|---|---|
+| 大重写破坏现有启动/JIT/KVM/MTTCG | 增量 adapter；Domain 作为 facade；保留执行后端 |
+| 强制 KVM/MTTCG/inner 线程进 scope | Scope 模式化；Domain 不承担执行；协调器排序 |
+| CK API 设计脱离实际 | 先迁 UART/NPU；外部作者 trial；conformance 先行 |
+| 组件依赖失控 | 依赖规则 + CI；组件只依赖 CK |
+| 覆盖广度拖垮进度 | 先 DC-1/EM-1；A5 按覆盖矩阵 P1 排序 |
+| bus factor | ADR/契约/文档；参考组件与模板 |
+| 推导/默认值变魔法 | `--print-expanded`；preset 文档化；可覆盖 |
+
+## 6. 立即启动
+
+1. **A1**：`Component`/`ComponentClass` + 自注册 + scoped registry +
+   Manifest 展开；先迁 UART + NPU。
+2. **A2**（并行）：Domain/ExecutionScope 运行时 + PcieFunction/Channel
+   参考边界；把 DPU 内层 SoC 包成 child Domain。
+3. **A3**（A1 后）：CK façade + conformance harness；完成外部作者 trial。
