@@ -56,7 +56,7 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
 文档与示例先展示 L0/L1 简单形式，再给 L2 高级用法。新增格式能力时先问：
 "普通用户需要写吗？" 不需要就默认推导 + 可覆盖。
 
-## F1.1 实现状态（2026-12-07）
+## F1.1 / F1.2 实现状态（2026-12-07）
 
 - L0 作者 manifest 保持 `units/buses/boot`；v2 `ExpandedManifest` 可手写为
   独立输入（`schema_version = 2` + `[[domains]]`），loader 自动识别。
@@ -67,16 +67,22 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
 - `execution` 支持 `inherit` / `local = "<mode>"` / `passive`；沿 parent 链
   解析有效绑定；singleton 按域检查；Passive 域拒绝可执行 unit。
 - CLI：`--list-domains` 打印域树；`--print-expanded` 输出 canonical v2；
-  `--flatten` 只接受单域；单域 v2 可启动，多域 boot 明确报错并保留给
-  F1.2/F1.3。
+  `--flatten` 只接受单域；多域 boot 明确报错并保留给 F1.3。
+- F1.2 起 boot 直接消费 `DomainView`（所选域的 units/buses），不再合成扁平
+  Manifest；预检在读取固件/内核/DTB/initrd 之前检查单域和
+  DRAM/CLINT/PLIC/CPU 必需单元。
+- boot 现在按 Expander 语义工作：作者清单的 `count` 会展开为 `id[i]`，
+  非空 `templates`/`sub_units` 会被拒绝（之前 boot 忽略这些字段）；关键固定
+  id（如 `uart0`/`uart3`）不要与 `count` 混用。
 - 当前限制：ExecutionScope 运行时、Boundary 运行时、PowerControl、
   Domain 电源/clock/reset 生命周期、L1 composite 子域展开尚未实现。
 
-**Why:** F1.1 先把“域树 + 多域 realize + 内省”做成正式接口，避免在
-Domain/Boundary 语义稳定前批量改写组件。
+**Why:** F1.1 先把“域树 + 多域 realize + 内省”做成正式接口；F1.2 让单域
+boot 也只依赖域视图和预检，避免 Domain/Boundary 语义稳定前批量改写组件。
 
 **How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；跨域通信在
-Boundary 运行时落地前不要通过 bus 引用绕过校验。
+Boundary 运行时落地前不要通过 bus 引用绕过校验；boot 关键固定 id 不要使用
+`count`。
 
 相关：[[component-platform-vision]]、[[simulator-review]]、
 [[component-kit-naming]]、[[dev-platform-layout]]。
