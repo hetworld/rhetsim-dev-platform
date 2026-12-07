@@ -56,7 +56,7 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
 文档与示例先展示 L0/L1 简单形式，再给 L2 高级用法。新增格式能力时先问：
 "普通用户需要写吗？" 不需要就默认推导 + 可覆盖。
 
-## F1.1 / F1.2 / F1.3 实现状态（2026-12-07）
+## F1.1–F1.4 实现状态（2026-12-08）
 
 - L0 作者 manifest 保持 `units/buses/boot`；v2 `ExpandedManifest` 可手写为
   独立输入（`schema_version = 2` + `[[domains]]`），loader 自动识别。
@@ -66,28 +66,37 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
   提示走 Boundary。
 - `execution` 支持 `inherit` / `local = "<mode>"` / `passive`；沿 parent 链
   解析有效绑定；singleton 按域检查；Passive 域拒绝可执行 unit。
-- CLI：`--list-domains` 打印域树及 `boot=root|passive|active(F1.4)`；
-  `--print-expanded` 输出 canonical v2；`--flatten` 只接受单域。
+- CLI：`--list-domains` 打印域树、boot 角色与 scope；`--list-scopes` 打印
+  分配表；`--print-expanded` 输出 canonical v2；`--flatten` 只接受单域。
 - F1.2 起 boot 直接消费 `DomainView`（所选域的 units/buses），不再合成扁平
   Manifest；预检在读取固件/内核/DTB/initrd 之前检查单域和
   DRAM/CLINT/PLIC/CPU 必需单元。
 - F1.3 起多域 boot 允许 root + 有效绑定为 `passive` 的子域：子域由 Realizer
   单独 realize 并隔离持有，不执行、不与 root 通信；active 子域在读取资产前
-  报 `ExecutionScope (F1.4)`。Passive 子域含可执行 unit 会被拒绝。
+  报错。Passive 子域含可执行 unit 会被拒绝。
+- F1.4 起 Platform 分配 `ExecutionScope`：root `inherit` 默认 Deterministic，
+  `local` 新建 scope，`inherit` 共享父 scope，`passive` 无 scope；域和 unit 的
+  `ResolvedExecution.scope/mode` 被填充。通用平台路径按 scope 分组 units 和
+  sync buses，一个 Scheduler 按 scope 门控执行；生命周期支持
+  create/start/pause/resume/stop。
+- F1.4 的 pause 是“执行暂停、共享虚拟时钟继续”：Paused scope 的 unit 不执行，
+  但其 SyncBus 仍随全局时间推进。HostDriven/FreeRunning scope 在通用路径上
+  以确定性虚拟时间 best-effort 执行并产生 warning。
 - boot 现在按 Expander 语义工作：作者清单的 `count` 会展开为 `id[i]`，
   非空 `templates`/`sub_units` 会被拒绝（之前 boot 忽略这些字段）；关键固定
   id（如 `uart0`/`uart3`）不要与 `count` 混用。
-- 当前限制：ExecutionScope 运行时、Boundary 运行时、PowerControl、
-  Domain 电源/clock/reset 生命周期、L1 composite 子域展开尚未实现；子域
-  没有独立 boot 资产，也不能被 root 访问。
+- 当前限制：active 子域 Linux boot、Boundary 运行时、PowerControl、
+  Domain 电源/clock/reset 生命周期、per-scope 独立时钟、step、L1 composite
+  子域展开尚未实现；子域没有独立 boot 资产，也不能被 root 访问。
 
 **Why:** F1.1 先把“域树 + 多域 realize + 内省”做成正式接口；F1.2 让单域
-boot 只依赖域视图和预检；F1.3 在不引入 ExecutionScope/Boundary 的前提下
-先把 passive 子域的 realize 管线接通，避免在语义稳定前假装子域可执行。
+boot 只依赖域视图和预检；F1.3 接通 passive 子域的 realize 管线；F1.4 在通用
+平台路径上实现 scope 分配/生命周期/按 scope 调度，同时明确 Linux boot 仍
+只执行 root。
 
 **How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；boot 只执行
-root，子域需要执行/通信时必须等 F1.4 ExecutionScope 与 F1.5 Boundary；
-跨域通信不要通过 bus 引用绕过校验；boot 关键固定 id 不要使用 `count`。
+root，子域需要执行/通信时必须等 Boundary 与每域 boot 资产；跨域通信不要
+通过 bus 引用绕过校验；不要假设 F1.4 的 pause 会冻结局部时钟。
 
 相关：[[component-platform-vision]]、[[simulator-review]]、
 [[component-kit-naming]]、[[dev-platform-layout]]。
