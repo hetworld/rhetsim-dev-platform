@@ -1,10 +1,14 @@
 # Roadmap
 
+<!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
 > Current focus: full-system heterogeneous SoC validation — the `x86-kvm-dpu`
 > instance boots the M5-E2 topology (inner OpenSBI/Linux, endpoint virtio-blk,
 > virtio-iommu/VIOT and host vDPA) in one tmux session, with keyboard input to
-> the inner UART. JIT/SMP MTTCG remains an active optimization track; the SDK is
-> the next workstream.
+> the inner UART. JIT/SMP MTTCG remains an active optimization track; the SDK
+> is the next workstream.
+>
+> Platform release `v0.3.1`; pinned simulator `377f6975b54c`; status updated
+> 2026-12-07.
 
 | Phase | Status | Goal |
 |---|---|---|
@@ -17,6 +21,7 @@
 | P6 | Done | QEMU-style quick CLI + generated device trees |
 | P7 | In progress | JIT/SMP performance: tiering, fast TLB, WFI, TB cache merge, MTTCG and 4/8-hart support done; page-level invalidation attempted (not merged) |
 | P8 | Done | x86 KVM backend and heterogeneous RISC-V PCIe SoC (M5-A–E2); `x86-kvm-dpu` full-system instance |
+<!-- status:end -->
 
 ## P0 — skeleton (done)
 

@@ -90,6 +90,7 @@ run_step() {
     log "closeout $name: $status (${seconds}s, log $report_dir/$name.log)"
 }
 
+run_step status_check "$ROOT/run.sh" status check
 run_step verify_lock "$ROOT/run.sh" verify-lock
 run_step clippy cargo clippy --manifest-path "$src/Cargo.toml" \
     --workspace --all-targets -- -D warnings

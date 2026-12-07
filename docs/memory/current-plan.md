@@ -1,9 +1,17 @@
-# Current plan and progress (2026-12-01, updated 2026-12-05)
+# Current plan and progress
 
-> Status: **active** — the only execution queue. The detailed backlog lives in
-> [[simulator-platform-roadmap]] (only P0 is active; P1/P2 are backlog).
-> Last synced: 2026-12-05.
+<!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
+> **Status snapshot (generated).** Platform release `v0.3.1` · simulator
+> pinned `377f6975b54c` · updated 2026-12-07. Current focus: full-system
+> heterogeneous SoC validation.
 >
+> Source of truth: `docs/status.json`; rendered by `./run.sh status render`
+> into `README.md` and `docs/roadmap.md`.
+<!-- status:end -->
+
+> This file is the execution queue; the detailed backlog lives in
+> [[simulator-platform-roadmap]].
+
 > 2026-12-04 update: released `v0.2.0` — rhetsim `16e0f4a`, platform `6faaabf`.
 > Validated: `riscv-virt`, `x86-kvm-dpu` (virtio/inner/vdpa), workspace tests,
 > x86 smoke, boot matrix, SMP; `riscv-virt-advanced` platform and distro boot

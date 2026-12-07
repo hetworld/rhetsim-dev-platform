@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "updated": "2026-12-07",
+  "release": {
+    "tag": "v0.3.1"
+  },
+  "platform": {
+    "headline": "P0–P2 complete",
+    "summary": "The default build (simulator + OpenSBI + Linux + prebuilt rootfs), instance lifecycle, locking, release asset packaging and external-initrd boot are verified. Toolchain and rootfs rebuilds are optional maintainer tools under `tools/`. During migration an instance can still link an existing `rhet/` tree with `./run.sh build <instance> --reuse-existing`.",
+    "focus_title": "full-system heterogeneous SoC validation",
+    "focus": "The `x86-kvm-dpu` instance boots an x86 KVM host with a 4-hart RISC-V PCIe endpoint (inner OpenSBI/Linux, virtio-blk, virtio-iommu/VIOT and host vDPA). The SDK release chain is implemented; SDK assembly and scenario development live in `rhetsim-software-dev-platform`.",
+    "roadmap_focus": "full-system heterogeneous SoC validation — the `x86-kvm-dpu` instance boots the M5-E2 topology (inner OpenSBI/Linux, endpoint virtio-blk, virtio-iommu/VIOT and host vDPA) in one tmux session, with keyboard input to the inner UART. JIT/SMP MTTCG remains an active optimization track; the SDK is the next workstream."
+  },
+  "phases": [
+    {
+      "id": "P0",
+      "status": "Done",
+      "goal": "Repository skeleton, instance model, scripts, Claude assets, reuse-existing boot path"
+    },
+    {
+      "id": "P1",
+      "status": "Done",
+      "goal": "Fetch + version lock + optional toolchain/rootfs tooling"
+    },
+    {
+      "id": "P2",
+      "status": "Done",
+      "goal": "Reproducible simulator/OpenSBI/Linux build + prebuilt rootfs"
+    },
+    {
+      "id": "P3",
+      "status": "In progress",
+      "goal": "SDK release assets done; software-platform local loop done; published consumer CI pending"
+    },
+    {
+      "id": "P4",
+      "status": "In progress",
+      "goal": "OCI/devcontainer image and smoke gate done; release automation and sandboxed/parallel runs pending"
+    },
+    {
+      "id": "P5",
+      "status": "Done",
+      "goal": "Simulator CPU profiles M1–M4 + SoC / Board / Machine topology M5"
+    },
+    {
+      "id": "P6",
+      "status": "Done",
+      "goal": "QEMU-style quick CLI + generated device trees"
+    },
+    {
+      "id": "P7",
+      "status": "In progress",
+      "goal": "JIT/SMP performance: tiering, fast TLB, WFI, TB cache merge, MTTCG and 4/8-hart support done; page-level invalidation attempted (not merged)"
+    },
+    {
+      "id": "P8",
+      "status": "Done",
+      "goal": "x86 KVM backend and heterogeneous RISC-V PCIe SoC (M5-A–E2); `x86-kvm-dpu` full-system instance"
+    }
+  ],
+  "pinned": {
+    "linux": "c79441cdbdb3df1e3c7ea86ed58da15178d0e2b0",
+    "opensbi": "d0139edf3168bb63df9b2a499e9031a1a8edd65e",
+    "rhetsim": "377f6975b54c8d9821999b64de7f090081afc0f2",
+    "rhetsim-initramfs": "46a4e95637b4c40121228dd16006ce4e5a06631e"
+  }
+}

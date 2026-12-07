@@ -30,6 +30,8 @@ Commands:
   gc [opts]                    Garbage-collect the shared build cache
   pin <component> [ref]        Pin/update a component in env/versions.toml
   verify-lock                  Verify repos/ matches env/versions.toml
+  status [check|render|accept-pins]
+                               Check/regenerate README + roadmap status from docs/status.json
 
 Examples:
   ./run.sh fetch
@@ -292,6 +294,15 @@ case "$cmd" in
         ;;
     verify-lock)
         exec "$ROOT/scripts/verify-lock.sh" "$@"
+        ;;
+    status)
+        sub="${1:-check}"
+        case "$sub" in
+            check|render|accept-pins)
+                exec python3 "$ROOT/scripts/status.py" "$sub" ;;
+            *)
+                die "unknown status command: $sub (expected check|render|accept-pins)" ;;
+        esac
         ;;
     *)
         usage >&2

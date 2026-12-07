@@ -5,11 +5,12 @@ component sources, build the cross toolchain, simulator, firmware, kernel and
 initramfs, run isolated instances, and publish the rhetsim-cli and SDK env
 release assets consumed by `rhetsim-software-dev-platform`.
 
-> **Status: P0–P2 complete.** The default build (simulator + OpenSBI +
-> Linux + prebuilt rootfs), instance lifecycle, locking, release asset
-> packaging and external-initrd boot are verified. Toolchain and rootfs
-> rebuilds are optional maintainer tools under `tools/`. During migration an
-> instance can still link an existing `rhet/` tree with
+<!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
+> **Status: P0–P2 complete.** The default build (simulator + OpenSBI + Linux +
+> prebuilt rootfs), instance lifecycle, locking, release asset packaging and
+> external-initrd boot are verified. Toolchain and rootfs rebuilds are
+> optional maintainer tools under `tools/`. During migration an instance can
+> still link an existing `rhet/` tree with
 > `./run.sh build <instance> --reuse-existing`.
 >
 > **Current focus: full-system heterogeneous SoC validation.** The
@@ -17,6 +18,10 @@ release assets consumed by `rhetsim-software-dev-platform`.
 > endpoint (inner OpenSBI/Linux, virtio-blk, virtio-iommu/VIOT and host vDPA).
 > The SDK release chain is implemented; SDK assembly and scenario development
 > live in `rhetsim-software-dev-platform`.
+>
+> Platform release `v0.3.1`; pinned simulator `377f6975b54c`; status updated
+> 2026-12-07.
+<!-- status:end -->
 
 ## Layout
 
