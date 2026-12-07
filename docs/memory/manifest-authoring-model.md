@@ -85,18 +85,31 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
 - boot 现在按 Expander 语义工作：作者清单的 `count` 会展开为 `id[i]`，
   非空 `templates`/`sub_units` 会被拒绝（之前 boot 忽略这些字段）；关键固定
   id（如 `uart0`/`uart3`）不要与 `count` 混用。
-- 当前限制：active 子域 Linux boot、Boundary 运行时、PowerControl、
-  Domain 电源/clock/reset 生命周期、per-scope 独立时钟、step、L1 composite
-  子域展开尚未实现；子域没有独立 boot 资产，也不能被 root 访问。
+- F1.5 起 expanded v2 顶层可声明 `[[boundaries]]`，目前只有 `channel` kind：
+  两侧 side 各有 domain、window 与可选 `irq`/`irq_sink`；side view 由
+  Realizer 作为运行时 Unit 注入域 registry 和 MemBus（不写回
+  `manifest.domains[].units`），共享状态由 boundary 唯一拥有。Channel 提供
+  共享 data 寄存器、双向 doorbell/IRQ、ACK 与 reset 清理；
+  `--list-boundaries` 显示声明和解析后的默认 view/bus/window。
+- F1.5 只在通用平台路径实例化 boundary；boot 路径遇到 boundary 声明会在
+  读取固件/内核/DTB/initrd 之前报错，等 active 子域 boot 再接入。
+- 当前限制：boot 路径 boundary 接线、active 子域 Linux boot、DmaPort、
+  PowerControl/PowerManager、PcieFunction、跨 scope Event/Handshake 与
+  Boundary Timeline 事件、Domain 电源/clock/reset 生命周期、per-scope
+  独立时钟、step、L1 composite 子域展开尚未实现；子域没有独立 boot 资产，
+  也不能被 root 直接访问。
 
 **Why:** F1.1 先把“域树 + 多域 realize + 内省”做成正式接口；F1.2 让单域
 boot 只依赖域视图和预检；F1.3 接通 passive 子域的 realize 管线；F1.4 在通用
-平台路径上实现 scope 分配/生命周期/按 scope 调度，同时明确 Linux boot 仍
-只执行 root。
+平台路径上实现 scope 分配/生命周期/按 scope 调度；F1.5 把“跨域只能通过
+Boundary”落成可运行的 Channel（窗口、共享状态、IRQ、reset），同时明确
+Linux boot 仍只执行 root。
 
-**How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；boot 只执行
-root，子域需要执行/通信时必须等 Boundary 与每域 boot 资产；跨域通信不要
-通过 bus 引用绕过校验；不要假设 F1.4 的 pause 会冻结局部时钟。
+**How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；跨域 MMIO/IRQ
+用显式 `[[boundaries]]`，不要通过 bus 引用绕过校验；通用平台路径可实例化
+Channel，Linux boot 仍只执行 root，子域执行/通信要等 boot boundary 接线与
+每域 boot 资产；不要假设 F1.4 的 pause 会冻结局部时钟，也不要依赖
+Event/Handshake 或 Boundary Timeline 事件。
 
 相关：[[component-platform-vision]]、[[simulator-review]]、
 [[component-kit-naming]]、[[dev-platform-layout]]。
