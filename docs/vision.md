@@ -6,7 +6,19 @@
 >
 > 本文件是项目的"宪法"；其他设计文档以此为准。
 > 配套：`docs/heterogeneous-soc-coverage.md`（覆盖矩阵）、
-> `docs/domain-execution-boundary-contract.md`（Domain/ExecutionScope/Boundary 契约）。
+> `docs/domain-execution-boundary-contract.md`（Domain/ExecutionScope/Boundary 契约）、
+> `docs/ip-model.md`（组件/插件/IP 模型）。
+
+## 定位
+
+RhetSim 是**异构 SoC 虚拟原型（Virtual Prototyping）平台**：用可组合的 IP
+在芯片就绪之前跑真实软件、探索架构、产出验证证据。它与 EDA 的 RTL 仿真/
+硬件仿真互补而不是替代——指令级/功能抽象，不做门级、周期精确签核；RTL
+就绪后，同一份 IP 描述可映射到 RTL/VIP 接力。
+
+组件、插件、IP 是同一个东西的三种视角：代码对象、加载单元、交付资产。
+内置组件与外部插件没有语义差别，只有链接时刻差别（`=y` / `=m`）；加载
+只是使 IP "可被选择"，显式选择才实例化。详见 `docs/ip-model.md`。
 
 ## 初心（8 条）
 
@@ -15,10 +27,15 @@
 每个硬件块都是 Component；平台由 Manifest 声明式组合，不写装配代码。
 组合规则统一：Domain、Boundary、嵌套、多实例、版本化；Composite 也是 Component，不设特例。
 
+**组件即插件即 IP**：每个组件都是可独立编译、可配置、可验证、可分发的
+IP；内置组件与外部插件是同一种 ComponentClass，区别只有链接时刻。
+详见 `docs/ip-model.md`。
+
 ### 2. 可插拔
 
 组件可自注册、可替换、可多实例；新增组件不改模拟器核心，也不改 CLI。
 组件注册表是唯一发现入口；依赖方向受约束，组件之间不靠隐式全局状态通信。
+内置组件没有特权；加载只注册，选择才实例化。
 
 ### 3. 统一编程接口
 
@@ -91,6 +108,7 @@ trait 只是底层契约；没有 SDK 的 trait 不算统一接口。
 
 ## 与后续工作的关系
 
+- IP 模型（`docs/ip-model.md`）回答"组件如何成为插件与 IP、如何加载与选择"；
 - 覆盖矩阵回答"还缺哪些能力"；
 - Domain/ExecutionScope/Boundary 契约回答"核心怎么组合"；
 - 架构工作计划（`docs/architecture-work-plan.md`）回答"先做什么、怎么验收"；

@@ -14,8 +14,9 @@ metadata:
 
 - **A0（完成）**：8 条初心、覆盖矩阵、Domain/ExecutionScope/Boundary v1
   契约、Manifest 双层作者模型。
-- **A1（P0）**：Component/ComponentClass、自注册、域内 scoped registry、
-  强类型配置、execution 绑定、Manifest 展开（作者面→运行时）。
+- **A1（P0）**：Component/ComponentClass、自注册（静态插件加载器）、
+  域内 scoped registry、强类型配置、execution 绑定、Manifest 展开
+  （作者面→运行时）。
   验收：新增 UART 只加 crate，不改核心/CLI；扁平 manifest 兼容；多实例。
 - **A2（P0）**：Domain/ExecutionScope/Boundary 运行时、PcieFunction/Channel
   参考边界、PowerControl/PowerManager、Composite 子域。
@@ -30,8 +31,9 @@ metadata:
   Clock-Reset-Power 横切能力。
 - **A6（P1）**：组件 conformance、多实例、覆盖矩阵 gate、Domain 树内省、
   metrics/PMU/RAS、确定性 replay/证据。
-- **A7（P2）**：组件分发/注册表、外部模拟器 Domain（QEMU/SystemC/RTL）、
-  CXL/chiplet、动态插件 ABI；Automotive 为 P3。
+- **A7（P2）**：动态插件 ABI（`dlopen` + C ABI v1，加载=注册、选择=实例化）、
+  IP 包格式与分发/注册表、控制面、外部模拟器 Domain（QEMU/SystemC/RTL）、
+  CXL/chiplet；Automotive 为 P3。详见 `docs/ip-model.md`。
 
 **Why:** 模拟器已经能跑真实异构原型，但组合/注册/执行域/边界/验证仍是
 ad-hoc；继续加设备只会放大特例。先把平台骨架和贡献者接口做出来，后续

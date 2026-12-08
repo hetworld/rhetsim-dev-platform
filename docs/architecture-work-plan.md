@@ -4,6 +4,7 @@
 >
 > 依据：`docs/vision.md`（8 条初心）、`docs/heterogeneous-soc-coverage.md`
 > （覆盖矩阵）、`docs/domain-execution-boundary-contract.md`（核心契约）、
+> `docs/ip-model.md`（组件/插件/IP 模型）、
 > `docs/memory/manifest-authoring-model.md`（作者面/展开面）。
 >
 > 在 A1–A3 完成前，**不新增设备功能**；现有设备模型只作为迁移和
@@ -13,7 +14,8 @@
 
 把"能跑异构原型的模拟器"变成"可组合、可验证、可贡献的异构 SoC 平台"：
 
-- 组件积木化、可插拔、统一 Component API；
+- 组件积木化、可插拔、统一 Component API；组件即插件即 IP
+  （`docs/ip-model.md`）；
 - Domain/ExecutionScope/Boundary 契约落地；
 - 功能/性能模型无缝切换；
 - 验证/证据、可观测/调试、贡献者优先成为默认能力。
@@ -29,7 +31,7 @@
 | **A4** | ModelDesc / 功能-性能模型族 | M | 待启动 |
 | **A5** | 异构横切能力（Fabric/Translation/Power/IRQ/Security/Boot） | L | 待启动 |
 | **A6** | 验证/可观测/证据门禁 | M | 待启动 |
-| **A7** | 生态与互操作（组件分发、外部模拟器 Domain、CXL/chiplet） | M/L | 后续 |
+| **A7** | 生态与互操作（动态插件 ABI、IP 分发、外部模拟器 Domain、CXL/chiplet） | M/L | 后续 |
 
 ## 2. 阶段详情
 
@@ -45,14 +47,16 @@
 ### A1 — 组件对象模型 + 自注册 + Manifest 展开
 
 **目标：** 把"trait + 中央注册表"变成"Component/ComponentClass + 自注册
-+ 域内 scoped registry"。
++ 域内 scoped registry"。这是**静态插件加载器**：组件在链接期注册，与 A7
+的动态插件加载共用同一注册表和同一份 ComponentDesc。
 
 交付：
 
 - `Component` / `ComponentClass`：kind、category、roles、models、schema、
   factory、singleton。
 - 自注册（inventory/linkme 或等价机制）；移除 CLI 中央 kind 列表和
-  `create_unit` 大 `match`。
+  `create_unit` 大 `match`。内置组件与未来外部插件走同一契约，内置组件
+  不保留特权路径。
 - 域内 scoped `UnitRegistry`；层次化 ID；多实例；`singleton` 声明。
 - 强类型配置/schema 校验；`UnitBuildCtx` 提供 typed config。
 - Execution 绑定：`inherit`（默认）/ `local` / `passive`；Realizer 绑 scope。
@@ -97,6 +101,9 @@
 交付：
 
 - `rhetsim-component` façade + `register_component!` 等宏。
+- **ABI-friendly 约束**：Component API 使用对象安全 trait、plain-data
+  配置和能力位图，不把泛型/闭包泄漏到契约里，为 A7 的 C ABI 插件保留
+  薄封装空间（见 `docs/ip-model.md`）。
 - 强类型配置 derive + schema。
 - `RegisterBank` / `regs!` + MMIO 分发。
 - 资源句柄：IrqOutput、DmaClient、Clock、Trace。
@@ -169,9 +176,18 @@
 
 ### A7 — 生态与互操作（后续）
 
-- 组件包/注册表、模板、贡献 CI。
+**目标：** 把组件变成可分发的 IP，并支持运行时动态加载（`docs/ip-model.md`）。
+
+- **动态插件 ABI v1（设备类组件优先）**：`dlopen` + 稳定 C ABI，入口
+  注册 ComponentClass；加载只使 IP "可被选择"，实例化仍由 manifest/
+  控制面决定。版本协商、内存所有权、panic 隔离、线程安全规则见
+  `docs/ip-model.md`。
+- **IP 包格式与分发**：`ip.toml` + models + regs + conformance + docs；
+  组件注册表/模板/贡献 CI。
+- **控制面**：`plugin load/unload/list`、实例 `add/del`；拓扑变更写入
+  统一时间线，保证 replay/证据成立。
 - 外部模拟器 Domain（QEMU/SystemC/RTL）通过 Boundary 接入。
-- CXL/Chiplet boundary；动态插件 ABI（可选）。
+- CXL/Chiplet boundary；CPU 核热插拔暂不承诺（执行契约单独演进）。
 - Automotive（lockstep/safety/deadline）暂列 P3。
 
 ## 3. 优先级与依赖
@@ -196,6 +212,8 @@ A6 依赖 A3 的 conformance。
 ## 4. 验收与度量
 
 - 新增组件：一个 crate + manifest，不改核心/CLI，conformance 通过。
+- 外部 IP：独立编译为插件，加载后"可被选择"，选择后实例化并通过
+  conformance；加载本身不产生 MMIO/IRQ。
 - 新增拓扑：只写 manifest/边界，不改设备代码。
 - 功能/性能切换：只改 fidelity，MMIO/IRQ/软件栈不变，可交叉校验。
 - 双域：不同 ISA/OS/时间模式，只通过 Boundary；越界被拒绝。
@@ -211,6 +229,8 @@ A6 依赖 A3 的 conformance。
 | 强制 KVM/MTTCG/inner 线程进 scope | Scope 模式化；Domain 不承担执行；协调器排序 |
 | CK API 设计脱离实际 | 先迁 UART/NPU；外部作者 trial；conformance 先行 |
 | 组件依赖失控 | 依赖规则 + CI；组件只依赖 CK |
+| 插件 ABI 变成第二套接口 | ABI 只是 Component API 的 C 绑定；版本化、只暴露能力面、不另起抽象 |
+| 动态加载破坏确定性 | 拓扑变更进时间线；插件走宿主时钟；能力声明 + checker 归因 |
 | 覆盖广度拖垮进度 | 先 DC-1/EM-1；A5 按覆盖矩阵 P1 排序 |
 | bus factor | ADR/契约/文档；参考组件与模板 |
 | 推导/默认值变魔法 | `--print-expanded`；preset 文档化；可覆盖 |
