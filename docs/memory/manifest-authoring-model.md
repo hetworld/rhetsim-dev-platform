@@ -117,12 +117,20 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
   boundary-id/side），guest 可用 busybox `devmem` 访问窗口；新增
   `./run.sh test boundary-guest` 验证 CHNL ID、共享 data 和 DTB 节点。
   详细 ABI 见 [[boundary-channel-abi]]。
+- F1.9 起 expanded v2 可用 `[domains.boot]` 为 root/子域声明独立 boot
+  资产（root 也可继续用顶层 `[boot]`，两者不能同时非空）；非 root
+  不继承。`plan_boot_assets` 在读取资产前完成路径/地址解析和
+  active-child 策略校验，`--print-boot-plan` 可内省。F1.9.2 在 Linux
+  boot 顺序 loop 中执行 bare-metal active 子域：子域有独立
+  CPU/DRAM/CLINT/PLIC/UART、local scope 和 child-side Channel view，
+  子域 UART 可写独立日志；详见 [[active-child-boot]]。
 - 当前限制：guest 可见的 Linux 内核 boundary 驱动、guest PowerControl
   请求、active 子域 Linux boot、DmaPort、真实 SCP/MHU/SCMI、Scheduler
   运行期电源切换、FLR/子域级联 reset、Off 期间 MMIO/IRQ/DMA 丢弃、
   PowerDomain 细分、PcieFunction、跨 scope Event/Handshake 与 Boundary
-  Timeline 事件、per-scope 独立时钟、step、L1 composite 子域展开尚未实现；
-  子域没有独立 boot 资产，也不能被 root 直接访问。
+  Timeline 事件、per-scope 独立时钟、step、L1 composite 子域展开尚未
+  实现；active 子域目前只支持单 hart bare-metal firmware，没有 child
+  DTB/initrd/内核，passive 子域仍不执行，root 仍必须有 boot 资产。
 
 **Why:** F1.1 先把“域树 + 多域 realize + 内省”做成正式接口；F1.2 让单域
 boot 只依赖域视图和预检；F1.3 接通 passive 子域的 realize 管线；F1.4 在通用
