@@ -124,12 +124,19 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
   boot 顺序 loop 中执行 bare-metal active 子域：子域有独立
   CPU/DRAM/CLINT/PLIC/UART、local scope 和 child-side Channel view，
   子域 UART 可写独立日志；详见 [[active-child-boot]]。
-- 当前限制：guest 可见的 Linux 内核 boundary 驱动、guest PowerControl
-  请求、active 子域 Linux boot、DmaPort、真实 SCP/MHU/SCMI、Scheduler
-  运行期电源切换、FLR/子域级联 reset、Off 期间 MMIO/IRQ/DMA 丢弃、
-  PowerDomain 细分、PcieFunction、跨 scope Event/Handshake 与 Boundary
-  Timeline 事件、per-scope 独立时钟、step、L1 composite 子域展开尚未
-  实现；active 子域目前只支持单 hart bare-metal firmware，没有 child
+- F1.10 起 Channel 窗口 `0x30..0x3C` 提供 guest PowerControl：
+  POWER_REQ/POWER_STATUS/POWER_ACK/POWER_STATE。请求目标是对端域，按
+  `[[power_grants]]` 授权后由 boot loop 应用到 active child 的 scope 和
+  ChildMachine（off 停止、on/reset 重建、suspend/resume 保留）；结果
+  轮询回写。always_on 的 off grant 仍由 validator 拒绝；root/passive
+  目标在 boot 路径返回 NotSupported。ABI 见 [[boundary-channel-abi]]。
+- 当前限制：guest 可见的 Linux 内核 boundary 驱动、active 子域 Linux
+  boot、DmaPort、真实 SCP/MHU/SCMI、Scheduler 运行期电源切换、
+  FLR/子域级联 reset、Off 期间 MMIO/IRQ/DMA 丢弃、PowerDomain 细分、
+  PcieFunction、跨 scope Event/Handshake 与 Boundary Timeline 事件、
+  per-scope 独立时钟、step、L1 composite 子域展开尚未实现；guest
+  PowerControl 只在 boot 路径服务（generic Platform 未 drain），完成
+  无 IRQ；active 子域目前只支持单 hart bare-metal firmware，没有 child
   DTB/initrd/内核，passive 子域仍不执行，root 仍必须有 boot 资产。
 
 **Why:** F1.1 先把“域树 + 多域 realize + 内省”做成正式接口；F1.2 让单域
@@ -138,15 +145,17 @@ boot 只依赖域视图和预检；F1.3 接通 passive 子域的 realize 管线�
 Boundary”落成可运行的 Channel（窗口、共享状态、IRQ、reset）；F1.6 补上
 Domain 电源状态、always_on、PowerGrant 授权和 scope 映射；F1.7 把 boundary/
 PowerManager 接入 Linux boot 的 root 机器；F1.8 让 guest 通过 DTB + devmem
-看到并使用 Channel 窗口。
+看到并使用 Channel 窗口；F1.9 加入 per-domain boot 资产和 bare-metal
+active child；F1.10 让 guest 通过 Channel 发起 PowerControl。
 
 **How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；跨域
 MMIO/IRQ 用显式 `[[boundaries]]`，电源授权用最小权限的
 `[[power_grants]]`，不要通过 bus 引用绕过校验；Linux boot 可实例化
-root + passive 子域的 Channel 和 PowerManager 元数据，guest 可用
-`rhetsim,boundary-channel` DTB 节点和 devmem 验证窗口，但还没有内核驱动/
-guest PowerControl，子域执行/通信仍要等每域 boot 资产与 active child
-支持；per-domain 电源拓扑使用独立 Local/Passive 域；不要假设 F1.4 的
+root + active/passive 子域的 Channel 和 PowerManager，guest 可用
+`rhetsim,boundary-channel` DTB 节点、devmem 和 F1.10 POWER 寄存器验证
+窗口与电源控制，但还没有内核驱动；子域执行仍是 bare-metal，Linux/
+RT-Smart 子域和 generic Platform 的 guest power servicing 待后续；
+per-domain 电源拓扑使用独立 Local/Passive 域；不要假设 F1.4 的
 pause 会冻结局部时钟，也不要依赖 Event/Handshake、Boundary Timeline 事件
 或运行期 Scheduler 电源切换。
 
