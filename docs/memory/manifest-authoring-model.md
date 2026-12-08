@@ -91,8 +91,8 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
   `manifest.domains[].units`），共享状态由 boundary 唯一拥有。Channel 提供
   共享 data 寄存器、双向 doorbell/IRQ、ACK 与 reset 清理；
   `--list-boundaries` 显示声明和解析后的默认 view/bus/window。
-- F1.5 只在通用平台路径实例化 boundary；boot 路径遇到 boundary 声明会在
-  读取固件/内核/DTB/initrd 之前报错，等 active 子域 boot 再接入。
+- F1.5 先在通用平台路径实例化 boundary；F1.7 起 boot 路径也实例化
+  root + passive 子域的 boundary（见下）。
 - F1.6 起 expanded v2 可声明 `always_on` 与 `[[power_grants]]`（boundary、
   side、target、actions）。Platform 的 PowerManager 独占 Domain 电源状态
   `Off/On/Suspended/Resetting/Transitioning/Error`；`always_on` 目标禁止
@@ -104,7 +104,15 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
 - F1.6 的电源转换要求每域独立主 scope；inherit 共享 scope 的域返回
   NotSupported；组件本地 scope 随域一起切换。host `set_power` 可绕过
   grant，但仍受 always_on/状态检查。
-- 当前限制：boot 路径 boundary/PowerManager 接线、active 子域 Linux boot、
+- F1.7 起 Linux boot 路径也接受 `[[boundaries]]`/`[[power_grants]]`：
+  `boot_plan` 为 root + passive 子域构建 boundary 与 PowerManager，
+  child side view 正常注入子域，root side view 交给 boot 机器。boot 把
+  root 窗口 map 进它唯一的 root MemBus（固定 `sys-bus`）、把 root IRQ
+  接到 boot 主 PLIC，reboot 时 reset boundary 后重新 realize；首次 boot
+  arm。PowerManager 在 boot 上只提供状态/授权元数据和日志，不执行电源
+  转换。含 boundary 的 boot 要求 root 恰好一条 Mem bus，window 不得
+  落在 DRAM。
+- 当前限制：guest 可见的 boundary 驱动/DTB 节点、active 子域 Linux boot、
   DmaPort、真实 SCP/MHU/SCMI、guest 发起的电源请求、Scheduler 运行期
   电源切换、FLR/子域级联 reset、Off 期间 MMIO/IRQ/DMA 丢弃、
   PowerDomain 细分、PcieFunction、跨 scope Event/Handshake 与 Boundary
@@ -115,16 +123,17 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
 boot 只依赖域视图和预检；F1.3 接通 passive 子域的 realize 管线；F1.4 在通用
 平台路径上实现 scope 分配/生命周期/按 scope 调度；F1.5 把“跨域只能通过
 Boundary”落成可运行的 Channel（窗口、共享状态、IRQ、reset）；F1.6 补上
-Domain 电源状态、always_on、PowerGrant 授权和 scope 映射，同时明确 boot
-仍只执行 root。
+Domain 电源状态、always_on、PowerGrant 授权和 scope 映射；F1.7 把 boundary/
+PowerManager 接入 Linux boot 的 root 机器，同时明确子域仍不执行。
 
 **How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；跨域
 MMIO/IRQ 用显式 `[[boundaries]]`，电源授权用最小权限的
-`[[power_grants]]`，不要通过 bus 引用绕过校验；通用平台路径可实例化
-Channel/PowerManager，Linux boot 仍只执行 root，子域执行/通信要等 boot
-boundary 接线与每域 boot 资产；per-domain 电源拓扑使用独立 Local/Passive
-域；不要假设 F1.4 的 pause 会冻结局部时钟，也不要依赖 Event/Handshake、
-Boundary Timeline 事件或运行期 Scheduler 电源切换。
+`[[power_grants]]`，不要通过 bus 引用绕过校验；Linux boot 可实例化
+root + passive 子域的 Channel 和 PowerManager 元数据，但 guest 侧尚无
+boundary 驱动/DTB 节点，子域执行/通信仍要等每域 boot 资产与 active child
+支持；per-domain 电源拓扑使用独立 Local/Passive 域；不要假设 F1.4 的
+pause 会冻结局部时钟，也不要依赖 Event/Handshake、Boundary Timeline 事件
+或运行期 Scheduler 电源切换。
 
 相关：[[component-platform-vision]]、[[simulator-review]]、
 [[component-kit-naming]]、[[dev-platform-layout]]。
