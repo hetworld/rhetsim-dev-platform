@@ -112,9 +112,14 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
   arm。PowerManager 在 boot 上只提供状态/授权元数据和日志，不执行电源
   转换。含 boundary 的 boot 要求 root 恰好一条 Mem bus，window 不得
   落在 DRAM。
-- 当前限制：guest 可见的 boundary 驱动/DTB 节点、active 子域 Linux boot、
-  DmaPort、真实 SCP/MHU/SCMI、guest 发起的电源请求、Scheduler 运行期
-  电源切换、FLR/子域级联 reset、Off 期间 MMIO/IRQ/DMA 丢弃、
+- F1.8 起 boot DTB 为每个 root-side Channel 生成
+  `compatible = "rhetsim,boundary-channel"` 节点（reg、可选 interrupts、
+  boundary-id/side），guest 可用 busybox `devmem` 访问窗口；新增
+  `./run.sh test boundary-guest` 验证 CHNL ID、共享 data 和 DTB 节点。
+  详细 ABI 见 [[boundary-channel-abi]]。
+- 当前限制：guest 可见的 Linux 内核 boundary 驱动、guest PowerControl
+  请求、active 子域 Linux boot、DmaPort、真实 SCP/MHU/SCMI、Scheduler
+  运行期电源切换、FLR/子域级联 reset、Off 期间 MMIO/IRQ/DMA 丢弃、
   PowerDomain 细分、PcieFunction、跨 scope Event/Handshake 与 Boundary
   Timeline 事件、per-scope 独立时钟、step、L1 composite 子域展开尚未实现；
   子域没有独立 boot 资产，也不能被 root 直接访问。
@@ -124,13 +129,15 @@ boot 只依赖域视图和预检；F1.3 接通 passive 子域的 realize 管线�
 平台路径上实现 scope 分配/生命周期/按 scope 调度；F1.5 把“跨域只能通过
 Boundary”落成可运行的 Channel（窗口、共享状态、IRQ、reset）；F1.6 补上
 Domain 电源状态、always_on、PowerGrant 授权和 scope 映射；F1.7 把 boundary/
-PowerManager 接入 Linux boot 的 root 机器，同时明确子域仍不执行。
+PowerManager 接入 Linux boot 的 root 机器；F1.8 让 guest 通过 DTB + devmem
+看到并使用 Channel 窗口。
 
 **How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；跨域
 MMIO/IRQ 用显式 `[[boundaries]]`，电源授权用最小权限的
 `[[power_grants]]`，不要通过 bus 引用绕过校验；Linux boot 可实例化
-root + passive 子域的 Channel 和 PowerManager 元数据，但 guest 侧尚无
-boundary 驱动/DTB 节点，子域执行/通信仍要等每域 boot 资产与 active child
+root + passive 子域的 Channel 和 PowerManager 元数据，guest 可用
+`rhetsim,boundary-channel` DTB 节点和 devmem 验证窗口，但还没有内核驱动/
+guest PowerControl，子域执行/通信仍要等每域 boot 资产与 active child
 支持；per-domain 电源拓扑使用独立 Local/Passive 域；不要假设 F1.4 的
 pause 会冻结局部时钟，也不要依赖 Event/Handshake、Boundary Timeline 事件
 或运行期 Scheduler 电源切换。
