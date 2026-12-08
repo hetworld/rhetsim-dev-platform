@@ -13,6 +13,7 @@ INSTANCE="$DEFAULT_INSTANCE"
 TIMEOUT="${ACTIVE_CHILD_TIMEOUT:-60}"
 STEPS="${ACTIVE_CHILD_STEPS:-200000000}"
 REBOOT="${ACTIVE_CHILD_REBOOT:-0}"
+IRQ="${ACTIVE_CHILD_IRQ:-0}"
 while [ $# -gt 0 ]; do
     case "$1" in
         --instance) INSTANCE="$2"; shift 2 ;;
@@ -21,9 +22,11 @@ while [ $# -gt 0 ]; do
         --timeout=*) TIMEOUT="${1#*=}"; shift ;;
         --steps) STEPS="$2"; shift 2 ;;
         --steps=*) STEPS="${1#*=}"; shift ;;
+        --irq) IRQ=1; shift ;;
         --help|-h)
-            echo "usage: $0 [--instance NAME] [--timeout SEC] [--steps N]"
+            echo "usage: $0 [--instance NAME] [--timeout SEC] [--steps N] [--irq]"
             echo "  ACTIVE_CHILD_REBOOT=1 adds a guest reboot and expects two child boots"
+            echo "  --irq drives the child from a PLIC external-interrupt handler"
             exit 0
             ;;
         *) die "unknown argument: $1" ;;
@@ -47,6 +50,130 @@ cleanup() {
 }
 trap cleanup EXIT
 
+if [ "$IRQ" = "1" ]; then
+python3 - "$payload" <<'PY'
+import struct
+import sys
+
+out = sys.argv[1]
+
+def i_type(opcode, rd, funct3, rs1, imm):
+    return ((imm & 0xFFF) << 20) | (rs1 << 15) | (funct3 << 12) | (rd << 7) | opcode
+
+def s_type(opcode, funct3, rs1, rs2, imm):
+    imm &= 0xFFF
+    return (((imm >> 5) & 0x7F) << 25) | (rs2 << 20) | (rs1 << 15) | (funct3 << 12) \
+        | ((imm & 0x1F) << 7) | opcode
+
+def b_type(opcode, funct3, rs1, rs2, imm):
+    imm &= 0x1FFF
+    return (((imm >> 12) & 1) << 31) | (((imm >> 5) & 0x3F) << 25) | (rs2 << 20) \
+        | (rs1 << 15) | (funct3 << 12) | (((imm >> 1) & 0xF) << 8) \
+        | (((imm >> 11) & 1) << 7) | opcode
+
+def j_type(rd, imm):
+    imm &= 0x1FFFFF
+    return (((imm >> 20) & 1) << 31) | (((imm >> 1) & 0x3FF) << 21) \
+        | (((imm >> 11) & 1) << 20) | (((imm >> 12) & 0xFF) << 12) | (rd << 7) | 0x6F
+
+def lui(rd, imm20):
+    return ((imm20 & 0xFFFFF) << 12) | (rd << 7) | 0x37
+
+def addi(rd, rs1, imm):
+    return i_type(0x13, rd, 0, rs1, imm)
+
+def lw(rd, rs1, imm):
+    return i_type(0x03, rd, 2, rs1, imm)
+
+def sw(rs2, rs1, imm):
+    return s_type(0x23, 2, rs1, rs2, imm)
+
+def sb(rs2, rs1, imm):
+    return s_type(0x23, 0, rs1, rs2, imm)
+
+def bne(rs1, rs2, imm):
+    return b_type(0x63, 1, rs1, rs2, imm)
+
+def li(rd, value):
+    upper = ((value + 0x800) >> 12) & 0xFFFFF
+    lower = value - (upper << 12)
+    return [lui(rd, upper), addi(rd, rd, lower)]
+
+def csrrw(rd, csr, rs1):
+    return (csr << 20) | (rs1 << 15) | (1 << 12) | (rd << 7) | 0x73
+
+def csrrs(rd, csr, rs1):
+    return (csr << 20) | (rs1 << 15) | (2 << 12) | (rd << 7) | 0x73
+
+def csrsi(csr, imm):
+    return (csr << 20) | ((imm & 0x1F) << 15) | (6 << 12) | 0x73
+
+UART = 0x46000000
+WINDOW = 0x47000000
+PLIC = 0x45000000
+MAGIC = 0xCAFEBABE
+REPLY = 0x0D0C0DE0
+
+def puts(code, text):
+    for ch in text.encode():
+        code.append(addi(10, 0, ch))  # a0 = char
+        code.append(sb(10, 8, 0))     # *uart = char
+
+setup = []
+setup += li(8, UART)          # s0 = child UART
+setup += li(9, WINDOW)        # s1 = child Channel window
+puts(setup, "CHILD_IRQ_BOOT\n")
+setup += li(12, PLIC)         # a2 = PLIC base
+setup += li(16, 7)
+setup.append(sw(16, 12, 8))   # priority[2] = 7
+setup += li(14, PLIC + 0x2000)
+setup += li(16, 4)
+setup.append(sw(16, 14, 0))   # context 0 enable bit 2
+setup += li(14, PLIC + 0x200000)
+setup.append(sw(0, 14, 0))    # context 0 threshold = 0
+
+handler = []
+handler += li(13, PLIC + 0x200004)  # claim/complete, context 0
+handler.append(lw(11, 13, 0))       # a1 = claimed source
+handler.append(lw(12, 9, 0))        # a2 = DATA0
+handler += li(15, MAGIC)
+bne_idx = len(handler)
+handler.append(bne(12, 15, 0))      # patched to the non-magic path
+handler += li(16, REPLY)
+handler.append(sw(16, 9, 4))        # DATA1 = reply
+handler += li(16, 1)
+handler.append(sw(16, 9, 0x28))     # IRQ_ACK clears the child-side pending
+handler.append(sw(11, 13, 0))       # complete the PLIC claim
+puts(handler, "CHILD_IRQ_SEEN\n")
+puts(handler, "CHILD_IRQ_OK\n")
+handler.append(csrrw(0, 0x305, 0))  # mtvec = 0 so ECALL halts the hart
+handler.append(0x00000073)          # ECALL halts the child in M-mode
+skip = len(handler)
+handler.append(sw(11, 13, 0))       # complete on the non-magic path
+handler.append(0x30200073)          # MRET
+handler[bne_idx] = bne(12, 15, (skip - bne_idx) * 4)
+
+# mtvec is loaded after the setup; the handler starts after the 8-word
+# prologue and the main WFI loop follows the handler.
+extra_len = 2 + 1 + 2 + 1 + 1 + 1
+handler_addr = 0x40000000 + (len(setup) + extra_len) * 4
+main_addr = handler_addr + len(handler) * 4
+jal_pc = 0x40000000 + (len(setup) + extra_len - 1) * 4
+setup += li(12, handler_addr)
+setup.append(csrrw(0, 0x305, 12))   # mtvec = handler
+setup += li(16, 0x800)
+setup.append(csrrs(0, 0x304, 16))   # mie.MEIE
+setup.append(csrsi(0x300, 8))       # mstatus.MIE
+setup.append(j_type(0, main_addr - jal_pc))
+setup += handler
+setup.append(0x10500073)            # main: WFI
+setup.append(j_type(0, -4))         # jump back to WFI
+
+with open(out, "wb") as f:
+    for word in setup:
+        f.write(struct.pack("<I", word))
+PY
+else
 python3 - "$payload" <<'PY'
 import struct
 import sys
@@ -120,6 +247,7 @@ with open(out, "wb") as f:
     for word in code:
         f.write(struct.pack("<I", word))
 PY
+fi
 
 "$ws/bin/rhetsim-cli" "$ws/bin/platform.toml" --print-expanded > "$manifest"
 cat >> "$manifest" <<EOF
@@ -203,7 +331,22 @@ EOF
 reboot_cmd=""
 if [ "$REBOOT" = "1" ]; then
     reboot_cmd="busybox reboot -f"
+elif [ "$IRQ" = "1" ]; then
+    reboot_cmd="busybox poweroff -f"
 fi
+if [ "$IRQ" = "1" ]; then
+cat > "$input" <<EOF
+echo ACTIVE_CHILD_IRQ_BEGIN
+busybox devmem 0x3000002C 32
+busybox devmem 0x30000000 32 0xCAFEBABE
+busybox devmem 0x30000024 32 1
+busybox sleep 1
+busybox devmem 0x30000004 32
+cat /proc/device-tree/soc/channel@30000000/compatible; echo
+echo ACTIVE_CHILD_IRQ_ROOT_OK
+$reboot_cmd
+EOF
+else
 cat > "$input" <<EOF
 echo ACTIVE_CHILD_BEGIN
 busybox devmem 0x3000002C 32
@@ -214,6 +357,7 @@ cat /proc/device-tree/soc/channel@30000000/compatible; echo
 echo ACTIVE_CHILD_ROOT_OK
 $reboot_cmd
 EOF
+fi
 
 reboot_args=()
 if [ "$REBOOT" = "1" ]; then
@@ -235,25 +379,32 @@ set -e
 console="$evidence/console.log"
 child_log="$evidence/child/dpu0.log"
 ok=1
+if [ "$IRQ" = "1" ]; then
+    begin_mark=ACTIVE_CHILD_IRQ_BEGIN
+    ok_mark=ACTIVE_CHILD_IRQ_ROOT_OK
+    child_marks=(CHILD_IRQ_BOOT CHILD_IRQ_SEEN CHILD_IRQ_OK)
+else
+    begin_mark=ACTIVE_CHILD_BEGIN
+    ok_mark=ACTIVE_CHILD_ROOT_OK
+    child_marks=(CHILD_BOOT CHILD_SEEN CHILD_OK)
+fi
 grep -aq 'RHETSIM_INIT_OK' "$console" \
     || { echo "missing RHETSIM_INIT_OK"; ok=0; }
-grep -aq 'ACTIVE_CHILD_BEGIN' "$console" \
-    || { echo "missing ACTIVE_CHILD_BEGIN"; ok=0; }
+grep -aq "$begin_mark" "$console" \
+    || { echo "missing $begin_mark"; ok=0; }
 grep -qai '0x43484E4C' "$console" \
     || { echo "missing CHNL ID 0x43484E4C"; ok=0; }
 grep -qai '0x0D0C0DE0' "$console" \
     || { echo "missing child reply 0x0D0C0DE0"; ok=0; }
 grep -aq 'rhetsim,boundary-channel' "$console" \
     || { echo "missing DTB compatible rhetsim,boundary-channel"; ok=0; }
-grep -aq 'ACTIVE_CHILD_ROOT_OK' "$console" \
-    || { echo "missing ACTIVE_CHILD_ROOT_OK"; ok=0; }
+grep -aq "$ok_mark" "$console" \
+    || { echo "missing $ok_mark"; ok=0; }
 if [ -f "$child_log" ]; then
-    grep -aq 'CHILD_BOOT' "$child_log" \
-        || { echo "missing child CHILD_BOOT"; ok=0; }
-    grep -aq 'CHILD_SEEN' "$child_log" \
-        || { echo "missing child CHILD_SEEN"; ok=0; }
-    grep -aq 'CHILD_OK' "$child_log" \
-        || { echo "missing child CHILD_OK"; ok=0; }
+    for mark in "${child_marks[@]}"; do
+        grep -aq "$mark" "$child_log" \
+            || { echo "missing child $mark"; ok=0; }
+    done
     if grep -aq 'RHETSIM_INIT_OK' "$child_log"; then
         echo "child log contains the root init marker"
         ok=0

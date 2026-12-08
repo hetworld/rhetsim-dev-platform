@@ -131,22 +131,26 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
   轮询回写。always_on 的 off grant 仍由 validator 拒绝；root/passive
   目标在 boot 路径返回 NotSupported。ABI 见 [[boundary-channel-abi]]。
 - F1.11 起 active child 可用 `[domains.boot]` 声明 firmware + kernel +
-  initrd（单 hart）：显式 `dtb` 会校验 CPU 数并 patch `/chosen`；省略
-  `dtb` 时从 child `DomainView` 生成，默认 bootargs 带
-  `rhetsim.domain=<path>`，不输出 SiFive test/poweroff 节点。child 使用
-  自己的地址空间（标准 virt 布局 fw `0x80000000`、kernel `0x80200000`、
-  DTB `0x82000000`、initrd `0x83000000`），stock `fw_jump` 的 FDT
-  landing zone 由 loader 预留。详见 [[active-child-boot]]。
+  initrd：显式 `dtb` 会校验 CPU 数并 patch `/chosen`；省略 `dtb` 时从
+  child `DomainView` 生成，默认 bootargs 带 `rhetsim.domain=<path>`，
+  不输出 SiFive test/poweroff 节点。child 使用自己的地址空间（标准
+  virt 布局 fw `0x80000000`、kernel `0x80200000`、DTB `0x82000000`、
+  initrd `0x83000000`），stock `fw_jump` 的 FDT landing zone 由 loader
+  预留。F1.11.2 起支持多 hart：显式列多个 CPU unit，CLINT
+  `num_harts >= N`、PLIC `num_contexts >= 2N`、所有 CPU 共享
+  `mem_base`；boot 为每个 hart 设置 `a0=hartid`。`--child-uart-input-at
+  <domain>:<ms>:<path>` 定时驱动 child 控制台，`--child-stop-marker
+  <domain>:<marker>` 让 batch 以 child 输出行成功停止。详见
+  [[active-child-boot]]。
 - 当前限制：guest 可见的 Linux 内核 boundary 驱动、active 子域
   RT-Smart、DmaPort、真实 SCP/MHU/SCMI、Scheduler 运行期电源切换、
   FLR/子域级联 reset、Off 期间 MMIO/IRQ/DMA 丢弃、PowerDomain 细分、
   PcieFunction、跨 scope Event/Handshake 与 Boundary Timeline 事件、
   per-scope 独立时钟、step、L1 composite 子域展开尚未实现；guest
   PowerControl 只在 boot 路径服务（generic Platform 未 drain），完成
-  无 IRQ；active 子域目前只支持单 hart，child 没有 UART 输入/console
-  镜像、IRQ 驱动 payload，也不支持 child-side DTB boundary 节点，
-  multi-hart 留给 F1.11.2；passive 子域仍不执行，root 仍必须有 boot
-  资产。
+  无 IRQ；active 子域没有 interactive child console attach、child
+  MTTCG，也不支持 child-side DTB boundary 节点（Linux 尚不能通过
+  驱动访问 Channel）；passive 子域仍不执行，root 仍必须有 boot 资产。
 
 **Why:** F1.1 先把“域树 + 多域 realize + 内省”做成正式接口；F1.2 让单域
 boot 只依赖域视图和预检；F1.3 接通 passive 子域的 realize 管线；F1.4 在通用
@@ -156,7 +160,8 @@ Domain 电源状态、always_on、PowerGrant 授权和 scope 映射；F1.7 把 b
 PowerManager 接入 Linux boot 的 root 机器；F1.8 让 guest 通过 DTB + devmem
 看到并使用 Channel 窗口；F1.9 加入 per-domain boot 资产和 bare-metal
 active child；F1.10 让 guest 通过 Channel 发起 PowerControl；F1.11 让
-active child 通过 OpenSBI 跑单 hart Linux。
+active child 通过 OpenSBI 跑 Linux，F1.11.2 支持多 hart、child 控制台
+输入和 batch child marker。
 
 **How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；跨域
 MMIO/IRQ 用显式 `[[boundaries]]`，电源授权用最小权限的
@@ -164,7 +169,8 @@ MMIO/IRQ 用显式 `[[boundaries]]`，电源授权用最小权限的
 root + active/passive 子域的 Channel 和 PowerManager，guest 可用
 `rhetsim,boundary-channel` DTB 节点、devmem 和 F1.10 POWER 寄存器验证
 窗口与电源控制，但还没有内核驱动；active child 可声明 kernel/initrd
-（显式或自动生成 DTB），但仍只支持单 hart、标准 virt 地址布局；
+（显式或自动生成 DTB），多 hart 需显式 CPU unit 并同步 CLINT/PLIC
+尺寸，仍要求标准 virt 地址布局；
 per-domain 电源拓扑使用独立 Local/Passive 域；不要假设 F1.4 的
 pause 会冻结局部时钟，也不要依赖 Event/Handshake、Boundary Timeline 事件
 或运行期 Scheduler 电源切换。

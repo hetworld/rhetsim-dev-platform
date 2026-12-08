@@ -1,6 +1,6 @@
 ---
 name: active-child-boot
-description: F1.9–F1.11 per-domain boot 资产、bare-metal/Linux active 子域：ChildMachine、scope 门控、Channel 子侧视图、guest PowerControl 与 active-child(-linux) 测试
+description: F1.9–F1.11 per-domain boot 资产、单/多 hart bare-metal/Linux active 子域：ChildMachine、scope 门控、Channel 子侧视图、guest PowerControl、child console/stop marker 与测试
 metadata:
   type: project
 ---
@@ -143,15 +143,67 @@ metadata:
     `RHETSIM_INIT_BEGIN/SLEPT/OK`，simulator 的资产加载行和
     `machine=built`。
 
+## F1.11.2 multi-hart + child console（2026-12-09）
+
+- 策略：active child 允许 N 个 CPU unit（expanded v2 无 `count`，必须
+  显式列出多个 `[[domains.units]]`），仍要求恰好一个
+  DRAM/CLINT/PLIC/UART。
+  - 所有 CPU 的 `mem_base`（默认 child DRAM base）必须相同；
+  - CLINT `num_harts`（默认 1）`>= N`；
+  - PLIC `num_contexts`（默认 2）`>= 2N`；
+  - 错误在读取资产前报出，文案与 `DtbBuilder` 一致，便于预检 grep。
+- `ChildMachine` 按 CPU unit 声明顺序逐 hart 构建：
+  - `hartid=i`、`initiator=i`，各自 `cpu_type`/`mem_base`；
+  - CLINT `MTimer`/`MSoft`/`SSoft`/`STimer` 按 hart；
+  - PLIC `MExt`=context `2i`、`SExt`=`2i+1`；
+  - CLINT/PLIC 尺寸取 `max(config, N/2N)`（与 root 的 auto-widen 一致）；
+  - 每个 CPU 都 `set_dram_direct`；bare-metal `boot()` 也调用
+    `boot_harts`，所有 hart 以 `a0=hartid`、`a1=0` 启动。
+- 生成的 child DTB 已按 manifest 顺序输出 `cpu@i` 和 per-hart
+  `interrupts-extended`；显式 `[domains.boot] dtb` 的 CPU 数校验保留。
+- `--child-uart-input-at <domain>:<ms>:<path>`（repeatable）：
+  - 启动时读取一次文件，ms 按 root DTB timebase 转 tick；
+  - boot loop 中虚拟时间到达且 child machine 存在时
+    `ConsoleIo::push_input`；Off 的 child 保留待发（On 后发送），
+    Suspended 入 FIFO；sent 只在真正 push 后置位，每次 boot 重置；
+  - 下一个未发送 tick 并入 idle deadline，batch idle jump 不会过冲；
+  - 未知/root/passive domain 在启动前报错退出。
+- `--child-stop-marker <domain>:<marker>`（repeatable）：
+  - 配置后抑制 root `RHETSIM_INIT_OK` 提前停止；
+  - 每个 child 的 UART 输出维护 tail，按**完整行**（去 `\r`）匹配
+    marker，避免匹配 tty 回显的 `~ # echo ...`；
+  - 所有配置 marker 命中才成功；batch 成功只认 child marker，root
+    poweroff / “as init process” 不能掩盖未达成；
+  - 未配置时 batch 行为不变。
+- IRQ 驱动 bare-metal child：`active-child.sh --irq`（target
+  `active-child-irq`）：
+  - child 配置 PLIC source 2（priority=7、context 0 enable bit2、
+    threshold=0）、`mtvec`、`mie.MEIE`、`mstatus.MIE`；
+  - WFI 等中断；handler claim → 读 DATA0 → 写 DATA1 → IRQ_ACK →
+    complete → 打印 `CHILD_IRQ_SEEN/OK` → ECALL halt；
+  - root 写 DATA0 后写 DOORBELL `0x24` 触发 child IRQ；
+  - 两个编码坑：M-mode ECALL 会跳 `mtvec`，halt 前需清零 `mtvec`
+    （否则递归进 handler）；CSR 立即数置位用 CSRRSI（funct3=6），
+    不是 CSRRS（funct3=2）。
+- 测试：
+  - `scripts/tests/active-child-linux-smp.sh`：2-hart child Linux，
+    batch + timed child input + child stop marker；断言
+    `smp: Brought up 1 node, 2 CPUs`、`CPU1` 列、整行
+    `CHILD_CONSOLE_OK`、child marker 停止和 `Boot SUCCESS`。
+  - `active-child-irq`：断言 `CHILD_IRQ_BOOT/SEEN/OK`、root reply
+    `0x0D0C0DE0`、child halted。
+
 ## 限制
 
-- active child 仍只支持单 hart；child 无 UART 输入/console 镜像、无
-  中断驱动 payload、无 MTTCG；child-side DTB 没有 boundary 节点，
-  child 尚不能访问 Channel（multi-hart/child IRQ 留给 F1.11.2）。
+- active child 支持单/多 hart；仍无 child UART interactive attach
+  （只有 timed 注入）、无 child MTTCG；child-side DTB 没有 boundary
+  节点，child 尚不能通过 Linux 驱动访问 Channel。
 - child Linux 只支持标准 virt 地址布局：stock `fw_jump.bin` 绝对跳
   `0x80200000`，换 DRAM base 需要重新构建 firmware。
-- batch 模式仍以 root marker 结束整次运行，child Linux 测试必须用
-  interactive；child-aware stop 未实现。
+- batch child-aware stop 是 opt-in；未配置时仍以 root
+  `RHETSIM_INIT_OK` 提前停止，child 输出可能被截断。
+- 配置 marker 但 child 断电/未启动时 marker 永远达不到，运行以
+  INCOMPLETE 失败。
 - guest PowerControl 只在 boot 路径服务；generic Platform/Scheduler
   仍未 drain guest 请求，且完成是轮询而非 IRQ。
 - root 目标的 guest power 请求在 boot 路径返回 NotSupported；passive
