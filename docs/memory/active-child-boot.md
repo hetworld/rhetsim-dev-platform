@@ -1,6 +1,6 @@
 ---
 name: active-child-boot
-description: F1.9 per-domain boot 资产与 bare-metal active 子域：ChildMachine、scope 门控、Channel 子侧视图和 active-child 测试
+description: F1.9–F1.11 per-domain boot 资产、bare-metal/Linux active 子域：ChildMachine、scope 门控、Channel 子侧视图、guest PowerControl 与 active-child(-linux) 测试
 metadata:
   type: project
 ---
@@ -22,10 +22,11 @@ metadata:
 - `plan_boot_assets()` 是纯函数：解析 manifest 相对路径和 DRAM-relative
   地址，不读文件；`--print-boot-plan` 打印每个域的角色、boot 来源、
   解析路径/地址、runnable/reason。
-- active child 第一版策略（不满足时 plan 报原因，boot 前失败）：
+- active child 策略（不满足时 plan 报原因，boot 前失败）：
   - root 的直接子域且无嵌套子域；
   - `execution = { local = "deterministic" }`（必须独占 scope）；
-  - 只允许 firmware（拒绝 kernel/initrd/dtb/append）；
+  - F1.9 初版只允许 firmware；F1.11 起允许 kernel/initrd/dtb/append
+    （见下文），firmware 仍必需；
   - 恰好一个 `rhetsim-cpu-riscv` / `rhetsim-mem-dram` /
     `rhetsim-intc-clint` / `rhetsim-intc-plic` / `rhetsim-io-uart`；
   - 只有 mem + irq bus，恰好一条 mem bus；
@@ -91,12 +92,66 @@ metadata:
   off/on/reset、未授权 suspend 与 always-on off 的 Denied、兄弟域
   隔离和每次 On/Reset 后的 child 重新启动。
 
+## F1.11.1 active child Linux（2026-12-09）
+
+- 策略（`boot_plan.rs` 的 `active_child_reason`）：
+  - active child 接受 `[domains.boot]` 的 kernel/initrd/dtb/append 及
+    `*_addr`；firmware 仍必需（OpenSBI 是入口）。
+  - 声明路径必须非空；`kernel_addr` 需要 kernel；`initrd` 需要 kernel；
+    `initrd_addr` 需要 initrd；`append` 需要 kernel；`dtb_addr` 可单独
+    存在（指定生成 DTB 的放置地址）。
+  - firmware/kernel/DTB/initrd 的声明或默认地址必须落在 child DRAM 内。
+  - Linux child（有 kernel）要求 UART IRQ < PLIC `num_sources`（默认
+    64）且 PLIC contexts >= 2。
+  - 仍要求恰好一个 CPU/DRAM/CLINT/PLIC/UART、只有 mem+irq bus；
+    `plan_assets` 默认 offset 为 kernel +0x200000、DTB +0x2000000、
+    initrd +0x3000000（DRAM base 0x80000000 时即标准 virt 布局）。
+  - `DomainBootPlan.dtb_generated` 让 `--print-boot-plan` 打印
+    `dtb generated from the domain view`。
+- Child DTB（`tools/rhetsim-cli/src/child_boot.rs`）：
+  - `DomainView::to_manifest()` 把 child units/buses/effective boot 投影
+    为 flat manifest；缺 `cpu_type` 的 CPU 注入 `rhetsim-rv64imac`。
+  - `DtbBuilder` 使用 `DtbOptions.include_test=false`（root quick 路径
+    默认 true 不变），不输出 SiFive test/syscon/poweroff/reboot 节点。
+  - 默认 bootargs `earlycon=sbi console=ttyS0 printk.time=1
+    rhetsim.domain=<path>`；`boot.append` 非空时原样使用。
+  - 显式 `[domains.boot] dtb`：读取后校验 CPU node 数等于 child CPU
+    unit 数（F1.11.1 为 1），再 patch `/chosen` bootargs/initrd。
+- 加载与执行：
+  - `ChildBootAssets` 在 reboot loop 前只读取一次，boot/On/Reset 复用
+    同一份字节；日志前缀 `  child 'dpu0' <kind>`。
+  - 先做 pairwise 重叠和 DRAM 范围校验，再按 fw→kernel→DTB→initrd
+    加载；DTB 校验 magic/totalsize。
+  - stock `fw_jump.bin` 跳到绝对 `0x80200000` 并把 FDT 复制到
+    `fw_addr+0x2200000`；loader 为
+    `[landing, landing+dtb_len+0x1000)` 留空（DTB 正好加载在该地址时
+    除外），避免覆盖 kernel/initrd。
+  - 每个 hart `pc=fw entry`、`a0=hartid`、`a1=dtb_addr`；bare-metal
+    child 仍 `a1=0`。child CPU 调用 `set_dram_direct`，与 root 一致。
+- 测试 `scripts/tests/active-child-linux.sh`
+  （`./run.sh test active-child-linux`）：
+  - `dpu0` 在标准 virt 独立地址空间运行 fw_jump + Image + initramfs，
+    DTB 从 DomainView 生成；root 在 7000ms 注入 `sleep 20`，child
+    到达 `RHETSIM_INIT_OK` 后 root `poweroff -f`。
+  - 必须用 interactive：batch 模式仍以 root 的 `RHETSIM_INIT_OK`
+    提前停止，会截断 child Linux。
+  - 默认 timeout 300s：虚拟时间推进约 3–4x wall，20s guest sleep 需要
+    足够 wall 预算。
+  - root 断言用整行匹配（`grep -qxF`），否则会匹配到注入脚本的
+    命令回显 `~ # echo ROOT_CHILD_LINUX_OK`；child 日志用子串匹配。
+  - 断言 child `OpenSBI v`/`Linux version`/`rhetsim.domain=dpu0`/
+    `RHETSIM_INIT_BEGIN/SLEPT/OK`，simulator 的资产加载行和
+    `machine=built`。
+
 ## 限制
 
-- 只有 bare-metal firmware；子域 Linux/RT-Smart、child DTB/initrd、
-  per-domain DTB patching 未实现。
-- 单 child hart；child 只允许固定五类 unit；child 无 UART 输入、
-  无中断驱动 payload、无 MTTCG。
+- active child 仍只支持单 hart；child 无 UART 输入/console 镜像、无
+  中断驱动 payload、无 MTTCG；child-side DTB 没有 boundary 节点，
+  child 尚不能访问 Channel（multi-hart/child IRQ 留给 F1.11.2）。
+- child Linux 只支持标准 virt 地址布局：stock `fw_jump.bin` 绝对跳
+  `0x80200000`，换 DRAM base 需要重新构建 firmware。
+- batch 模式仍以 root marker 结束整次运行，child Linux 测试必须用
+  interactive；child-aware stop 未实现。
 - guest PowerControl 只在 boot 路径服务；generic Platform/Scheduler
   仍未 drain guest 请求，且完成是轮询而非 IRQ。
 - root 目标的 guest power 请求在 boot 路径返回 NotSupported；passive
