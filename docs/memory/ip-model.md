@@ -28,4 +28,4 @@ plain-data 配置、能力位图）；A7 交付 C ABI v1（设备类优先）与
 任何设计不得给内置组件开特权路径。
 
 相关：[[component-platform-vision]]、[[architecture-work-plan]]、
-[[manifest-authoring-model]]、[[component-kit-naming]]。
+[[manifest-authoring-model]]、[[component-kit-naming]]、[[platform-model]]。

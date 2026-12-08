@@ -110,7 +110,8 @@ del <id>                   销毁实例
 ```
 
 启动顺序：先加载插件/内置注册表，再解析并校验 manifest——因此 manifest
-可以直接引用插件提供的 kind。
+可以直接引用插件提供的 kind。产品侧的控制通道（用户 monitor / 开发者
+monitor）与场景/实例生命周期见 `docs/platform-model.md`。
 
 ## 5. 插件 ABI v0.1（草案）
 

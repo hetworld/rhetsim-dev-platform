@@ -5,6 +5,7 @@
 > 依据：`docs/vision.md`（8 条初心）、`docs/heterogeneous-soc-coverage.md`
 > （覆盖矩阵）、`docs/domain-execution-boundary-contract.md`（核心契约）、
 > `docs/ip-model.md`（组件/插件/IP 模型）、
+> `docs/platform-model.md`（用户/场景/实例与控制面）、
 > `docs/memory/manifest-authoring-model.md`（作者面/展开面）。
 >
 > 在 A1–A3 完成前，**不新增设备功能**；现有设备模型只作为迁移和
@@ -84,6 +85,8 @@
 - 参考实现：`PcieFunction` boundary、`Channel` boundary。
 - PowerControl / PowerManager：电源状态机、always-on、授权、FLR。
 - Composite/Container：子域、realize/reset/power 顺序。
+- 实例生命周期：`run/stop/shutdown` 的状态机、运行锁与证据落盘点
+  （产品面定义见 `docs/platform-model.md`）。
 - 迁移 DC-1：把 DPU 内层 SoC 包成 child Domain（先用 adapter，不重写内部）。
 
 **验收：**
@@ -184,8 +187,9 @@
   `docs/ip-model.md`。
 - **IP 包格式与分发**：`ip.toml` + models + regs + conformance + docs；
   组件注册表/模板/贡献 CI。
-- **控制面**：`plugin load/unload/list`、实例 `add/del`；拓扑变更写入
-  统一时间线，保证 replay/证据成立。
+- **控制面**：用户/开发者双通道 monitor（同一命令引擎，命令带
+  audience 标签，见 `docs/platform-model.md`）；`plugin load/unload/list`、
+  实例 `add/del`；拓扑变更写入统一时间线，保证 replay/证据成立。
 - 外部模拟器 Domain（QEMU/SystemC/RTL）通过 Boundary 接入。
 - CXL/Chiplet boundary；CPU 核热插拔暂不承诺（执行契约单独演进）。
 - Automotive（lockstep/safety/deadline）暂列 P3。
