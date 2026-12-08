@@ -110,6 +110,7 @@ trait 只是底层契约；没有 SDK 的 trait 不算统一接口。
 
 - IP 模型（`docs/ip-model.md`）回答"组件如何成为插件与 IP、如何加载与选择"；
 - 平台模型（`docs/platform-model.md`）回答"两类用户、场景/实例与 monitor 控制面"；
+- IP 保护（`docs/ip-protection.md`）回答"AI 时代如何保护资产并扩展生态"；
 - 覆盖矩阵回答"还缺哪些能力"；
 - Domain/ExecutionScope/Boundary 契约回答"核心怎么组合"；
 - 架构工作计划（`docs/architecture-work-plan.md`）回答"先做什么、怎么验收"；

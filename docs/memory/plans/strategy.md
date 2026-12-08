@@ -217,6 +217,7 @@ AI 编程的可验证基础设施"**（硅前全栈平台）：异构硬件 + �
 
 ## 相关
 
+- [[ip-protection]] — AI 时代 IP 保护组合（版权/专利/商标/商业秘密/合同/取证）
 - [[ai-chip-platform-vision]] — 对外平台愿景、实际形态与 P0–P3 路线图
 - [[platform-support-plan]] — 场景矩阵与 P1 锚点
 - [[simulator-platform-roadmap]] — active 技术路线图（只执行 P0）

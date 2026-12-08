@@ -18,3 +18,5 @@ metadata:
   `license`/`licenses` 之外记录 `copyright` 与 `community`；OCI 镜像
   标签带 `org.opencontainers.image.licenses` 与
   `org.opencontainers.image.vendor`。
+
+相关：[[ip-protection]]、[[strategy]]。
