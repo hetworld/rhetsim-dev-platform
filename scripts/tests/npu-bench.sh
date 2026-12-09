@@ -35,11 +35,11 @@ require_cmd cargo
 
 report_dir="$ws/logs/npu-bench"
 mkdir -p "$report_dir"
-log "cargo test -p rhetsim-runtime --test npu_benchmark in $src"
+log "cargo test -p rhetsim-tests --test runtime-npu_benchmark in $src"
 RHETSIM_NPU_BENCH_DIR="$report_dir" \
 CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$SHARED_DIR/cargo-target}" \
     cargo test --manifest-path "$src/Cargo.toml" \
-        -p rhetsim-runtime --test npu_benchmark -- --nocapture
+        -p rhetsim-tests --test runtime-npu_benchmark -- --nocapture
 
 require_file "$report_dir/npu-benchmark.json"
 require_file "$report_dir/npu-benchmark.md"

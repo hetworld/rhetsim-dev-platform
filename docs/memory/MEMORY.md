@@ -77,6 +77,7 @@
 - [Platform model](platform-model.md) — 2026-12-08 两类用户（软件/组件开发者）、IP 库→场景→实例、QEMU 式单实例 + 双通道 monitor（audience 标签）、run/stop/shutdown；两个试金石与 v1/v2/v3 分期
 - [A5 closeout](a5-closeout.md) — 2026-12-10: 横切 boundary kinds/caps、DmaPort、PCIe FLR、Composite 展开、可执行 BootSequencer、DC-2/EM-2 参考拓扑；a5-closeout 门禁 [active]
 - [Machine profiles](machine-profile.md) — 2026-12-10: reference 目录只放声明式 profile.toml，平台策略在 `apps/rhetsim-cli/src/profiles/<handler>.rs`；pin/构建边界与 A7 插件迁移 [active]
+- [Test layout](test-layout.md) — 2026-12-10: 集成测试统一在根 `tests/`（`rhetsim-tests`），单元测试内联；target 命名、CLI 二进制定位与平台脚本映射 [active]
 - [Boundary DMA ports](dma-port.md) — A5: core lookup + component DmaPort/registry/client, target-bus binding, NPU dma_port routing
 - [Composite expansion](composite-expansion.md) — A5: child domain template + ports, composite-owned boundaries, SRAM class, CLI/realizer expansion
 - [Boot sequencer](boot-sequencer.md) — A5: typed steps, initial power, SCP-first wait-ready, release AP; 2-hart root layout required

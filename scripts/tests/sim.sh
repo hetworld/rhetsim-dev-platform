@@ -6,6 +6,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=scripts/lib/common.sh
 source "$ROOT/scripts/lib/common.sh"
 
+# The x86 manifest test needs the bare-metal endpoint firmware; keep
+# `test sim` self-contained like the other gates.
+export RHETSIM_RISCV_SOC_FIRMWARE="${RHETSIM_RISCV_SOC_FIRMWARE:-$ROOT/software/hetero/firmware/hetero.bin}"
+
 INSTANCE="$DEFAULT_INSTANCE"
 while [ $# -gt 0 ]; do
     case "$1" in

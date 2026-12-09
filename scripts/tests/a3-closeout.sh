@@ -136,7 +136,8 @@ run_step template_clippy cargo clippy \
 run_step workspace_tests "$ROOT/run.sh" test sim --instance "$INSTANCE"
 run_step dependency_rule "$src/scripts/check-component-deps.sh"
 run_step conformance cargo test --manifest-path "$src/Cargo.toml" \
-    -p rhetsim-io-uart -p rhetsim-intc-plic -p rhetsim-accel-npu --test conformance
+    -p rhetsim-tests --test components-io-uart-conformance \
+    --test components-intc-plic-conformance --test components-accel-npu-conformance
 run_step template_test cargo test \
     --manifest-path "$src/templates/component-timer/Cargo.toml"
 

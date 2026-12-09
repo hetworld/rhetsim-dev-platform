@@ -39,7 +39,7 @@ D4 benchmark 测试）；平台 `./run.sh test dpu-bench`。
 
 ## 证据
 
-- `cargo test -p rhetsim-runtime --test dpu_benchmark`：36 行全部通过；
+- `cargo test -p rhetsim-tests --test runtime-dpu_benchmark`：36 行全部通过；
   balanced duration > 0；accurate ≥ balanced；计数跨 level 一致。
 - `./run.sh test dpu-bench [instance]` 写
   `<instance>/logs/dpu-bench/dpu-benchmark.{json,md}`（JSON 可解析）。

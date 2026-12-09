@@ -145,8 +145,9 @@ run_step clippy cargo clippy --manifest-path "$src/Cargo.toml" \
 run_step workspace_tests "$ROOT/run.sh" test sim --instance "$INSTANCE"
 run_step dependency_rule "$src/scripts/check-component-deps.sh"
 run_step conformance cargo test --manifest-path "$src/Cargo.toml" \
-    -p rhetsim-io-uart -p rhetsim-intc-plic -p rhetsim-accel-npu \
-    -p rhetsim-perf-kpu -p rhetsim-perf-ai2d --test conformance
+    -p rhetsim-tests --test components-io-uart-conformance \
+    --test components-intc-plic-conformance --test components-accel-npu-conformance \
+    --test components-perf-kpu-conformance --test components-perf-ai2d-conformance
 
 if [ "$NO_BUILD" -eq 1 ]; then
     record_skipped build_riscv "--no-build"

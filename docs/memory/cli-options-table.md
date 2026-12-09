@@ -54,7 +54,8 @@ metadata:
 2. 在 `main.rs`/`quick.rs` 里用 `ParsedArgs` 访问器读取，例如
    `parsed.str("--foo")`（首次）、`parsed.str_last("--foo")`（quick 标量）、
    `parsed.flag("--foo")`、`parsed.str_all("--foo")`（可重复）；
-3. 运行 `cargo test -p rhetsim-cli`（含 ParsedArgs 单测）与
+3. 运行 `cargo test -p rhetsim-cli --lib`（ParsedArgs 单测）与
+   `cargo test -p rhetsim-tests --test cli-domains`，以及
    `./run.sh test boot riscv-virt`、`./run.sh test k230`。
 
 未知选项由生成的 `validate_args()` 拒绝（`ParsedArgs::parse` 会先调用它），
@@ -64,7 +65,8 @@ metadata:
 ## 验证
 
 ```bash
-cargo test -p rhetsim-cli        # 35 单测 + 13 x86 集成
+cargo test -p rhetsim-cli --lib  # ParsedArgs 单测
+cargo test -p rhetsim-tests --test cli-domains --test cli-x86_kvm
 cargo clippy -p rhetsim-cli --all-targets --no-deps -- -D warnings
 cargo run -p rhetsim-cli -- --help
 cargo run -p rhetsim-cli -- --bogus   # exit 2

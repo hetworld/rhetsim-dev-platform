@@ -75,15 +75,15 @@ run_gate() {
 run_gate checker_v1 \
     env RHETSIM_CHECKER_BENCH_DIR="$report_dir/checker" \
     cargo test --manifest-path "$src/Cargo.toml" \
-        -p rhetsim-runtime --test checker_v1 -- --nocapture
+        -p rhetsim-tests --test runtime-checker_v1 -- --nocapture
 run_gate npu_benchmark \
     env RHETSIM_NPU_BENCH_DIR="$report_dir/npu" \
     cargo test --manifest-path "$src/Cargo.toml" \
-        -p rhetsim-runtime --test npu_benchmark -- --nocapture
+        -p rhetsim-tests --test runtime-npu_benchmark -- --nocapture
 run_gate dpu_benchmark \
     env RHETSIM_DPU_BENCH_DIR="$report_dir/dpu" \
     cargo test --manifest-path "$src/Cargo.toml" \
-        -p rhetsim-runtime --test dpu_benchmark -- --nocapture
+        -p rhetsim-tests --test runtime-dpu_benchmark -- --nocapture
 
 if [ "$WITH_DIFFTEST" -eq 1 ] || [ "$FULL" -eq 1 ]; then
     run_gate spike_difftest "$ROOT/run.sh" test difftest "$INSTANCE"

@@ -94,6 +94,6 @@ fi
 log "running riscv-tests (JIT + interpreter)"
 (
     cd "$sim_src"
-    RHETSIM_ISA_TESTS="$isa" cargo test -p rhetsim-cpu-riscv \
-        --test isa_compliance -- --nocapture
+    RHETSIM_ISA_TESTS="$isa" cargo test -p rhetsim-tests \
+        --test components-cpu-riscv-isa_compliance -- --nocapture
 )

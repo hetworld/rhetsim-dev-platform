@@ -347,8 +347,9 @@ Manifest-mode construction moved out of the CLI (rhetsim `a6f9d5f`):
   `build_platform` passes `--timeline` through to the class factory.
 - KVM remains a component feature; on hosts without it the class still
   exists, but realization reports `NotSupported`.
-- Verified with `cargo test -p rhetsim-cli` (synthetic bzImage manifest boot
-  through the class), `cargo test -p rhetsim-cpu-x86 --features kvm`,
+- Verified with `cargo test -p rhetsim-tests --test cli-x86_kvm` (synthetic
+  bzImage manifest boot through the class), the moved component tests
+  (`cargo test -p rhetsim-tests --test components-cpu-x86-*`),
   `cargo test -p rhetsim-components`, and the x86 smoke quick + manifest
   boots (both reach init and poweroff; the optional hetero driver package is
   unavailable on this host, so the smoke gate stops at its HETERO marker).

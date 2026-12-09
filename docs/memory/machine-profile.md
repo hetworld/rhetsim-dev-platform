@@ -63,8 +63,9 @@ apps/rhetsim-cli/src/profiles/
 
 ## 验证
 
-- `cargo test -p rhetsim-manifest --test profile`
-- `cargo test -p rhetsim-cli`（需 `RHETSIM_RISCV_SOC_FIRMWARE`）
+- `cargo test -p rhetsim-tests --test manifest-profile`
+- `cargo test -p rhetsim-tests --test cli-domains --test cli-x86_kvm`（需
+  `RHETSIM_RISCV_SOC_FIRMWARE`）
 - `./run.sh build canmv-k230` 后 `bin/platform.toml` 含 `[profile]`
 - `test k230 canmv-k230`：sim 日志出现 `machine profile: k230`，PASS
 - `test k230-media canmv-k230`：`k230-media: summary frames=3 …`，PASS

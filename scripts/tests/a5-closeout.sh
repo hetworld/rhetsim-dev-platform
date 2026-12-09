@@ -145,10 +145,10 @@ run_step workspace_tests "$ROOT/run.sh" test sim --instance "$INSTANCE"
 run_step dependency_rule "$src/scripts/check-component-deps.sh"
 
 run_step manifest_a5_tests cargo test --manifest-path "$src/Cargo.toml" \
-    -p rhetsim-manifest --test cross_cutting --test dma_port --test composite \
-    --test boot_sequence
+    -p rhetsim-tests --test manifest-cross_cutting --test manifest-dma_port \
+    --test manifest-composite --test manifest-boot_sequence
 run_step runtime_boot_sequence cargo test --manifest-path "$src/Cargo.toml" \
-    -p rhetsim-runtime --test boot_sequence
+    -p rhetsim-tests --test runtime-boot_sequence
 run_step component_a5_tests cargo test --manifest-path "$src/Cargo.toml" \
     -p rhetsim-component --lib dma_port
 run_step component_boundary_tests cargo test --manifest-path "$src/Cargo.toml" \
@@ -158,7 +158,7 @@ run_step pci_flr cargo test --manifest-path "$src/Cargo.toml" \
 run_step dpu_flr cargo test --manifest-path "$src/Cargo.toml" \
     -p rhetsim-accel-dpu guest_pf_flr
 run_step npu_dma_port cargo test --manifest-path "$src/Cargo.toml" \
-    -p rhetsim-accel-npu --test dma_port
+    -p rhetsim-tests --test components-accel-npu-dma_port
 run_step composite_npu_class cargo test --manifest-path "$src/Cargo.toml" \
     -p rhetsim-misc-composite-npu
 

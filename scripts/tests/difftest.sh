@@ -110,5 +110,5 @@ log "running Spike difftest (isa: $ISA)"
 (
     cd "$sim_src"
     RHETSIM_SPIKE="$spike" RHETSIM_ISA_TESTS="$ISA_TESTS" RHETSIM_SPIKE_ISA="$ISA" \
-        cargo test -p rhetsim-cpu-riscv --test spike_difftest -- --nocapture
+        cargo test -p rhetsim-tests --test components-cpu-riscv-spike_difftest -- --nocapture
 )
