@@ -8,8 +8,8 @@
 > `docs/platform-model.md`（用户/场景/实例与控制面）、
 > `docs/memory/manifest-authoring-model.md`（作者面/展开面）。
 >
-> 在 A1–A3 完成前，**不新增设备功能**；现有设备模型只作为迁移和
-> conformance 的参考组件。
+> A1–A3 已完成；此前的设备冻结解除，但新增设备仍以 Component API +
+> conformance 为入口。
 
 ## 0. 目标
 
@@ -28,7 +28,7 @@
 | **A0** | 契约与基线 | S | 已完成 |
 | **A1** | 组件对象模型 + 自注册 + Manifest 展开 | L | 已完成 |
 | **A2** | Domain / ExecutionScope / Boundary 运行时 | L | 已完成（v1 验收；遗留转后续） |
-| **A3** | CK / Component API + conformance | L | 下一步 |
+| **A3** | CK / Component API + conformance | L | 已完成 |
 | **A4** | ModelDesc / 功能-性能模型族 | M | 待启动 |
 | **A5** | 异构横切能力（Fabric/Translation/Power/IRQ/Security/Boot） | L | 待启动 |
 | **A6** | 验证/可观测/证据门禁 | M | 待启动 |
@@ -91,7 +91,7 @@
   **完成（v1）**；FLR 未接到 boundary，转 A5。
 - Composite/Container：子域、realize/reset/power 顺序。**部分**：passive/
   active child、reserved domain 与边界 reset 顺序已实现；真实 Composite
-  展开转 A3/A5。
+  展开转 A5。
 - 实例生命周期：`run/stop/shutdown` 的状态机、运行锁与证据落盘点
   （产品面定义见 `docs/platform-model.md`）。**未实现**，转产品面 /
   A6；dev-platform 的 `run/lock` 是构建实例锁，不等同产品 lifecycle。
@@ -127,32 +127,61 @@
 - pin：`env/versions.toml` 指向本地 `dev` 的 `645497d`；该提交尚未推送，
   远端复现需等推送。
 - 遗留（不阻塞 A3）：产品实例生命周期 → platform-model v1 / A6；
-  PcieFunction 数据面/FLR → A5；DmaPort → A5；真实 Composite 展开 → A3/A5。
+  PcieFunction 数据面/FLR → A5；DmaPort → A5；真实 Composite 展开 → A5。
   详见 `docs/memory/a2-closeout.md`。
 
-### A3 — CK / Component API + conformance
+### A3 — CK / Component API + conformance（已完成）
 
 **目标：** 贡献者只读 Component API 就能写组件。
 
-交付：
+交付（2026-12-09 收口状态）：
 
-- `rhetsim-component` façade + `register_component!` 等宏。
-- **ABI-friendly 约束**：Component API 使用对象安全 trait、plain-data
-  配置和能力位图，不把泛型/闭包泄漏到契约里，为 A7 的 C ABI 插件保留
-  薄封装空间（见 `docs/ip-model.md`）。
-- 强类型配置 derive + schema。
-- `RegisterBank` / `regs!` + MMIO 分发。
-- 资源句柄：IrqOutput、DmaClient、Clock、Trace。
-- 生命周期钩子、错误模型、文档、模板。
+- `rhetsim-component` façade + `register_component!` 等宏。**完成**：
+  prelude、`ComponentDescriptor`、`--list-units --json --schema`；宏已
+  隐藏 `linkme`（`linkme(crate = ...)`）。
+- **ABI-friendly 约束**：对象安全 trait、plain-data 配置和能力位图。**完成
+  （v1 子集）**：`Unit`/`MemTarget`/`Boundary`/句柄均对象安全；
+  `ComponentDescriptor` 为 plain data；配置是 JSON 可表示的结构体；
+  C ABI 细节仍归 A7。
+- 强类型配置 derive + schema。**完成**：`#[derive(ComponentConfig)]`
+  生成 draft-07 schema（primitives/Option/Vec/serde 属性/`validate` 钩子），
+  `schema_json` 进入 descriptor。
+- `RegisterBank` / `regs!` + MMIO 分发。**完成（v1）**：标量寄存器、子字访问、
+  RO/WO/RW/W1C/W1S/RC、reset/事件掩码/strict、`RegisterMap`（含数组）；
+  UART 已迁移。NPU 的状态型寄存器文件保留在 `NpuState`，以 descriptor
+  register map 发布（每个寄存器都有副作用，未强行套 bank）。
+- 资源句柄：IrqOutput、DmaClient、Clock、Trace。**完成（v1）**：UART 用
+  IrqOutput/Trace，NPU 用 DmaClient/IrqOutput/Clock/Trace，PLIC 用 Trace；
+  Clock 是确定性手动时钟，调度器绑定留给 A4/A5。
+- 生命周期钩子、错误模型、文档、模板。**完成（v1）**：factory →
+  realize → reset/unrealize；错误沿用 `OmniError`；模板
+  `templates/component-timer`；文档在模拟器仓库的 Component API 指南。
 - `rhetsim-component-test` conformance harness：realize、MMIO、IRQ、DMA、
-  reset、fidelity 切换、错误路径、多实例。
-- 依赖规则：组件只依赖 CK；CI 强制。
+  reset、fidelity 切换、错误路径、多实例。**完成**：TestPlatform +
+  自动检查 + 作者 case + 确定性 JSON/Markdown digest；UART/PLIC/NPU 套件。
+- 依赖规则：组件只依赖 CK；CI 强制。**完成（迁移子集）**：UART/NPU/DRAM/
+  PLIC 的依赖脚本 + CI；其余 legacy 组件保留在 allowlist，随迁移推进。
 
 **验收：**
 
 - 外部作者照模板写一个 timer/UART：一个 crate + 一段 manifest，
-  不改核心/CLI，conformance 通过。
-- 参考组件 UART/PLIC/NPU 迁到 CK。
+  不改核心/CLI，conformance 通过。**完成**：
+  `templates/component-timer`（独立嵌套 workspace）同时通过 conformance
+  与 manifest realize；CLI 动态发现外部 kind 属于 A7。
+- 参考组件 UART/PLIC/NPU 迁到 CK。**完成**（DRAM 也一并迁移）。
+
+**A3 收口证据（2026-12-09）：**
+
+- 门禁：`./run.sh test a3-closeout`；本轮 `result=passed`，
+  digest `fnv1a64:1a24a37070e05ec9`，rhetsim `f34477c`，
+  platform `49f38b1`。
+- 步骤：fmt/clippy（含模板）、workspace tests、依赖规则、三个 conformance
+  套件、模板 trial、`--list-units --json --schema`、riscv-virt NPU smoke、
+  K230 K1、boot matrix。
+- 提交：`beb9a79` A3.1、`2bc5df9`/`d3cdb51`/`4dca342` A3.2、
+  `fe61548`/`f34477c` A3.3；平台 gate/pin 提交见 docs/memory/a3-closeout.md。
+- 已知限制：NPU 的状态寄存器仍由 `NpuState` 持有（descriptor 发布）；
+  Clock 未绑定调度器；外部 crate 尚不能被 CLI 动态加载（A7）。
 
 ### A4 — ModelDesc / 功能-性能模型族
 
@@ -243,9 +272,9 @@ A7 依赖 A3/A5
 - **P2**：A7。
 - **P3**：Automotive。
 
-A1 与 A2 已完成（A2 为 v1 验收）；A3 是下一步；A4/A5 依赖 A2 的边界/域；
-A6 依赖 A3 的 conformance。A2 遗留（产品 lifecycle、PcieFunction 数据面/FLR、
-DmaPort、真实 Composite）不阻塞 A3。
+A1–A3 已完成（A2 为 v1 验收，A3 为 v1 Component API）；A4/A5 是下一步，
+依赖 A2 的边界/域；A6 依赖 A3 的 conformance。A2 遗留（产品 lifecycle、
+PcieFunction 数据面/FLR、DmaPort、真实 Composite）与 A3 限制不阻塞 A4/A5。
 
 ## 4. 验收与度量
 
@@ -275,7 +304,7 @@ DmaPort、真实 Composite）不阻塞 A3。
 
 ## 6. 立即启动
 
-1. **A3**：CK façade + conformance harness；完成外部作者 trial。
-2. **A2 遗留**（按需并行）：产品 `run/stop/shutdown` 与证据落盘
-   （platform-model v1）；A5 的 PcieFunction 数据面/FLR 与 DmaPort；
-   A3/A5 的真实 Composite 展开。
+1. **A4 / A5**（P1）：ModelDesc/功能-性能模型族与 TimingModel 接入；
+   Fabric/Translation/IRQ/Power 横切能力。A6 在 A3 conformance 基础上前进。
+2. **遗留**（按需并行）：A2 的产品 `run/stop/shutdown` 与证据落盘；
+   PcieFunction 数据面/FLR 与 DmaPort；真实 Composite 展开（A5）。

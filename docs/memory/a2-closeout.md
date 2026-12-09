@@ -67,7 +67,7 @@ metadata:
 | 产品实例生命周期 `run/stop/shutdown`、monitor、shutdown 证据落盘 | 产品面（platform-model v1）/ A6 | dev-platform 的 `run/lock` 是构建实例锁，不是产品 lifecycle |
 | PcieFunction 数据面/FLR | A5 | 当前是声明式 boundary，config/BAR/MSI-X/DMA/FLR 仍在 adapter 设备内 |
 | DmaPort | A5 | capability 预留，无数据面 |
-| 真实 Composite/Container 展开 | A3/A5 | passive/active child、reserved domain 已实现，真实 Composite 未实现 |
+| 真实 Composite/Container 展开 | A5 | passive/active child、reserved domain 已实现，真实 Composite 未实现 |
 
 其他 A2 v1 语义边界：EM-1 little/big 运行时折叠为 Passive；IPCM 是声明式
 Channel（sync+power_control）；big 域 RunGate 未接；DeclarativeBoundary 的

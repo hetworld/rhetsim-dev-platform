@@ -212,8 +212,26 @@ const RhUnitVTable *rhetsim_plugin_register(uint32_t host_abi,
 | 阶段 | 本模型中的角色 |
 |---|---|
 | **A1** | **静态插件加载器**：自注册、ComponentClass、移除 `create_unit` 中央 match；内置组件走与插件相同的契约 |
-| **A3** | Component API + conformance；API 必须 ABI-friendly（对象安全、plain-data 配置、能力位图），为 C ABI 留薄封装空间 |
+| **A3（完成）** | Component API + conformance；对象安全、plain-data 配置/描述符、能力位图，为 C ABI 留薄封装空间 |
 | **A7** | **动态插件加载器**：`dlopen` + C ABI v1（设备类优先）、IP 包格式、注册表/分发、控制面与拓扑事件 |
 
 A1 与 A7 共用同一个 `ComponentRegistry` 和同一份 `ComponentDesc`；差别只是
-注册发生在链接期还是加载期。
+注册发生在链接期还是加载期。A3 的运行时投影是 `ComponentDescriptor` +
+`rhetsim-component`；A7 应复用同一份描述符。
+
+## 10. A3 实现状态（2026-12-09，非规范性）
+
+- `ComponentDescriptor`（kind/version/category/roles/caps `u32`/fidelities/
+  models/singleton/source/config_type/schema/registers）是 `ip.toml` 的
+  运行时投影；`rhetsim-cli --list-units --json [--schema]` 可直接导出。
+- `RegisterBank`/`regs!` 的 `RegisterMap`（标量 + 数组）是 `regs.json`
+  的来源；UART/PLIC 已发布，NPU 以 descriptor 发布状态型寄存器映射。
+- 资源句柄映射到 A7 host API：`IrqOutput` → `irq_set(line, level)`、
+  `DmaClient` → `dma_read/dma_write`、`Clock` → `now_ns`、
+  `Trace` → `trace_emit`。所有句柄是对象安全、`Clone + Send + Sync`，
+  无泛型/闭包进入契约。
+- `rhetsim-component-test` 提供 realize/MMIO/IRQ/DMA/reset/fidelity/
+  error/多实例的 IP conformance 与确定性 JSON/Markdown 证据；外部作者
+  模板在 `templates/component-timer`。
+- 外部 crate 目前通过独立 test binary 的 catalog + Realizer 装载；CLI
+  动态加载外部 kind 仍是 A7。

@@ -1,14 +1,14 @@
 ---
 name: architecture-work-plan
-description: 2026-12-07 架构工作计划：从增加设备转向搭建平台；A0–A2 完成（A2 v1 验收），A3 CK API 下一步
+description: 2026-12-07 架构工作计划：从增加设备转向搭建平台；A0–A3 完成（A2 v1 验收、A3 Component API），A4/A5 下一步
 metadata:
   type: project
 ---
 
 # 架构工作计划（2026-12-07）
 
-**方向调整：** 当前阶段不是增加设备模型，而是搭建架构。设备模型冻结为
-迁移/conformance 参考组件，直到 A1–A3 完成。
+**方向调整：** 2026-12-07 起从增加设备转为搭建架构；设备模型冻结为
+迁移/conformance 参考组件，直到 A1–A3 完成（2026-12-09 已完成）。
 
 阶段（详见 `docs/architecture-work-plan.md`）：
 
@@ -24,9 +24,12 @@ metadata:
   电源控制；域隔离。收口门禁 `./run.sh test a2-closeout`；产品实例生命周期、
   PcieFunction 数据面/FLR、DmaPort、真实 Composite 转后续（见
   [[a2-closeout]]）。
-- **A3（下一步）**：CK/Component API、注册宏、类型化配置、RegisterBank、
-  资源句柄、conformance harness、模板、依赖 CI。
-  验收：外部作者一个 crate + manifest，不改核心/CLI，conformance 通过。
+- **A3（完成，v1 Component API）**：CK/Component API、注册宏、类型化配置、
+  RegisterBank、资源句柄、conformance harness、模板、依赖 CI。
+  验收：外部作者一个 crate + manifest，不改核心/CLI，conformance 通过；
+  UART/PLIC/NPU 已迁移。收口门禁 `./run.sh test a3-closeout`，详见
+  [[a3-closeout]]；NPU 状态寄存器仍由 NpuState 持有、Clock 未绑定调度器、
+  外部 kind 暂不能由 CLI 动态加载（A7）。
 - **A4（P1）**：ModelDesc/guarantees、功能-性能模型族、TimingModel 接入、
   交叉校验。
 - **A5（P1）**：Fabric/Translation/IRQ domain/BootSequencer/Security/
@@ -41,10 +44,10 @@ metadata:
 ad-hoc；继续加设备只会放大特例。先把平台骨架和贡献者接口做出来，后续
 设备与拓扑才有稳定挂载点。
 
-**How to apply:** 以 `docs/architecture-work-plan.md` 为执行计划；P0 是
-A1/A2/A3，A1/A2 已完成（A2 为 v1 验收），A3 是下一步；A2 遗留不阻塞 A3。
-设备工作只做迁移和 conformance，不新增功能。
+**How to apply:** 以 `docs/architecture-work-plan.md` 为执行计划；P0 的
+A1/A2/A3 已完成（A2、A3 均为 v1 验收）；A4/A5/A6 是后续。新组件必须走
+Component API + conformance；设备工作以迁移和 conformance 为入口。
 
-相关：[[a2-closeout]]、[[dc-1-x86-dpu]]、[[em-1-k230-domains]]、
+相关：[[a3-closeout]]、[[a2-closeout]]、[[dc-1-x86-dpu]]、[[em-1-k230-domains]]、
 [[component-platform-vision]]、[[manifest-authoring-model]]、
 [[simulator-review]]、[[component-kit-naming]]。

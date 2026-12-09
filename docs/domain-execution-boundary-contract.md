@@ -277,5 +277,8 @@ Platform MUST：
   仍由 adapter 设备承载。
 - 未实现：产品实例生命周期（`run/stop/shutdown`、monitor、shutdown 证据
   落盘），见 `docs/platform-model.md` 的实现状态说明。
-- 验收证据：`./run.sh test a2-closeout`；记录见
-  `docs/memory/a2-closeout.md`。
+- A3 追加（不改变本契约语义）：Component API 的类型化配置/schema、
+  `RegisterBank`/`regs!`、资源句柄与 conformance harness；见
+  `docs/memory/a3-closeout.md`。
+- 验收证据：`./run.sh test a2-closeout`、`./run.sh test a3-closeout`；记录
+  见 `docs/memory/a2-closeout.md`、`docs/memory/a3-closeout.md`。
