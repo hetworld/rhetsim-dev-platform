@@ -48,8 +48,9 @@ done
 validate_instance_name "$INSTANCE"
 validate_instance_name "$K230_INSTANCE"
 ws="$(instance_workspace "$INSTANCE")"
+k230_ws="$(instance_workspace "$K230_INSTANCE")"
 require_dir "$ws"
-require_dir "$(instance_workspace "$K230_INSTANCE")"
+require_dir "$k230_ws"
 
 src="${RHETSIM_SRC:-$ROOT/workspace/instances/riscv-virt/src/rhetsim}"
 require_dir "$src"
@@ -57,6 +58,13 @@ require_file "$src/Cargo.toml"
 require_cmd cargo
 require_cmd pkg-config
 require_cmd python3
+if ! command -v dtc >/dev/null 2>&1; then
+    DTC_BIN="$(find "$SHARED_DIR/build/linux" -path '*/build/scripts/dtc/dtc' \
+        -type f 2>/dev/null | head -n1 || true)"
+    if [ -n "$DTC_BIN" ]; then
+        export PATH="$(dirname "$DTC_BIN"):$PATH"
+    fi
+fi
 if ! command -v dtc >/dev/null 2>&1; then
     die "dtc is required to build the K230 firmware; add it to PATH"
 fi
@@ -114,8 +122,9 @@ run_step status_check "$ROOT/run.sh" status check
 run_step verify_lock "$ROOT/run.sh" verify-lock
 run_step source_pin bash -c '
     head="$(git -C "$1" rev-parse HEAD)"
-    if [ "$head" != "$2" ]; then
-        echo "source HEAD $head does not match the expected ref $2"
+    expected="$(git -C "$1" rev-parse "$2")"
+    if [ "$head" != "$expected" ]; then
+        echo "source HEAD $head does not match the expected ref $2 ($expected)"
         exit 1
     fi
     dirty="$(git -C "$1" status --porcelain)"
@@ -214,8 +223,8 @@ run_step k230_perf_device "$ROOT/run.sh" test k230-perf-device "$K230_INSTANCE" 
 run_step k230_ai_functional "$ROOT/run.sh" test k230-ai "$K230_INSTANCE" --no-build
 run_step k230_ai_perf "$ROOT/run.sh" test k230-ai "$K230_INSTANCE" --no-build \
     --kpu-fidelity loose --ai2d-fidelity loose --no-compare \
-    --reference-summary "$ws/logs/k230-ai/k230-kpu-functional.txt" \
-    --ai2d-reference-summary "$ws/logs/k230-ai/k230-ai2d-functional.txt"
+    --reference-summary "$k230_ws/logs/k230-ai/k230-kpu-functional.txt" \
+    --ai2d-reference-summary "$k230_ws/logs/k230-ai/k230-ai2d-functional.txt"
 run_step k230_alias bash -c '
     ws="$1" root="$2" instance="$3"
     "$root/run.sh" start "$instance" --batch --steps 300000000 \
@@ -227,7 +236,7 @@ run_step k230_alias bash -c '
     grep -q "KPU     @ .*model=performance" "$log" || {
         echo "performance KPU was not selected"; exit 1;
     }
-' _ "$ws" "$ROOT" "$K230_INSTANCE"
+' _ "$k230_ws" "$ROOT" "$K230_INSTANCE"
 
 python3 - "$report_dir" "$INSTANCE" "$rhetsim_commit" "$platform_commit" \
     "$platform_dirty" "$failed" "$partial" <<'PY'
