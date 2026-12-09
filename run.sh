@@ -24,7 +24,7 @@ Commands:
   export <instance>            Export instance artifacts as a tarball
   clean <instance> [opts]      Remove instance build/run state
   destroy <instance>           Remove the instance workspace
-  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-console|k230-image|k230-rtos|k230-official-rt|k230-media|k230-perf-device|k230-sharefs|k230-probe|k230-ai|k230-k4|k230-perf-bench|boundary-guest|active-child|active-child-irq|active-child-linux|active-child-linux-smp|power-control|dc-1|em-1|sdk-release|evidence|p1-closeout|a2-closeout|a3-closeout|a4-closeout|container]
+  test [smoke|boot|boot-matrix|smp|isa|difftest|sim|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-console|k230-image|k230-rtos|k230-official-rt|k230-media|k230-perf-device|k230-sharefs|k230-probe|k230-ai|k230-k4|k230-perf-bench|boundary-guest|active-child|active-child-irq|active-child-linux|active-child-linux-smp|power-control|dc-1|em-1|sdk-release|evidence|p1-closeout|a2-closeout|a3-closeout|a4-closeout|a5-preflight|boot-sequence|a5-closeout|container]
                                Run tests (default: smoke)
   bench [opts]                 Benchmark the Linux boot or a guest compute workload
   gc [opts]                    Garbage-collect the shared build cache
@@ -353,6 +353,27 @@ case "$cmd" in
                 fi
                 exec "$ROOT/scripts/tests/a4-closeout.sh" "$@"
                 ;;
+            a5-preflight)
+                if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+                    inst="$1"; shift
+                    exec "$ROOT/scripts/tests/a5-preflight.sh" --instance "$inst" "$@"
+                fi
+                exec "$ROOT/scripts/tests/a5-preflight.sh" "$@"
+                ;;
+            boot-sequence)
+                if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+                    inst="$1"; shift
+                    exec "$ROOT/scripts/tests/boot-sequence.sh" --instance "$inst" "$@"
+                fi
+                exec "$ROOT/scripts/tests/boot-sequence.sh" "$@"
+                ;;
+            a5-closeout)
+                if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+                    inst="$1"; shift
+                    exec "$ROOT/scripts/tests/a5-closeout.sh" --instance "$inst" "$@"
+                fi
+                exec "$ROOT/scripts/tests/a5-closeout.sh" "$@"
+                ;;
             sdk-release)
                 if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
                     inst="$1"; shift
@@ -364,7 +385,7 @@ case "$cmd" in
                 exec "$ROOT/scripts/tests/container.sh" "$@"
                 ;;
             *)
-                die "unknown test suite: $sub (expected smoke|boot|boot-matrix|smp|isa|difftest|sim|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-console|k230-image|k230-rtos|k230-official-rt|k230-media|k230-perf-device|k230-sharefs|k230-probe|k230-ai|k230-k4|k230-perf-bench|sdk-release|evidence|p1-closeout|a2-closeout|a3-closeout|container)"
+                die "unknown test suite: $sub (expected smoke|boot|boot-matrix|smp|isa|difftest|sim|x86|hetero-soc|npu|npu-bench|dpu-bench|k230|k230-console|k230-image|k230-rtos|k230-official-rt|k230-media|k230-perf-device|k230-sharefs|k230-probe|k230-ai|k230-k4|k230-perf-bench|sdk-release|evidence|p1-closeout|a2-closeout|a3-closeout|a4-closeout|a5-preflight|boot-sequence|a5-closeout|container)"
                 ;;
         esac
         ;;
