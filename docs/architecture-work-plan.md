@@ -30,7 +30,7 @@
 | **A2** | Domain / ExecutionScope / Boundary 运行时 | L | 已完成（v1 验收；遗留转后续） |
 | **A3** | CK / Component API + conformance | L | 已完成 |
 | **A4** | ModelDesc / 功能-性能模型族 | M | 已完成（v1） |
-| **A5** | 异构横切能力（Fabric/Translation/Power/IRQ/Security/Boot） | L | 待启动 |
+| **A5** | 异构横切能力（Fabric/Translation/Power/IRQ/Security/Boot） | L | 已完成（v1） |
 | **A6** | 验证/可观测/证据门禁 | M | 待启动 |
 | **A7** | 生态与互操作（动态插件 ABI、IP 分发、外部模拟器 Domain、CXL/chiplet） | M/L | 后续 |
 
@@ -239,25 +239,38 @@
   CycleAccurate 未声明；外部 kind 动态加载仍属 A7；DRAM 时序不影响
   CPU stall。
 
-### A5 — 异构横切能力
+### A5 — 异构横切能力（已完成，v1）
 
 **目标：** 补覆盖矩阵 P1 缺口。
 
-交付：
+交付（v1）：
 
-- Fabric/Interconnect boundary：窗口、协议、QoS、firewall；Fabric Domain。
-- TranslationDomain：IOMMU/SMMU/MPU/ATS/PRI 一等公民。
-- IRQ domain：GIC ITS/vGIC/MSI remap。
-- BootSequencer：多域启动、SCP 先启动、release AP。
-- SecurityDomain / secure channel（TrustZone；CCA 预留）。
-- Clock/Reset/PowerDomain 层次。
+- Boundary kinds/capabilities：`FabricPort`/`TranslationDomain`/
+  `IrqDomain`/`SecurityDomain` + `FUNCTION_RESET`/`FABRIC_WINDOW`/`QOS`/
+  `TRANSLATION`/`IRQ_REMAP`/`SECURITY`/`DECLARATIVE_PATH`；
+  manifest schema、validator、`--list-boundaries`。
+- FabricPort：路由窗口 + QoS 声明（无仲裁数据面）。
+- TranslationDomain：Iommu-backed stream/mapping + boundary-owned
+  `DmaPort`（identity/translated、权限与目标错误、reset 失效）。
+- IrqDomain：`IrqRemapTable` + route/deliver/reset（无 ITS/LPI/vGIC）。
+- SecurityDomain：world/attribute 检查 test double（无 TrustZone）。
+- PcieFunction：PF FLR latch、boundary routing、DPU 内部 reset、
+  composite-owned FLR 路由。
+- Composite：组件声明的子域模板 + ports 展开为 composite-owned
+  boundary（`rhetsim-misc-composite-npu` 参考）。
+- BootSequencer：typed steps、initial power、SCP-first、wait-ready、
+  release AP；空 sequence 保持原行为。
+- DC-2/EM-2 参考 manifest、a5-preflight、a5-closeout 门禁。
 
 **验收：**
 
-- DC-2（ARM server + SCP + PCIe 加速器）可表达：SCP/AP channel + power、
-  SMMU、ITS、boot。
-- EM-2（MCU+NPU）可表达：NoC/MPU/mailbox。
-- 覆盖矩阵 P1 `✗` 消除或列入计划。
+- DC-2（ARM server + SCP + PCIe 加速器）参考 manifest 通过 preflight：
+  SCP/AP channel + power、SMMU test double、ITS 声明、boot sequence、
+  composite NPU。
+- EM-2（MCU+NPU）参考 manifest 通过 preflight：NoC/MPU/mailbox、
+  MCU 从 Off 启动。
+- 覆盖矩阵 P1 `✗` 消除或标 `◐` + 计划；SMMU/ITS/vGIC/MHU/SCMI/
+  NoC/TrustZone 明确为声明/test double。
 
 ### A6 — 验证 / 可观测 / 证据门禁
 

@@ -2,8 +2,8 @@
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
 > **Status snapshot (generated).** Platform release `v0.3.1` · simulator
-> pinned `431857d45ac9` · updated 2026-12-10. Current focus: A4 model family
-> closed; A5/A6 next.
+> pinned `cc62f4d1ab73` · updated 2026-12-10. Current focus: A5 cross-cutting
+> capabilities closed; A6 next.
 >
 > Source of truth: `docs/status.json`; rendered by `./run.sh status render`
 > into `README.md` and `docs/roadmap.md`.
@@ -585,3 +585,10 @@ Next work (historical, 2026-12-01):
   `test smp`/`bench --intbench` 会按需重建，文档已说明。
 - [ ] 可选：embedded DTB source、riscv-arch-test/QEMU 交叉验证。
 
+> **2026-12-10 A5 收口：** A5 异构横切能力完成（v1）。boundary kinds/
+> capabilities + typed schema/validator、boundary-owned DmaPort、PCIe
+> function-level reset、组件声明的 Composite 展开、可执行 BootSequencer
+> （typed steps、initial power、SCP-first、wait-ready、release AP），以及
+> DC-2/EM-2 参考 manifest + a5-preflight 都已落地；SMMU/ITS/vGIC/MHU/
+> SCMI/MCU/NoC/TrustZone 为声明/test double。`./run.sh test a5-closeout`
+> 本轮 digest 与提交见 [[a5-closeout]]。A6（验证/可观测/证据门禁）是下一步。

@@ -75,3 +75,7 @@
 - [Architecture work plan](architecture-work-plan.md) — 2026-12-07 从增加设备转向搭建架构：A0–A4 完成（A2/A3/A4 为 v1 验收，a2/a3/a4-closeout），A5 横切能力、A6 验证门禁、A7 动态插件 ABI + IP 分发
 - [IP model](ip-model.md) — 2026-12-08 组件即插件即 IP：load=注册"可被选择"、select=实例化、插件 C ABI、IP 交付包；虚拟原型定位，与 EDA RTL 互补
 - [Platform model](platform-model.md) — 2026-12-08 两类用户（软件/组件开发者）、IP 库→场景→实例、QEMU 式单实例 + 双通道 monitor（audience 标签）、run/stop/shutdown；两个试金石与 v1/v2/v3 分期
+- [A5 closeout](a5-closeout.md) — 2026-12-10: 横切 boundary kinds/caps、DmaPort、PCIe FLR、Composite 展开、可执行 BootSequencer、DC-2/EM-2 参考拓扑；a5-closeout 门禁 [active]
+- [Boundary DMA ports](dma-port.md) — A5: core lookup + component DmaPort/registry/client, target-bus binding, NPU dma_port routing
+- [Composite expansion](composite-expansion.md) — A5: child domain template + ports, composite-owned boundaries, SRAM class, CLI/realizer expansion
+- [Boot sequencer](boot-sequencer.md) — A5: typed steps, initial power, SCP-first wait-ready, release AP; 2-hart root layout required

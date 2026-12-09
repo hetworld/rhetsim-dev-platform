@@ -6,27 +6,25 @@ initramfs, run isolated instances, and publish the rhetsim-cli and SDK env
 release assets consumed by `rhetsim-software-dev-platform`.
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
-> **Status: Architecture A0–A4 complete.** The architecture track has closed
-> A0–A4: the component object model and manifest expansion (A1), the
-> Domain/ExecutionScope/Boundary v1 runtime with DC-1/EM-1 (A2, v1
-> acceptance), the Component Kit API and conformance harness (A3), and the
-> ModelDesc/functional-performance model family (A4): one fidelity selector
-> with deprecated aliases, per-fidelity factories, the
-> TimingCoordinator/timing-model integration that drives the K230 performance
-> models, and the unified metrics contract with cross-model conformance.
-> UART/PLIC/NPU are migrated and the K230 KPU/AI2D/GPGPU are model families.
-> A5 (cross-cutting capabilities) and A6 (validation/observability gates) are
-> next.
+> **Status: Architecture A0–A5 complete.** The architecture track has closed
+> A0–A5: the component object model and manifest expansion (A1), the
+> Domain/ExecutionScope/Boundary v1 runtime with DC-1/EM-1 (A2), the Component
+> Kit API and conformance harness (A3), the ModelDesc/functional-performance
+> model family (A4), and cross-cutting heterogeneous capabilities (A5):
+> fabric/translation/IRQ/security boundary kinds with typed manifest schema
+> and validation, boundary-owned DMA ports, PCIe function-level reset,
+> component-declared composite child domains, an executable typed
+> BootSequencer with SCP-first/release-AP ordering, and the DC-2/EM-2
+> reference topologies. A6 (validation/observability gates) is next.
 >
-> **Current focus: A4 model family closed; A5/A6 next.**
-> `./run.sh test a4-closeout` is the model-family gate:
-> ModelDesc/guarantees/metrics, per-fidelity factories, the fidelity selector
-> and aliases, K230 functional-vs-performance cross-model checks, conformance
-> suites and compatibility boots. A5 (Fabric/Translation/Power/IRQ/Security
-> cross-cutting) and A6 (validation/observability/evidence) follow; the
-> simulator pin includes A1–A4.
+> **Current focus: A5 cross-cutting capabilities closed; A6 next.**
+> `./run.sh test a5-closeout` is the A5 gate: boundary kinds/capabilities and
+> schema, DMA ports, PCIe FLR, composite expansion, the executable
+> BootSequencer, the DC-2/EM-2 reference preflight, and compatibility
+> regressions. SMMU/ITS/vGIC/NoC/MPU/TrustZone remain declaration/test
+> doubles; A6 (validation/observability/evidence) follows.
 >
-> Platform release `v0.3.1`; pinned simulator `431857d45ac9`; status updated
+> Platform release `v0.3.1`; pinned simulator `cc62f4d1ab73`; status updated
 > 2026-12-10.
 <!-- status:end -->
 

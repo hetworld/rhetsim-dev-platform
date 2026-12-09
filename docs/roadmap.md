@@ -1,12 +1,12 @@
 # Roadmap
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
-> Current focus: A4 is closed by the a4-closeout gate; A5
-> (Fabric/Translation/IRQ/Power/Security) and A6 (validation/observability
-> gates) are next. Components declare ModelDesc families and expose invariant
-> metrics through rhetsim-component + rhetsim-component-test.
+> Current focus: A5 is closed by the a5-closeout gate; A6
+> (validation/observability gates) is next. Components can declare composite
+> child domains, boundary-owned DMA ports and typed boot sequences; DC-2/EM-2
+> are structural reference manifests.
 >
-> Platform release `v0.3.1`; pinned simulator `431857d45ac9`; status updated
+> Platform release `v0.3.1`; pinned simulator `cc62f4d1ab73`; status updated
 > 2026-12-10.
 
 | Phase | Status | Goal |
@@ -16,7 +16,7 @@
 | A2 | Done | 架构：Domain/ExecutionScope/Boundary v1 运行时（DC-1/EM-1 验收通过；产品生命周期/FLR/DmaPort/Composite 转后续） |
 | A3 | Done | 架构：CK/Component API + conformance（A3 收口：类型化配置/schema、RegisterBank、资源句柄、UART/PLIC/NPU 迁移、模板与外部 trial） |
 | A4 | Done | 架构：ModelDesc / 功能-性能模型族（A4 收口：统一 fidelity、per-fidelity 工厂、TimingCoordinator、metrics 契约与跨模型校验；NPU/GPGPU/DRAM 记账式，K230 perf 延迟完成） |
-| A5 | Planned | 架构：Fabric/Translation/IRQ/Power/安全等横切能力 |
+| A5 | Done | 架构：Fabric/Translation/IRQ/Power/安全等横切能力（A5 收口：boundary kinds/capabilities + schema/validator、DmaPort、PCIe FLR、Composite 展开、可执行 BootSequencer、DC-2/EM-2 参考拓扑；SMMU/ITS/vGIC/NoC/MPU/TrustZone 为声明/test double） |
 | A6 | Planned | 架构：验证/可观测/证据门禁 |
 | A7 | Planned | 架构：动态插件 ABI、IP 分发、外部模拟器 Domain |
 | P0 | Done | Repository skeleton, instance model, scripts, Claude assets, reuse-existing boot path |
