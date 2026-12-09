@@ -6,21 +6,23 @@ initramfs, run isolated instances, and publish the rhetsim-cli and SDK env
 release assets consumed by `rhetsim-software-dev-platform`.
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
-> **Status: P0–P2 complete.** The default build (simulator + OpenSBI + Linux +
-> prebuilt rootfs), instance lifecycle, locking, release asset packaging and
-> external-initrd boot are verified. Toolchain and rootfs rebuilds are
-> optional maintainer tools under `tools/`. During migration an instance can
-> still link an existing `rhet/` tree with
-> `./run.sh build <instance> --reuse-existing`.
+> **Status: Architecture A0–A2 complete.** The architecture track has closed
+> A0–A2: the component object model, self-registration and manifest expansion
+> (A1), and the Domain/ExecutionScope/Boundary v1 runtime with DC-1 (x86+DPU)
+> and EM-1 (K230) booting from v2 domain manifests (A2, v1 acceptance). A2's
+> product instance lifecycle, PcieFunction data plane/FLR, DmaPort and real
+> Composite expansion are deferred to later phases. The default build, version
+> lock and release packaging remain verified.
 >
-> **Current focus: full-system heterogeneous SoC validation.** The
-> `x86-kvm-dpu` instance boots an x86 KVM host with a 4-hart RISC-V PCIe
-> endpoint (inner OpenSBI/Linux, virtio-blk, virtio-iommu/VIOT and host vDPA).
-> The SDK release chain is implemented; SDK assembly and scenario development
-> live in `rhetsim-software-dev-platform`.
+> **Current focus: A2 v1 runtime landed; A3 CK API next.**
+> `./run.sh test a2-closeout` is the A2 evidence gate: DC-1/EM-1 contract
+> boots, dual-domain mailbox, PowerControl, domain isolation/checker and the
+> compatibility boot path. A3 (CK/Component API + conformance harness) is the
+> next workstream; the simulator pin now includes A1 and the F1
+> domain/boundary work.
 >
-> Platform release `v0.3.1`; pinned simulator `377f6975b54c`; status updated
-> 2026-12-07.
+> Platform release `v0.3.1`; pinned simulator `645497d63fd9`; status updated
+> 2026-12-09.
 <!-- status:end -->
 
 ## Layout

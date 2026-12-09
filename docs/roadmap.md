@@ -1,17 +1,25 @@
 # Roadmap
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
-> Current focus: full-system heterogeneous SoC validation — the `x86-kvm-dpu`
-> instance boots the M5-E2 topology (inner OpenSBI/Linux, endpoint virtio-blk,
-> virtio-iommu/VIOT and host vDPA) in one tmux session, with keyboard input to
-> the inner UART. JIT/SMP MTTCG remains an active optimization track; the SDK
-> is the next workstream.
+> Current focus: A2 v1 runtime is closed by the a2-closeout gate; A3 (CK
+> façade, RegisterBank, resource handles, conformance harness) is next. The
+> simulator pin now includes A1 and the F1 domain/boundary work; the A3
+> leftovers list and deferred items are recorded in
+> docs/memory/a2-closeout.md.
 >
-> Platform release `v0.3.1`; pinned simulator `377f6975b54c`; status updated
-> 2026-12-07.
+> Platform release `v0.3.1`; pinned simulator `645497d63fd9`; status updated
+> 2026-12-09.
 
 | Phase | Status | Goal |
 |---|---|---|
+| A0 | Done | 架构：契约与基线（8 条初心、覆盖矩阵、Domain/ExecutionScope/Boundary v1、双层 manifest） |
+| A1 | Done | 架构：组件对象模型 + 自注册 + scoped registry + manifest 展开 |
+| A2 | Done | 架构：Domain/ExecutionScope/Boundary v1 运行时（DC-1/EM-1 验收通过；产品生命周期/FLR/DmaPort/Composite 转后续） |
+| A3 | Planned | 架构：CK/Component API + conformance harness（下一步） |
+| A4 | Planned | 架构：ModelDesc / 功能-性能模型族 / TimingModel |
+| A5 | Planned | 架构：Fabric/Translation/IRQ/Power/安全等横切能力 |
+| A6 | Planned | 架构：验证/可观测/证据门禁 |
+| A7 | Planned | 架构：动态插件 ABI、IP 分发、外部模拟器 Domain |
 | P0 | Done | Repository skeleton, instance model, scripts, Claude assets, reuse-existing boot path |
 | P1 | Done | Fetch + version lock + optional toolchain/rootfs tooling |
 | P2 | Done | Reproducible simulator/OpenSBI/Linux build + prebuilt rootfs |

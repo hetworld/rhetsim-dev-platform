@@ -2,8 +2,8 @@
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
 > **Status snapshot (generated).** Platform release `v0.3.1` · simulator
-> pinned `377f6975b54c` · updated 2026-12-07. Current focus: full-system
-> heterogeneous SoC validation.
+> pinned `645497d63fd9` · updated 2026-12-09. Current focus: A2 v1 runtime
+> landed; A3 CK API next.
 >
 > Source of truth: `docs/status.json`; rendered by `./run.sh status render`
 > into `README.md` and `docs/roadmap.md`.
