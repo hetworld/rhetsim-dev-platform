@@ -54,6 +54,8 @@ GOLD="${RHETSIM_K230_AI_GOLD:-$ROOT/software/k230-ai/reference/test.kmodel.gold.
 AI2D_GOLD="${RHETSIM_K230_AI2D_GOLD:-$ROOT/software/k230-ai/reference/test.kmodel.ai2d.gold.bin}"
 KPU_MODEL="${K230_AI_KPU_MODEL:-functional}"
 AI2D_MODEL="${K230_AI_AI2D_MODEL:-functional}"
+KPU_FIDELITY="${K230_AI_KPU_FIDELITY:-}"
+AI2D_FIDELITY="${K230_AI_AI2D_FIDELITY:-}"
 NO_COMPARE="${K230_AI_NO_COMPARE:-0}"
 PERF_REPORT_DIR="${K230_AI_PERF_DIR:-}"
 PERF_LABEL="${K230_AI_PERF_LABEL:-}"
@@ -71,7 +73,8 @@ usage() {
 usage: $0 [--instance NAME] [--no-build] [--steps N] [--timeout SEC]
           [--image PATH] [--handshake-only|--kpu-only|--full]
           [--repeat N] [--max-abs-diff F] [--min-cosine F]
-          [--kpu-model functional|performance] [--no-compare]
+          [--kpu-model functional|performance]
+          [--kpu-fidelity LEVEL] [--ai2d-fidelity LEVEL] [--no-compare]
           [--perf-report-dir DIR] [--perf-label NAME] [--reference-summary FILE]
           [--ai2d-model functional|performance] [--ai2d-jobs N]
           [--ai2d-perf-report-dir DIR] [--ai2d-perf-label NAME]
@@ -103,6 +106,10 @@ while [ $# -gt 0 ]; do
         --min-cosine=*) MIN_COSINE="${1#*=}"; shift ;;
         --kpu-model) KPU_MODEL="$2"; shift 2 ;;
         --kpu-model=*) KPU_MODEL="${1#*=}"; shift ;;
+        --kpu-fidelity) KPU_FIDELITY="$2"; shift 2 ;;
+        --kpu-fidelity=*) KPU_FIDELITY="${1#*=}"; shift ;;
+        --ai2d-fidelity) AI2D_FIDELITY="$2"; shift 2 ;;
+        --ai2d-fidelity=*) AI2D_FIDELITY="${1#*=}"; shift ;;
         --no-compare) NO_COMPARE=1; shift ;;
         --perf-report-dir) PERF_REPORT_DIR="$2"; shift 2 ;;
         --perf-report-dir=*) PERF_REPORT_DIR="${1#*=}"; shift ;;
@@ -145,6 +152,26 @@ case "$AI2D_MODEL" in
     functional|performance) ;;
     *) die "--ai2d-model expects functional or performance" ;;
 esac
+validate_fidelity() {
+    case "$1" in
+        fast|balanced|accurate|functional|analytical|loose|approximate|cycle_accurate) ;;
+        *) die "$2 expects fast|balanced|accurate or a level name" ;;
+    esac
+}
+[ -z "$KPU_FIDELITY" ] || validate_fidelity "$KPU_FIDELITY" --kpu-fidelity
+[ -z "$AI2D_FIDELITY" ] || validate_fidelity "$AI2D_FIDELITY" --ai2d-fidelity
+if [ -n "$KPU_FIDELITY" ]; then
+    case "$KPU_FIDELITY" in
+        functional|fast) KPU_MODEL=functional ;;
+        *) KPU_MODEL=performance ;;
+    esac
+fi
+if [ -n "$AI2D_FIDELITY" ]; then
+    case "$AI2D_FIDELITY" in
+        functional|fast) AI2D_MODEL=functional ;;
+        *) AI2D_MODEL=performance ;;
+    esac
+fi
 case "$AI2D_JOBS" in
     ''|*[!0-9]*) die "--ai2d-jobs expects a positive integer" ;;
 esac
@@ -284,8 +311,16 @@ for ((run = 1; run <= REPEAT; run++)); do
         timeout "$BOOT_TIMEOUT" "$ROOT/run.sh" start "$INSTANCE" \
         --batch --steps "$STEPS" --sd-image "$IMAGE" \
         --big-core-firmware "$rt_bundle/fw_payload.bin" \
-        --k230-kpu-model "$KPU_MODEL" \
-        --k230-ai2d-model "$AI2D_MODEL" \
+        $(if [ -n "$KPU_FIDELITY" ] || [ -n "$AI2D_FIDELITY" ]; then
+            pairs=""
+            [ -n "$KPU_FIDELITY" ] && pairs="rhetsim-accel-kpu=$KPU_FIDELITY"
+            if [ -n "$AI2D_FIDELITY" ]; then
+                pairs="${pairs:+$pairs,}rhetsim-accel-ai2d=$AI2D_FIDELITY"
+            fi
+            printf -- '--fidelity-for %s' "$pairs"
+        else
+            printf -- '--k230-kpu-model %s --k230-ai2d-model %s' "$KPU_MODEL" "$AI2D_MODEL"
+        fi) \
         $(if [ "$KPU_MODEL" = "performance" ]; then
             printf '%s\n' "--k230-perf-report" "$perf_dir" \
                 "--k230-perf-label" "${PERF_LABEL:-ai-$MODE}"
