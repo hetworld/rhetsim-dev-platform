@@ -32,6 +32,9 @@
 - `./run.sh` is the project command entry (`fetch`, `create`, `build`, `start`,
   `sdk`, `test`, ...); `./run.sh start <name>` launches the simulator. `make help`
   lists the thin aliases.
+- **Interaction protocol:** before implementing any new request, read
+  `.claude/skills/collaboration/SKILL.md`. Confirm the goal, scope and approach,
+  then wait for explicit approval. Design questions are not instructions.
 - Prefer the project skills in `.claude/skills/` for build, run/debug, release and
   memory workflows. They are thin playbooks; the real logic is in `scripts/`.
 - When historical context matters, read `docs/memory/MEMORY.md` first.
