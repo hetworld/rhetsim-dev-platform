@@ -248,8 +248,16 @@ better); the two-loop 50k compute medians of 5 at 1024/2048/4096 were
   part of `./run.sh build`, the 2-hart instance, the SDK, or the boot matrix.
 - 16/32+ harts, CPU hotplug, NUMA, MSI/AIA and a shared JIT code cache remain
   out of scope.
-- The generic `rhetsim-runtime` Scheduler/UnitThread remains single-threaded;
-  MTTCG is a CLI boot-path feature.
+- The `rhetsim-runtime` Scheduler/UnitThread remains single-threaded. The
+  MTTCG engine now lives in `rhetsim-runtime::mttcg` behind `MttcgHart` /
+  `MttcgPlatform`, but it is still a boot-path feature; the CLI adapter
+  (`apps/rhetsim-cli/src/mttcg.rs`) parses the knobs and wires `RiscvCpu`,
+  CLINT, PLIC and the boot UART.
+- The 2026-12-10 migration (`5926913`) moved the engine out of the CLI.
+  `MttcgTuning` carries the timebase/idle policy that used to be CLI
+  constants. Regression check: `test smp riscv-virt --harts 2 --mttcg
+  --mttcg-mode safe|fast` (both pass); `cargo test -p rhetsim-runtime
+  --lib mttcg` covers engine lifecycle and mode selection.
 
 **Why:** the design, the clock-mode trade-off and the measured scaling/limits
 are not obvious from the code; the FENCE.I gating and the safe/fast split are
