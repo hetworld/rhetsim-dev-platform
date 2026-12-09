@@ -141,6 +141,12 @@ workspace/instances/<name>/
   Pass simulator flags after `--`, e.g. `./run.sh test boot <name> -- --no-jit`.
 - `./run.sh test sim` runs `cargo test --workspace` in the instance's
   `src/rhetsim` worktree.
+- `./run.sh test a2-closeout` runs the A2 acceptance matrix (DC-1/EM-1
+  contract boots, dual-domain mailbox, PowerControl, isolation/checker and
+  the compatibility boot path) and writes
+  `logs/a2-closeout/a2-closeout.{json,md}`. The DC-1 boot needs `/dev/kvm`
+  plus the AlmaLinux image and OVMF firmware; `--skip-dc1` records a
+  partial run.
 - `./run.sh test x86` boots a minimal ext4 rootfs on the x86 KVM backend and
   asserts virtio-blk, virtio-console output/stdin, virtio-rng and ACPI
   poweroff in quick and manifest modes. With `qemu-img` available it also

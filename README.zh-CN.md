@@ -86,6 +86,10 @@ workspace/instances/<name>/
   模拟器参数，例如 `./run.sh test boot <name> -- --no-jit`。
 - `./run.sh test sim`：在实例 `src/rhetsim` worktree 里跑
   `cargo test --workspace`。
+- `./run.sh test a2-closeout`：跑 A2 验收矩阵（DC-1/EM-1 契约启动、双域
+  mailbox、PowerControl、域隔离/checker、兼容启动），生成
+  `logs/a2-closeout/a2-closeout.{json,md}` 证据；DC-1 启动需要 `/dev/kvm`、
+  AlmaLinux 镜像和 OVMF 固件，`--skip-dc1` 只能得到 partial。
 - `./run.sh bench --runs 3`：测量 Linux 启动耗时并打印 JIT 统计；`--no-jit`
   可跑解释器基线。
 - 实例级组件补丁放在 `env/instances/<name>/patches/<component>/`；构建时在临时
