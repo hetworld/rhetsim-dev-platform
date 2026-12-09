@@ -70,10 +70,18 @@ schema   = "schema.json"
 [[models]]
 fidelity = "functional"
 entry    = "models/functional"
+guarantees = { io_contract = true, preserves_invariant_metrics = true,
+               latency_modeled = false, deferred_completion = false,
+               deterministic = true }
+metrics  = ["jobs", "bytes"]
 
 [[models]]
-fidelity = "performance"
+fidelity = "loose"
 entry    = "models/performance"
+guarantees = { io_contract = true, preserves_invariant_metrics = true,
+               latency_modeled = true, deferred_completion = true,
+               deterministic = true }
+metrics  = ["jobs", "bytes", "last_duration_ns"]
 
 [conformance]
 suite = "conformance/uart16550.toml"
@@ -84,6 +92,12 @@ compatible = ["acme,uart16550"]
 
 内置组件同样用这个格式描述，只是以静态注册进入二进制；外部组件以动态
 加载进入。**同一份 `ip.toml`，两种加载方式。**
+
+A4 的运行时投影是 `ComponentDescriptor`（含 `ModelDesc` 的
+name/fidelity/guarantees/metrics）加 `ComponentClass.model_factories`；
+`ip.toml` 的 `entry` 动态绑定仍属 A7。`fidelity` 取值是
+`functional|analytical|loose|approximate|cycle_accurate`；预设
+`fast|balanced|accurate` 只在 manifest/CLI 中使用。
 
 ## 4. 两段式生命周期
 

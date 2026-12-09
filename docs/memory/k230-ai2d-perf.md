@@ -22,10 +22,14 @@ K230 的 AI2D 现在与 KPU 一样有两个**构建时可选择**的实现，二
   启动循环在截止点写回 `intr_num` 并拉 IRQ 191。guest 的
   `ai2d_builder::invoke` 每瓦片 `poll(fd, POLLIN, -1)` 正常返回。
 
-选择方式：`[units.config] model = "functional" | "performance"`（默认
-functional）；CLI `--k230-ai2d-model` 为测试覆盖。AI 全链路
-（720×1280×3 → 320×320）每次 15 个 64×64 瓦片作业；media 链路不用
-AI2D。
+选择方式（A4）：AI2D 是一个 class（`rhetsim-accel-ai2d`）的两个模型，
+manifest 用 `fidelity = "functional" | "loose" | "approximate"` 选择；
+`--fidelity-for rhetsim-accel-ai2d=loose` 按 kind 覆盖，整机
+`--fidelity balanced` 也可。旧的 `[units.config] model = "functional" |
+"performance"` 和 `--k230-ai2d-model` 仍可用但会告警
+（performance→balanced，`timing_profile = "accurate"` 时→accurate）。
+AI 全链路（720×1280×3 → 320×320）每次 15 个 64×64 瓦片作业；media 链路
+不用 AI2D。
 
 ## 设备状态机
 
@@ -55,15 +59,18 @@ AI2D。
 设备从不访问 DMA 总线；`set_bus`/`realize` 仅保持契约兼容。`kind()`
 仍为 `rhetsim-accel-ai2d`，`model()` 返回 performance。
 
-## 启动循环集成
+## 启动循环集成（A4：框架驱动）
 
-- 新增 `poll_devices(kpu, ai2d, now)` 与
-  `next_device_deadline(kpu, ai2d)`（取最小值）：循环顶部、`idle_wait`
-  的 deadline 与返回后、每次 `clint.tick` 后都 poll 两个设备；有 pending
-  截止点时 `step = min(batch, deadline - mtime)`，tick 与 exec 同步长。
-- `idle_wait` 取设备 deadline 的最小值，拉高 IRQ 后唤醒 WFI hart。
-- MTTCG 的两个闭包同样 poll 两个、返回最小 deadline（有运行中 hart 时按
-  host 轮询节拍，K230 验收不走 MTTCG）。
+- boot 循环持有 `TimingCoordinator`（薄封装 `SyncBus`），KPU/AI2D 通过
+  `SharedTimingModel`/`TimingBridge` 绑定；CLI 私有 `poll_devices`/
+  `next_device_deadline` 已删除。
+- 循环顶部、`idle_wait` 的 deadline 与返回后、每次 `clint.tick` 后调用
+  `advance_ticks(mtime, ns_per_tick)`；有 pending 截止点时
+  `step = min(batch, deadline - mtime)`，tick 与 exec 同步长；`events > 0`
+  时唤醒 WFI hart。
+- `idle_wait` 取 coordinator `next_event_ns` 的最小值。
+- MTTCG 的两个闭包同样走 coordinator（有运行中 hart 时按 host 轮询节拍，
+  K230 验收不走 MTTCG）。
 - 结束日志：
   `k230-ai2d: model=... jobs=... failed_jobs=... output_pixels=...
   pad_pixels=... taps=... src_bytes=... dst_bytes=... dma_reads=...

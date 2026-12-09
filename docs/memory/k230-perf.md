@@ -18,13 +18,17 @@ K230 的 KPU 现在有两个**可构建时选择**的实现，二者实现同一
   校对。
 - **性能模型** `rhetsim-perf-kpu`（`KpuPerf`）：**纯性能**，不执行
   conv/PDP/MFU 数学、不写 guest 内存；在 enable 时快照程序/tensor 表，做
-  独立 count-only 重放，按 `KpuTiming` 折算时长并 arm 一个 CLINT tick
-  截止点；启动循环在截止点 poll 设备、置 IDLE、拉 IRQ。guest 能看到建模
-  延迟，runtime 的 `poll(fd, POLLIN, -1)` 正常返回。
+  独立 count-only 重放，按 `KpuTiming` 折算时长并 arm 一个截止点；
+  `TimingModel::advance` 在截止点置 IDLE、拉 IRQ。guest 能看到建模延迟，
+  runtime 的 `poll(fd, POLLIN, -1)` 正常返回。
 
-选择方式：`[units.config] model = "functional" | "performance"`（默认
-`functional`）；CLI `--k230-kpu-model` 为测试/实验覆盖。性能构建只需在
-manifest/实例里把该键改为 `performance`。
+选择方式（A4）：KPU 是一个 class（`rhetsim-accel-kpu`）的两个模型，
+manifest 用 `fidelity = "functional" | "loose" | "approximate"`
+（`analytical` 也可）选择；`--fidelity-for rhetsim-accel-kpu=loose`
+按 kind 覆盖，整机 `--fidelity balanced` 也可。旧的
+`[units.config] model = "functional" | "performance"` 和
+`--k230-kpu-model` 仍可用但会告警：functional→functional，
+performance→balanced（`timing_profile = "accurate"` 时→accurate）。
 
 ## 设备状态机
 
@@ -42,17 +46,19 @@ manifest/实例里把该键改为 `performance`。
 仅作为重放步数上限（`timeout*1000`，0→50M，cap 200M），与功能模型一致；
 不做墙钟 cap（runtime 写 200000，建模时长 ~µs 级）。
 
-## 启动循环集成
+## 启动循环集成（A4：框架驱动）
 
-- 手动批循环在每轮顶部、`idle_wait` 之后、每次 `clint.tick` 之后 poll
-  设备；有 pending deadline 时 `step = min(batch, deadline - mtime)`，
-  `clint.tick(step)` 与 `cpu.exec(step)` 使用同一步长，保持 100 ns/指令的
+- boot 循环持有 `TimingCoordinator`（薄封装 `SyncBus`），通过
+  `SharedTimingModel`/`TimingBridge` 绑定 KPU/AI2D；CLI 私有
+  `poll_devices`/`next_device_deadline` 已删除。
+- 每轮顶部、`idle_wait` 之后、每次 `clint.tick` 之后调用
+  `advance_ticks(mtime, ns_per_tick)`；`events > 0` 时唤醒 WFI。有 pending
+  deadline 时 `step = min(batch, deadline - mtime)`，保持 100 ns/指令的
   时间比例，并以 100 ns 分辨率命中截止点。
-- `next_idle_delta`/`idle_wait` 把设备 deadline 纳入最小值，避免 WFI
-  快速前进越过截止点；poll 拉高后显式 `wake_from_wfi`。
-- MTTCG hub 有 `DeviceHooks { poll, next_event }`：主循环顶部 poll，idle
-  advance 取设备 deadline 最小值并在 advance 后 poll。有运行中 hart 时按
-  host 轮询节拍，可能晚于精确时刻；K230 验收不走 MTTCG。
+- 设备共享一个 `Clock`（ns），`KpuPerf`/`Ai2dPerf` 的 `advance` 推进它；
+  `next_idle_delta`/`idle_wait` 把 coordinator 的 `next_event_ns` 纳入最小值。
+- MTTCG 的 `device_poll`/`device_next` 也走 coordinator。有运行中 hart 时
+  按 host 轮询节拍，可能晚于精确时刻；K230 验收不走 MTTCG。
 - `jobs` 只在完成时 ++（media stop 依赖此语义）；1e9 步兜底保留。
 - 结束日志：
   `k230-kpu: model=<functional|performance> jobs=... failed_jobs=... kpu_steps=... last_duration_ns=...`
