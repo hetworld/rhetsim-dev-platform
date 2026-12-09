@@ -126,6 +126,9 @@ Boundary            PowerControl: PMU / retention / wake
 | 可观测性 / checker / evidence | Checker + trace + metrics | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
 | 多实例 / 参数化 | Domain-scoped registry | R ✅ | R ✅ | R ✅ | R ✅ | R ✅ |
 
+说明：A5 v1 后，DC-2/EM-2 的 P1 行已无 `✗`；矩阵中剩余的 `✗` 全部属于 DC-3
+（CXL/chiplet 与相关一致性/安全能力），列入 A7/P2，不属于 A5 范围。
+
 说明：DC-1 的 `pcie_function` 数据面仍由 adapter 设备承载（A5 增加了
 function-level reset 路由与 composite-owned 边界）；EM-1 的 IPCM Channel
 数据面仍是 vendor 设备。A5 的 boundary kinds/capabilities、DMA port、
