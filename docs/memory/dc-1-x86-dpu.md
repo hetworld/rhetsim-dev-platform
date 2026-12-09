@@ -55,7 +55,7 @@ domain = "dpu"; view = "soc0"
 
 ## Adapter
 
-- `tools/rhetsim-cli/src/dc1_adapter.rs`：
+- `apps/rhetsim-cli/src/dc1_adapter.rs`：
   - 检测唯一 `pcie_function` boundary（owner composite、side a root、
     side b 直接子域、子域 `execution = local`）；
   - 把子域 adapter config（inner_os/inner_uart_log/inner_uart_input/

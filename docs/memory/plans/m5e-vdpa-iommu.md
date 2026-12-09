@@ -73,7 +73,7 @@ M5-D 已把 virtio-blk 数据面移入 M5-B 内层 Linux，但仍使用宿主内
   - `iommu_map` 状态、attach 顺序、endpoint backend wrapper
   - 新增 `iommu.rs`（`IovaMap`、`IovaGuestMem`、`VirtioIommu` backend）
 - `components/virtio/rhetsim-virtio/src/pci.rs`：如需暴露 feature/queue 或 `GuestMem` 适配。
-- `tools/rhetsim-cli/src/{quick.rs,x86.rs,x86_manifest.rs,main.rs}`：`--riscv-soc-iommu`、`riscv_soc_iommu`。
+- `apps/rhetsim-cli/src/{quick.rs,x86.rs,x86_manifest.rs,main.rs}`：`--riscv-soc-iommu`、`riscv_soc_iommu`。
 - `scripts/tests/x86-smoke.sh`：E1 boot/断言。
 
 ### E1 验证
@@ -119,7 +119,7 @@ M5-D 已把 virtio-blk 数据面移入 M5-B 内层 Linux，但仍使用宿主内
 ### 关键文件
 
 - `scripts/tests/x86-smoke.sh`：vDPA rootfs staging、BDF 定位、模块加载、vdpa 命令和断言。
-- `tools/rhetsim-cli/src/{quick.rs,x86.rs,x86_manifest.rs,main.rs}`：`--riscv-soc-vdpa` / manifest。
+- `apps/rhetsim-cli/src/{quick.rs,x86.rs,x86_manifest.rs,main.rs}`：`--riscv-soc-vdpa` / manifest。
 - `.github/workflows/x86-smoke.yml`：opt-in vDPA gate。
 - `docs/memory/hetero-riscv-soc.md`、`x86-kvm.md`、`current-plan.md`、`MEMORY.md`。
 - E2 依赖 E1 的 IOMMU 代码；不重复实现翻译。

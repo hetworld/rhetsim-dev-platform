@@ -24,7 +24,7 @@ release assets consumed by `rhetsim-software-dev-platform`.
 > regressions. SMMU/ITS/vGIC/NoC/MPU/TrustZone remain declaration/test
 > doubles; A6 (validation/observability/evidence) follows.
 >
-> Platform release `v0.3.1`; pinned simulator `cc62f4d1ab73`; status updated
+> Platform release `v0.3.1`; pinned simulator `0dbce874d75d`; status updated
 > 2026-12-10.
 <!-- status:end -->
 

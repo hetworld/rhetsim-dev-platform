@@ -54,7 +54,7 @@ allowed. `--mttcg` with one hart falls back to the sequential loop.
   - `aggregate`: the original shared-IPC icount mode, one tick per aggregate
     retired instruction. Kept for compatibility and A/B measurements.
   - Idle jumps advance the clock in both modes.
-- **WakeHub** (`tools/rhetsim-cli/src/mttcg.rs`): mutex + condvar + per-hart
+- **WakeHub** (`apps/rhetsim-cli/src/mttcg.rs`): mutex + condvar + per-hart
   parked flags and deadlines. Workers compute `wake_deadline` (min of enabled
   CLINT `mtimecmp` and Sstc `stimecmp`, horizon-filtered) before parking; the
   main jumps to the earliest deadline when all are parked, or wakes parked

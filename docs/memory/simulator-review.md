@@ -48,7 +48,7 @@ metadata:
 
 1. **"组件自注册"名不副实。** `README.md:20` 声称新增模型不需要改框架，
    但组件 `register()` 是空函数（`components/cpu/rhetsim-cpu-riscv/src/lib.rs:19`），
-   真正注册表在 CLI 的 `component_registry()`（`tools/rhetsim-cli/src/main.rs:3675`）
+   真正注册表在 CLI 的 `component_registry()`（`apps/rhetsim-cli/src/main.rs:3675`）
    和大 `create_unit` match 里；每加一种模型仍要改 CLI。
 2. **"组件不允许互相依赖"未执行。** `deny.toml:9` 声称 CI 用 cargo-deny
    强制，但 `.github/workflows/ci.yml` 没有 cargo-deny；实际
@@ -60,7 +60,7 @@ metadata:
    dev-platform docs/memory / README）已开始分叉。**已用
    [[docs-status-single-source]] 在 dev-platform 侧建立单一事实源。**
 4. **可维护性恶化。** `components/cpu/rhetsim-cpu-riscv/src/cpu.rs` 9,935 行；
-   `tools/rhetsim-cli/src/main.rs` 4,439 行；21 处 `too_many_arguments`
+   `apps/rhetsim-cli/src/main.rs` 4,439 行；21 处 `too_many_arguments`
    放行。功能增速快于文件边界。
 5. **测试门禁含静默跳过。** 缺工件时 boot/ISA/Spike 测试以成功退出；
    无覆盖率/fuzz/nextest；少量 host sleep（checker、DPU service）有

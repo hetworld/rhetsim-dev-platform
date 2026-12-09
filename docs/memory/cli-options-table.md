@@ -1,6 +1,6 @@
 ---
 name: cli-options-table
-description: "rhetsim-cli 选项单一来源：tools/rhetsim-cli/options.toml + build.rs 生成 OPTIONS 表、--help、quick 模式检测、未知选项校验；args::ParsedArgs 统一解析与类型化访问（阶段 2，rhetsim ba31144）"
+description: "rhetsim-cli 选项单一来源：apps/rhetsim-cli/options.toml + build.rs 生成 OPTIONS 表、--help、quick 模式检测、未知选项校验；args::ParsedArgs 统一解析与类型化访问（阶段 2，rhetsim ba31144）"
 metadata:
   node_type: memory
   type: project
@@ -11,7 +11,7 @@ metadata:
 ## 结论
 
 参考 QEMU `qemu-options.hx`，CLI 的选项元数据从 `main.rs` 提取到
-`tools/rhetsim-cli/options.toml`（rhetsim commit `1df3132`）：
+`apps/rhetsim-cli/options.toml`（rhetsim commit `1df3132`）：
 
 - `[[option]]`：`name`、`aliases`、`arg`（帮助里的 metavar）、`help`、
   `help_section`、`selects_quick`、`repeatable`（后两项供生成器/后续阶段用）；
@@ -30,7 +30,7 @@ metadata:
   `--flag=value`；`--` 之后不再校验。
 
 阶段 1 收敛元数据/帮助/校验（`1df3132`）。阶段 2（`ba31144`）新增
-`tools/rhetsim-cli/src/args.rs`：
+`apps/rhetsim-cli/src/args.rs`：
 
 - `ParsedArgs::parse(&args)`：按 OPTIONS 一次扫描，别名归一化到 canonical
   name，记录每次出现；支持 `--flag value` 与 `--flag=value`；拒绝未知选项、

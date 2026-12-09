@@ -634,7 +634,7 @@ machine 一致）。
 - 迁移 `platforms/reference/embedded/k230/`（占位）到上述目录；同步更新
   `crates/rhetsim-manifest/tests/topology.rs`、`rhetsim-fdt` 测试、
   `crates/rhetsim-compat/src/cli/machine_map.rs` 等遍历 reference 的代码。
-- `tools/rhetsim-cli/src/quick.rs`：`-machine k230` 仍是 generic virt 的
+- `apps/rhetsim-cli/src/quick.rs`：`-machine k230` 仍是 generic virt 的
   CPU 快捷方式（DRAM `0x8000_0000`、PLIC 64），**不是** K230 板级路径；
   新增 `canmv-k230` 名称时同步帮助文本，避免误用。
 - 组件：

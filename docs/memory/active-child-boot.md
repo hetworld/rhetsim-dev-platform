@@ -38,7 +38,7 @@ metadata:
 
 ## ChildMachine（F1.9.2）
 
-- `tools/rhetsim-cli/src/child_boot.rs` 从子域 `DomainView` 直接构建
+- `apps/rhetsim-cli/src/child_boot.rs` 从子域 `DomainView` 直接构建
   `ChildMachine`：CPU/DRAM/CLINT/PLIC/UART + 子侧 boundary view。
   Root 的 `Box<dyn Unit>` CPU 没有 PC/firmware 接口，因此不复用
   Realizer 的 child runtime。
@@ -108,7 +108,7 @@ metadata:
     initrd +0x3000000（DRAM base 0x80000000 时即标准 virt 布局）。
   - `DomainBootPlan.dtb_generated` 让 `--print-boot-plan` 打印
     `dtb generated from the domain view`。
-- Child DTB（`tools/rhetsim-cli/src/child_boot.rs`）：
+- Child DTB（`apps/rhetsim-cli/src/child_boot.rs`）：
   - `DomainView::to_manifest()` 把 child units/buses/effective boot 投影
     为 flat manifest；缺 `cpu_type` 的 CPU 注入 `rhetsim-rv64imac`。
   - `DtbBuilder` 使用 `DtbOptions.include_test=false`（root quick 路径

@@ -272,7 +272,7 @@ the `x86-kvm` task branch is merged into `dev`. Quick mode is
   root bus's 32-bit MMIO window (0x80000000): the type-1 non-prefetchable
   bridge window is 32-bit only. The 64-bit `_CRS` window is not used by these
   BARs.
-- The `/proc` PCI scan test payload in `tools/rhetsim-cli/tests/x86_kvm.rs`
+- The `/proc` PCI scan test payload in `apps/rhetsim-cli/tests/x86_kvm.rs`
   reads bus 1 (`0x8001_0000`) now that endpoints live behind root ports.
 - The simulator links libslirp, so `pkg-config`, `libslirp-dev` and
   `libglib2.0-dev` are host prerequisites for every build (the net crate is

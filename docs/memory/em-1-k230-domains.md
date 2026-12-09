@@ -48,7 +48,7 @@ manifest 相对路径。
 
 ## Adapter 折叠
 
-`tools/rhetsim-cli/src/em1_adapter.rs`：
+`apps/rhetsim-cli/src/em1_adapter.rs`：
 
 - 触发条件：存在恰一个 little↔big 的声明式 channel（side a=little、
   side b=big）；否则文档原样返回。一旦命中，其余形状全部校验，缺
