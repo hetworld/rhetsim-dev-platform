@@ -162,3 +162,15 @@ not part of the suite because it is not a full-system environment.
   `dtc` and the musl sysroot.
 - Device-model fidelity is functional, not cycle-accurate; see the
   caveats in [[hetero-riscv-soc]].
+
+## DC-1 域表达（F1.12，2026-12-09）
+
+`./run.sh start x86-kvm-dpu --distro --dc1 --batch` 生成 v2 manifest：
+root host 域 + `dpu` 子域 + composite `pcie_function` boundary；adapter
+把子域配置折叠回现有 `riscv_soc*` 附着路径，并把 DPU 的 `RunGate`
+绑定到子域，电源动作经 `Platform::set_power` 门控内层执行。
+`./run.sh test dc-1 x86-kvm-dpu`（`scripts/tests/dc-1.sh`）先做无 KVM
+的契约预检，再在本机有 KVM/AlmaLinux/OVMF 时启动 distro，断言 outer
+Linux、inner `M5D_SERVICE_READY` 与 scope/boundary 日志；缺前置时 skip。
+实例源码需用 `RHETSIM_SRC=<rhetsim worktree>` 重建才能带上 F1.x。
+详见 [[dc-1-x86-dpu]]。

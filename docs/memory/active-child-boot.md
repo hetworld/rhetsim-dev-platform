@@ -210,6 +210,7 @@ metadata:
   子域无执行效果。
 - `BootDesc.sequence` 仍不解释；`BootSequencer` 执行器未实现。
 - 不支持 child-only boot；root 必须可 boot。
-- K230/DPU 特殊多 OS 路径未迁移到 Domain。
+- K230 特殊双核路径未迁移到 Domain；DC-1 x86+DPU 已用 adapter 表达
+  （见 [[dc-1-x86-dpu]]），DPU 内层仍是设备内部 host 线程。
 
 相关：[[manifest-authoring-model]]、[[boundary-channel-abi]]。

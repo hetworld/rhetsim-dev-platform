@@ -14,6 +14,8 @@ RUN_ID=""
 NO_LOCK=0
 WAIT_LOCK=0
 NO_BIG_CORE=0
+DC1=0
+PRINT_MANIFEST_ONLY=0
 PASSTHROUGH=()
 SCENARIO=""
 BOOT_MODE="${RHETSIM_BOOT:-}"
@@ -34,6 +36,8 @@ Instance selection:
   --no-big-core     Do not load the configured big-core firmware (K230 K1)
   --platform        Boot the built platform kernel/initramfs
   --distro          Boot the distribution image/kernel declared in [distro]
+  --dc1             Emit the v2 host/DPU domain manifest (distro + inner OS)
+  --print-manifest-only  Write the run manifest and print its path, do not boot
 
 Everything else is passed to rhetsim-cli, e.g. --batch, --steps N, --trace ...,
 --no-jit, --log-level debug.
@@ -67,6 +71,8 @@ while [ $# -gt 0 ]; do
         --no-big-core) NO_BIG_CORE=1; shift ;;
         --platform) BOOT_MODE=platform; shift ;;
         --distro) BOOT_MODE=distro; shift ;;
+        --dc1) DC1=1; shift ;;
+        --print-manifest-only) PRINT_MANIFEST_ONLY=1; shift ;;
         --help|-h) usage; exit 0 ;;
         *) PASSTHROUGH+=("$1"); shift ;;
     esac
@@ -337,14 +343,16 @@ else
         die "instance '$INSTANCE' was built for profile '$built_profile' but config selects '$profile'; run ./run.sh build $INSTANCE"
     fi
 
-    for f in "$BIN" "$MANIFEST" "$FIRMWARE" "$KERNEL" "$DTB"; do
-        require_file "$f"
-    done
-    [ -z "$INITRD" ] || require_file "$INITRD"
-    if [ "$boot_mode" = "distro" ]; then
-        require_file "$distro_image"
+    if [ "$PRINT_MANIFEST_ONLY" -eq 0 ]; then
+        for f in "$BIN" "$MANIFEST" "$FIRMWARE" "$KERNEL" "$DTB"; do
+            require_file "$f"
+        done
+        [ -z "$INITRD" ] || require_file "$INITRD"
+        if [ "$boot_mode" = "distro" ]; then
+            require_file "$distro_image"
+        fi
+        [ -x "$BIN" ] || die "simulator is not executable: $BIN"
     fi
-    [ -x "$BIN" ] || die "simulator is not executable: $BIN"
 fi
 
 if [ "$NO_LOCK" -eq 0 ]; then
@@ -367,13 +375,13 @@ if [ "$machine_type" = "x86-kvm" ] && [ -z "$MANIFEST" ]; then
     python3 - "$MANIFEST" "$distro_kernel" "$distro_initrd" "$distro_image" \
         "$distro_firmware" "$distro_memory" "$distro_append" "$distro_net" \
         "$distro_iommu" "$dpu_inner_os" "$distro_dpu_virtio" "$dpu_uart_log" \
-        "$dpu_uart_input" <<'PY'
+        "$dpu_uart_input" "$DC1" <<'PY'
 import json
 import re
 import sys
 
 (path, kernel, initrd, image, firmware, memory, append, net, iommu, dpu_inner_os,
- dpu_virtio, dpu_uart_log, dpu_uart_input) = sys.argv[1:]
+ dpu_virtio, dpu_uart_log, dpu_uart_input, dc1) = sys.argv[1:]
 match = re.fullmatch(r"\s*(\d+)\s*([KMG]?)i?B?\s*", memory, re.IGNORECASE)
 if not match:
     raise SystemExit(f"invalid [distro] memory size: {memory!r}")
@@ -382,19 +390,13 @@ unit = match.group(2).upper()
 factors = {"": 1024 * 1024, "K": 1024, "M": 1024 * 1024, "G": 1024 * 1024 * 1024}
 memory_size = value * factors[unit]
 
-lines = [
-    'name = "x86-kvm-distro"',
-    "",
-    "[[units]]",
-    'id = "cpu0"',
-    'kind = "rhetsim-cpu-x86"',
-    'backend = "kvm"',
-    "",
-    "[units.config]",
-    f"memory_size = {memory_size}",
-]
+dpu_mode = dpu_virtio.strip().lower()
+if dpu_mode not in ("", "none", "inner", "blk", "virtio_blk"):
+    raise SystemExit(f"invalid [distro] dpu_virtio: {dpu_virtio!r}")
+
+config = [f"memory_size = {memory_size}"]
 if firmware:
-    lines.extend(
+    config.extend(
         [
             f"firmware = {json.dumps(firmware)}",
             # Firmware boot makes many I/O exits; the run budget bounds it.
@@ -402,45 +404,123 @@ if firmware:
         ]
     )
 else:
-    lines.extend(
+    config.extend(
         [
             f"cmdline = {json.dumps(append)}",
             f"payload = {json.dumps(kernel)}",
         ]
     )
     if initrd:
-        lines.append(f"initrd = {json.dumps(initrd)}")
-lines.append(f"virtio_blk = [{json.dumps(image)}]")
-lines.append("virtio_rng = true")
+        config.append(f"initrd = {json.dumps(initrd)}")
+config.append(f"virtio_blk = [{json.dumps(image)}]")
+config.append("virtio_rng = true")
 if iommu.strip().lower() in ("1", "true", "yes", "on"):
-    lines.append("virtio_iommu = true")
+    config.append("virtio_iommu = true")
 if not firmware:
     # The built platform shell relocates to hvc0; UEFI guests use COM1.
-    lines.append("virtio_console = true")
+    config.append("virtio_console = true")
 if net:
-    lines.extend(["virtio_net = true", f"net_backend = {json.dumps(net)}"])
-if dpu_inner_os:
+    config.extend(["virtio_net = true", f"net_backend = {json.dumps(net)}"])
+
+if dc1 != "1":
+    if dpu_inner_os:
+        config.extend(
+            [
+                "riscv_soc = true",
+                f"riscv_soc_inner_os = {json.dumps(dpu_inner_os)}",
+                f"riscv_soc_inner_uart_log = {json.dumps(dpu_uart_log)}",
+                f"riscv_soc_inner_uart_input = {json.dumps(dpu_uart_input)}",
+            ]
+        )
+        if dpu_mode == "inner":
+            config.append("riscv_soc_virtio_inner = true")
+        elif dpu_mode in ("blk", "virtio_blk"):
+            config.append("riscv_soc_virtio_blk = true")
+    config.append("console = true")
+    lines = [
+        'name = "x86-kvm-distro"',
+        "",
+        "[[units]]",
+        'id = "cpu0"',
+        'kind = "rhetsim-cpu-x86"',
+        'backend = "kvm"',
+        "",
+        "[units.config]",
+    ]
+    lines.extend(config)
+else:
+    if not dpu_inner_os:
+        raise SystemExit("--dc1 requires [distro] dpu_inner_os (the inner Linux bundle)")
+    config.append("console = true")
+    dpu_line = None
+    if dpu_mode == "inner":
+        dpu_line = "virtio_inner = true"
+    elif dpu_mode in ("blk", "virtio_blk"):
+        dpu_line = "virtio_blk = true"
+    lines = [
+        "schema_version = 2",
+        'name = "x86-kvm-dpu-dc1"',
+        "",
+        "[[domains]]",
+        'id = "root"',
+        'execution = { local = "host_driven" }',
+        "",
+        "[[domains.units]]",
+        'id = "cpu0"',
+        'kind = "rhetsim-cpu-x86"',
+        'backend = "kvm"',
+        "",
+        "[domains.units.config]",
+    ]
+    lines.extend(config)
     lines.extend(
         [
-            "riscv_soc = true",
-            f"riscv_soc_inner_os = {json.dumps(dpu_inner_os)}",
-            f"riscv_soc_inner_uart_log = {json.dumps(dpu_uart_log)}",
-            f"riscv_soc_inner_uart_input = {json.dumps(dpu_uart_input)}",
+            "",
+            "[[domains]]",
+            'id = "dpu"',
+            'parent = "root"',
+            'execution = { local = "free_running" }',
+            "",
+            "[[domains.units]]",
+            'id = "soc0"',
+            'kind = "rhetsim-accel-dpu"',
+            "",
+            "[domains.units.config]",
+            f"inner_os = {json.dumps(dpu_inner_os)}",
+            f"inner_uart_log = {json.dumps(dpu_uart_log)}",
+            f"inner_uart_input = {json.dumps(dpu_uart_input)}",
         ]
     )
-    dpu_mode = dpu_virtio.strip().lower()
-    if dpu_mode == "inner":
-        lines.append("riscv_soc_virtio_inner = true")
-    elif dpu_mode in ("blk", "virtio_blk"):
-        lines.append("riscv_soc_virtio_blk = true")
-    elif dpu_mode not in ("", "none"):
-        raise SystemExit(f"invalid [distro] dpu_virtio: {dpu_virtio!r}")
-lines.extend(["console = true", ""])
+    if dpu_line:
+        lines.append(dpu_line)
+    lines.extend(
+        [
+            "",
+            "[[boundaries]]",
+            'id = "dpu-pf"',
+            'kind = "pcie_function"',
+            'owner = "composite"',
+            "",
+            "[[boundaries.sides]]",
+            'domain = "root"',
+            'view = "cpu0"',
+            "",
+            "[[boundaries.sides]]",
+            'domain = "dpu"',
+            'view = "soc0"',
+            "",
+        ]
+    )
 with open(path, "w", encoding="utf-8") as handle:
     handle.write("\n".join(lines))
 PY
     require_file "$MANIFEST"
     log "x86 distro manifest: $MANIFEST"
+fi
+
+if [ "$PRINT_MANIFEST_ONLY" -eq 1 ]; then
+    echo "$MANIFEST"
+    exit 0
 fi
 
 cd "$ROOT"
@@ -451,7 +531,14 @@ for a in "${PASSTHROUGH[@]}"; do
 done
 
 if [ "$machine_type" = "x86-kvm" ]; then
-    cmd=("$BIN" "$MANIFEST" -nographic --time "$(instance_run_time_ns "$INSTANCE")")
+    has_time=0
+    for a in "${PASSTHROUGH[@]}"; do
+        case "$a" in
+            --time|--time=*) has_time=1 ;;
+        esac
+    done
+    cmd=("$BIN" "$MANIFEST" -nographic)
+    [ "$has_time" -eq 1 ] || cmd+=(--time "$(instance_run_time_ns "$INSTANCE")")
     max_reboots="$(instance_run_max_reboots "$INSTANCE")"
     if [ -n "$max_reboots" ]; then
         has_reboots=0

@@ -19,7 +19,11 @@ Domain(dpu.soc)     4×RISC-V hart / local DRAM-SRAM / PLIC / CLINT / UART / vir
 ```
 
 - 当前实现：`x86-kvm-dpu` 已跑通 virtio/inner/vdpa/sriov。
-- 现状问题：Domain/Boundary 不是一等对象；内部 SoC 单体实现在 `rhetsim-accel-dpu` 内。
+- F1.12：DC-1 已用 v2 manifest 表达为 host/dpu 两个 Domain +
+  composite-owned `pcie_function` boundary，DPU 绑定 Local scope 和
+  `RunGate`；boundary 目前是声明式的（config/BAR/MSI/DMA/FLR 数据面仍
+  由 `rhetsim-accel-dpu` 内部承载），见
+  `docs/memory/dc-1-x86-dpu.md`。
 
 ### DC-2：ARM server + SCP + PCIe 加速器
 

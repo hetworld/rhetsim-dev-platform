@@ -67,6 +67,7 @@
 - [Manifest authoring model](manifest-authoring-model.md) — 双层 Manifest：作者面 units/buses/channels/attach 保持简单，Realizer 展开为 domains/boundaries/scopes；Domain 是推导概念，不是用户必填项
 - [Boundary Channel ABI](boundary-channel-abi.md) — Guest Channel ABI：DTB compatible/reg/interrupts、DATA/DOORBELL、F1.10 POWER_REQ/STATUS/ACK/STATE 与 devmem 验证；无内核驱动
 - [Active child boot](active-child-boot.md) — F1.9–F1.11：`[domains.boot]` 每域资产、单/多 hart bare-metal/Linux active 子域、生成的 child DTB、guest PowerControl、child console/stop marker 与 active-child(-linux) 测试
+- [DC-1 x86+DPU](dc-1-x86-dpu.md) — F1.12：host/dpu 双 Domain、composite `pcie_function` boundary、`riscv_soc*` adapter 折叠、RunGate 电源门控与 distro 测试
 - [Architecture work plan](architecture-work-plan.md) — 2026-12-07 从增加设备转向搭建架构：A0 契约完成，A1 组件对象模型/自注册（静态插件加载器）、A2 域与边界运行时、A3 CK API 为 P0；A4 模型族、A5 横切能力、A6 验证门禁、A7 动态插件 ABI + IP 分发
 - [IP model](ip-model.md) — 2026-12-08 组件即插件即 IP：load=注册"可被选择"、select=实例化、插件 C ABI、IP 交付包；虚拟原型定位，与 EDA RTL 互补
 - [Platform model](platform-model.md) — 2026-12-08 两类用户（软件/组件开发者）、IP 库→场景→实例、QEMU 式单实例 + 双通道 monitor（audience 标签）、run/stop/shutdown；两个试金石与 v1/v2/v3 分期
