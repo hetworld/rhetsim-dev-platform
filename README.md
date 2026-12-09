@@ -149,6 +149,12 @@ workspace/instances/<name>/
   `logs/a2-closeout/a2-closeout.{json,md}`. The DC-1 boot needs `/dev/kvm`
   plus the AlmaLinux image and OVMF firmware; `--skip-dc1` records a
   partial run.
+- `./run.sh test a3-closeout` runs the Component Kit gate: typed
+  config/schema and descriptor output, RegisterBank/regs! and the
+  IrqOutput/DmaClient/Clock/Trace handles, the UART/PLIC/NPU conformance
+  suites, the external-author template trial, the components-only-CK
+  dependency rule and the compatibility boots. Reports land under
+  `logs/a3-closeout/`.
 - `./run.sh test x86` boots a minimal ext4 rootfs on the x86 KVM backend and
   asserts virtio-blk, virtio-console output/stdin, virtio-rng and ACPI
   poweroff in quick and manifest modes. With `qemu-img` available it also

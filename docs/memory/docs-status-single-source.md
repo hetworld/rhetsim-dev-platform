@@ -22,7 +22,7 @@ metadata:
 
 `status check` 已接入 `scripts/tests/smoke.sh`（CI `build.yml` 每个
 push/PR 都跑）和收口门禁（`scripts/tests/p1-closeout.sh`、
-`scripts/tests/a2-closeout.sh`），因此 README/roadmap/记忆三方不会再静默分叉。
+`scripts/tests/a2-closeout.sh`、`scripts/tests/a3-closeout.sh`），因此 README/roadmap/记忆三方不会再静默分叉。
 
 **Why:** 2026-12-07 的模拟器评审发现三处状态源开始漂移：
 rhetsim 的 `docs/05-roadmap.md` 停在 2026-12-01、README 声称组件自注册
