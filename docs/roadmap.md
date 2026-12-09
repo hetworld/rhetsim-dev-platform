@@ -6,7 +6,7 @@
 > child domains, boundary-owned DMA ports and typed boot sequences; DC-2/EM-2
 > are structural reference manifests.
 >
-> Platform release `v0.3.1`; pinned simulator `592691379a38`; status updated
+> Platform release `v0.3.1`; pinned simulator `a6f9d5f49169`; status updated
 > 2026-12-10.
 
 | Phase | Status | Goal |

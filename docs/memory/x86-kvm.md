@@ -332,6 +332,28 @@ x86_64, kvm`; the nightly schedule is gated by the repository variable
 runner. The runner needs `libslirp-dev`/`libglib2.0-dev` (checked by a
 workflow step).
 
+## Construction layering (2026-12-10)
+
+Manifest-mode construction moved out of the CLI (rhetsim `a6f9d5f`):
+
+- `components/cpu/rhetsim-cpu-x86/src/manifest.rs` owns flat/bzImage/firmware
+  construction, virtio attachment, the RISC-V SoC endpoint and FLR sink
+  resolution. It is registered as the `rhetsim-cpu-x86` `ComponentClass` in
+  the builtin catalog; the CLI's legacy registry entry is gone.
+- `apps/rhetsim-cli/src/x86_manifest.rs` was deleted. `apps/rhetsim-cli/src/
+  x86.rs` remains the quick-mode front-end (flags, stdout, timeline) and
+  re-exports the bzImage constants from the component.
+- `ComponentBuildCtx` / `Realizer` now carry an optional process timeline;
+  `build_platform` passes `--timeline` through to the class factory.
+- KVM remains a component feature; on hosts without it the class still
+  exists, but realization reports `NotSupported`.
+- Verified with `cargo test -p rhetsim-cli` (synthetic bzImage manifest boot
+  through the class), `cargo test -p rhetsim-cpu-x86 --features kvm`,
+  `cargo test -p rhetsim-components`, and the x86 smoke quick + manifest
+  boots (both reach init and poweroff; the optional hetero driver package is
+  unavailable on this host, so the smoke gate stops at its HETERO marker).
+  `dc-1 --no-boot` passes with the class-built x86 host.
+
 ## Next
 
 - M5-E1 (merged locally as `2f4c654`) adds virtio-iommu, ACPI VIOT and
