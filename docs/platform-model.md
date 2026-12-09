@@ -5,6 +5,12 @@
 > 本文件定义 RhetSim 作为**平台产品**的用户模型、对象模型和控制面，
 > 是 `docs/ip-model.md` 的产品面补充。配套：`docs/vision.md`、
 > `docs/architecture-work-plan.md`。
+>
+> **实现状态（2026-12-09，非规范性）：** 本文件是产品面规格。A2 v1 收口
+> 只实现了 Domain/ExecutionScope/Boundary 运行时；`run/stop/shutdown`
+> 状态机、monitor 与 shutdown 证据落盘尚未实现。dev-platform 的
+> `workspace/instances/<name>/run/lock` 是构建实例锁，不等同于这里的
+> 实例生命周期。
 
 ## 1. 两类用户
 

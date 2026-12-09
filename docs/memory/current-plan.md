@@ -13,9 +13,14 @@
 > [[simulator-platform-roadmap]].
 
 > **2026-12-07 方向调整：** 从"增加设备"转向"搭建架构"。设备模型冻结为
-> 迁移/conformance 参考组件。执行计划见 `docs/architecture-work-plan.md`；
-> 当前队列：A1 组件对象模型/自注册/Manifest 展开、A2 Domain/ExecutionScope/
-> Boundary 运行时、A3 CK/Component API + conformance（P0）。
+> 迁移/conformance 参考组件。执行计划见 `docs/architecture-work-plan.md`。
+
+> **2026-12-09 A2 收口：** A0–A2 已完成（A2 为 v1 验收）。DC-1 与 EM-1
+> 已用 v2 域 manifest 表达并启动；`./run.sh test a2-closeout` 是门禁，本轮
+> digest `fnv1a64:c6a8de0dad7479a1`（rhetsim `645497d` / platform
+> `06275f5`）。平台 pin 已指向本地 `dev`（未推送）。A3 CK/Component API
+> 是下一步；A2 遗留（产品实例生命周期、PcieFunction 数据面/FLR、DmaPort、
+> 真实 Composite）不阻塞 A3，详见 [[a2-closeout]]。
 
 > 2026-12-04 update: released `v0.2.0` — rhetsim `16e0f4a`, platform `6faaabf`.
 > Validated: `riscv-virt`, `x86-kvm-dpu` (virtio/inner/vdpa), workspace tests,
@@ -36,6 +41,10 @@
 > packaged `rhetsim-riscv-virt-env0.3.0-sdk-hello-v0.0.1` (sha
 > `4317dbf4…`, loop digest `fnv1a64:ab867a653f8d0922`). GitHub release
 > creation remains manual (gh unauthenticated).
+>
+> **编号说明：** 下面这段里的 A1/A2/A4/A5 是旧
+> `simulator-platform-roadmap` 的里程碑编号，不是当前架构工作计划的
+> A1/A2；当前架构的 A1/A2 见上面的 2026-12-09 更新。
 >
 > The composable-component P0 has started: A1 (component descriptors) and A2
 > (generic Realizer assembly for the flat CLI path) landed in rhetsim
@@ -68,9 +77,17 @@
 > `x86-kvm-dpu`. The platform roadmap is archived in
 > [[simulator-platform-roadmap]].
 
-## Current queue（roadmap P0，2026-12-04）
+## Current queue（architecture P0，2026-12-09）
 
-> 执行细节、依赖与验收标准见 [[p0-dev-plan]]。
+> 当前架构队列：A3 CK/Component API + conformance harness（下一步）。
+> A1/A2 已完成（A2 为 v1 验收），证据见 [[a2-closeout]]。
+> 下面的 P0 列表使用旧 roadmap 编号，保留作历史记录。
+
+- [x] 架构 A1 组件对象模型 + 自注册 + Manifest 展开
+- [x] 架构 A2 Domain/ExecutionScope/Boundary 运行时（v1 验收）
+- [ ] 架构 A3 CK/Component API + conformance harness
+
+> 旧 roadmap P0（历史）：执行细节、依赖与验收标准见 [[p0-dev-plan]]。
 
 - [x] A1 组件描述符 + A2 Realizer 装配（`75fa424`）
 - [x] A4 通用总线注入（`e86c15f`）、A5 组合/生命周期测试（`38cc63d`）

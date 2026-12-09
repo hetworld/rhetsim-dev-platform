@@ -265,3 +265,17 @@ Platform MUST：
 - 本契约的语义变更 MUST 通过 ADR，并更新覆盖矩阵与 conformance。
 - 新增 capability/kind 是 minor；改变所有权/生命周期/确定性语义是 major。
 - 实现可以分阶段；契约冻结不要求所有 capability 立即实现。
+
+## 11. 实现状态（非规范性，2026-12-09）
+
+本节记录 A2 v1 收口时的实现范围，不改变上面的契约语义。
+
+- 已实现：Domain/ExecutionScope/Boundary 运行时；Channel 的 AddressWindow/
+  IrqRoute/SharedState/Sync/PowerControl；PowerManager/always-on/授权/
+  RunGate 映射；声明式 `pcie_function` 与声明式 Channel。
+- 预留：DmaPort、Security；PcieFunction 的 config/BAR/MSI-X/DMA/FLR 数据面
+  仍由 adapter 设备承载。
+- 未实现：产品实例生命周期（`run/stop/shutdown`、monitor、shutdown 证据
+  落盘），见 `docs/platform-model.md` 的实现状态说明。
+- 验收证据：`./run.sh test a2-closeout`；记录见
+  `docs/memory/a2-closeout.md`。

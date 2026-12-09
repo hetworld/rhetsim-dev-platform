@@ -26,9 +26,9 @@
 | 阶段 | 主题 | 规模 | 状态 |
 |---|---|---|---|
 | **A0** | 契约与基线 | S | 已完成 |
-| **A1** | 组件对象模型 + 自注册 + Manifest 展开 | L | 下一步 |
-| **A2** | Domain / ExecutionScope / Boundary 运行时 | L | 待启动 |
-| **A3** | CK / Component API + conformance | L | 待启动 |
+| **A1** | 组件对象模型 + 自注册 + Manifest 展开 | L | 已完成 |
+| **A2** | Domain / ExecutionScope / Boundary 运行时 | L | 已完成（v1 验收；遗留转后续） |
+| **A3** | CK / Component API + conformance | L | 下一步 |
 | **A4** | ModelDesc / 功能-性能模型族 | M | 待启动 |
 | **A5** | 异构横切能力（Fabric/Translation/Power/IRQ/Security/Boot） | L | 待启动 |
 | **A6** | 验证/可观测/证据门禁 | M | 待启动 |
@@ -45,7 +45,7 @@
 - Manifest 作者面/展开面双层模型（`docs/memory/manifest-authoring-model.md`）。
 - 验收：文档冻结；核心不变量、所有权、生命周期、确定性语义不再改。
 
-### A1 — 组件对象模型 + 自注册 + Manifest 展开
+### A1 — 组件对象模型 + 自注册 + Manifest 展开（已完成）
 
 **目标：** 把"trait + 中央注册表"变成"Component/ComponentClass + 自注册
 + 域内 scoped registry"。这是**静态插件加载器**：组件在链接期注册，与 A7
@@ -71,31 +71,64 @@
 - 现有扁平 manifest 照常启动；`--print-expanded` 显示根 Domain。
 - 同一 kind 两个实例互不影响（多实例 conformance）。
 
-### A2 — Domain / ExecutionScope / Boundary 运行时
+### A2 — Domain / ExecutionScope / Boundary 运行时（已完成，v1 验收）
 
 **目标：** 按 v1 契约实现域、执行域、边界。
 
-交付：
+交付（2026-12-09 收口状态）：
 
 - Domain 树：命名、地址、IRQ、clock ref、reset、生命周期、子域。
+  **完成（v1）**；per-scope 独立 clock、级联 reset/FLR、PowerDomain 细分转 A5。
 - ExecutionScope：Deterministic / HostDriven / FreeRunning / Passive；
-  一个 scope 驱动多个 Domain；默认 inherit。
+  一个 scope 驱动多个 Domain；默认 inherit。**完成**（HostDriven/FreeRunning
+  在通用路径上仍是确定性虚拟时间 best-effort）。
 - Boundary 运行时：恰好两侧、view、shared state、capability
-  （AddressWindow / IrqRoute / DmaPort / Sync）。
-- 参考实现：`PcieFunction` boundary、`Channel` boundary。
+  （AddressWindow / IrqRoute / DmaPort / Sync）。**完成（v1）**；
+  DmaPort 预留，转 A5。
+- 参考实现：`PcieFunction` boundary、`Channel` boundary。Channel 完整；
+  PcieFunction 为声明式边界，数据面/FLR 转 A5。
 - PowerControl / PowerManager：电源状态机、always-on、授权、FLR。
-- Composite/Container：子域、realize/reset/power 顺序。
+  **完成（v1）**；FLR 未接到 boundary，转 A5。
+- Composite/Container：子域、realize/reset/power 顺序。**部分**：passive/
+  active child、reserved domain 与边界 reset 顺序已实现；真实 Composite
+  展开转 A3/A5。
 - 实例生命周期：`run/stop/shutdown` 的状态机、运行锁与证据落盘点
-  （产品面定义见 `docs/platform-model.md`）。
+  （产品面定义见 `docs/platform-model.md`）。**未实现**，转产品面 /
+  A6；dev-platform 的 `run/lock` 是构建实例锁，不等同产品 lifecycle。
 - 迁移 DC-1：把 DPU 内层 SoC 包成 child Domain（先用 adapter，不重写内部）。
+  **完成（adapter-first）**。
 
 **验收：**
 
 - DC-1（x86+DPU）和 EM-1（K230）能用契约表达并启动。
+  — `a2-closeout` 的 `dc1_boot`/`em1`；DC-1 需要 `/dev/kvm`、AlmaLinux 镜像
+  和 OVMF，缺一不可，否则门禁只能 partial。
 - 双域 mailbox：双向 IRQ、共享状态、reset 后无残留。
+  — `boundary_guest`、`active_child`、`active_child_irq`、`power_control`，
+  以及 Rust `boundary_runtime` 的双向 pending reset 测试。
 - PowerControl：AP off/on；越权 `Denied`；always-on 不可断电。
+  — `power_control` + `power_runtime` Rust 测试。
 - 域隔离：无跨域直接句柄；越界被 checker 拒绝。
+  — `workspace_tests` 中的 realized domain-bus checker `out_of_bounds`、
+  scoped registry 跨域拒绝，以及 `evidence`。
 - 现有平台走兼容路径启动。
+  — `k230_flat`、`boot`、`boot_matrix`。
+
+**A2 收口证据（2026-12-09）：**
+
+- 门禁：`./run.sh test a2-closeout`，报告
+  `<instance>/logs/a2-closeout/a2-closeout.{json,md}`；本轮
+  `result=passed`，digest `fnv1a64:c6a8de0dad7479a1`，
+  rhetsim `645497d`，platform `06275f5`。
+- Rust 测试：`crates/rhetsim-component/src/boundary.rs`
+  （双向 pending reset）、`crates/rhetsim-manifest/tests/boundary_runtime.rs`
+  （reset 清状态、checker 越界、域总线隔离）、
+  `crates/rhetsim-manifest/tests/domains.rs`（scoped registry 负测试）。
+- pin：`env/versions.toml` 指向本地 `dev` 的 `645497d`；该提交尚未推送，
+  远端复现需等推送。
+- 遗留（不阻塞 A3）：产品实例生命周期 → platform-model v1 / A6；
+  PcieFunction 数据面/FLR → A5；DmaPort → A5；真实 Composite 展开 → A3/A5。
+  详见 `docs/memory/a2-closeout.md`。
 
 ### A3 — CK / Component API + conformance
 
@@ -210,8 +243,9 @@ A7 依赖 A3/A5
 - **P2**：A7。
 - **P3**：Automotive。
 
-A1 与 A2 可部分并行；A3 在 A1 后启动；A4/A5 依赖 A2 的边界/域；
-A6 依赖 A3 的 conformance。
+A1 与 A2 已完成（A2 为 v1 验收）；A3 是下一步；A4/A5 依赖 A2 的边界/域；
+A6 依赖 A3 的 conformance。A2 遗留（产品 lifecycle、PcieFunction 数据面/FLR、
+DmaPort、真实 Composite）不阻塞 A3。
 
 ## 4. 验收与度量
 
@@ -241,8 +275,7 @@ A6 依赖 A3 的 conformance。
 
 ## 6. 立即启动
 
-1. **A1**：`Component`/`ComponentClass` + 自注册 + scoped registry +
-   Manifest 展开；先迁 UART + NPU。
-2. **A2**（并行）：Domain/ExecutionScope 运行时 + PcieFunction/Channel
-   参考边界；把 DPU 内层 SoC 包成 child Domain。
-3. **A3**（A1 后）：CK façade + conformance harness；完成外部作者 trial。
+1. **A3**：CK façade + conformance harness；完成外部作者 trial。
+2. **A2 遗留**（按需并行）：产品 `run/stop/shutdown` 与证据落盘
+   （platform-model v1）；A5 的 PcieFunction 数据面/FLR 与 DmaPort；
+   A3/A5 的真实 Composite 展开。

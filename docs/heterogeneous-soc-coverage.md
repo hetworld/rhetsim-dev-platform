@@ -1,6 +1,6 @@
 # 异构 SoC 建模覆盖矩阵（v0.1）
 
-> 状态：draft · 2026-12-07
+> 状态：draft · 2026-12-09（A2 v1 收口）
 >
 > 目的：把"模拟器要成为异构 SoC 建模第一选择"拆成可验证的覆盖矩阵。
 > 每个参考拓扑是一列；每个能力是一行。任何 `✗` 是抽象缺口，任何 `◐` 是实现/扩展缺口。
@@ -95,33 +95,37 @@ Boundary            PowerControl: PMU / retention / wake
 
 | 能力 | 核心抽象 | DC-1 x86+DPU | DC-2 ARM+SCP | DC-3 CXL | EM-1 K230 | EM-2 MCU+NPU |
 |---|---|---|---|---|---|---|
-| 多 ISA / 多执行域 | Domain + ExecutionScope | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
+| 多 ISA / 多执行域 | Domain + ExecutionScope | R ✅ | R ◐ | R ◐ | R ◐ | R ◐ |
 | 多 OS / 裸机 / RTOS | CPU backend + BootSequencer | R ✅ | R ◐ | R ◐ | R ✅ | R ✗ |
 | 管理 / 常驻域 | PowerControl + always-on | O ◐ | R ✗ | O – | R ◐ | R ◐ |
 | 加速器 + 本地 SoC | Component + Container | R ✅ | R ◐ | R ✗ | R ✅ | R ◐ |
-| 宿主可见设备边界 | PcieFunction / CxlBoundary | R ✅ | R ✅ | R ✗ | – | – |
+| 宿主可见设备边界 | PcieFunction / CxlBoundary | R ◐ | R ✅ | R ✗ | – | – |
 | Fabric / Interconnect / NoC | FabricBoundary | R ◐ | R ◐ | R ✗ | R ◐ | R ◐ |
 | 地址翻译 | TranslationDomain | R ✅ | R ◐ | R ◐ | R ◐ | R ◐ |
 | 一致性 | CoherencyDomain | R ◐ | R ◐ | R ✗ | R ◐ | R ◐ |
 | 中断域 | IrqDomain | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
-| 跨域通道 | ChannelBoundary | R ◐ | R ◐ | R ◐ | R ✅ | R ◐ |
+| 跨域通道 | ChannelBoundary | R ◐ | R ◐ | R ◐ | R ◐ | R ◐ |
 | DMA | DmaPort | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
-| 电源 / 时钟 / 复位 | PowerControl + Clock/Reset 域 | R ◐ | R ✗ | R ◐ | R ✅ | R ◐ |
+| 电源 / 时钟 / 复位 | PowerControl + Clock/Reset 域 | R ◐ | R ✗ | R ◐ | R ◐ | R ◐ |
 | 安全 / 信任域 | SecurityDomain | R ◐ | R ✗ | R ✗ | R ◐ | R ◐ |
 | 启动时序 | BootSequencer | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
 | 时序 / QoS / 保真 | Boundary QoS + ModelDesc | R ◐ | R ◐ | R ✗ | R ✅ | R ◐ |
-| 确定性 / replay | Timeline + Coordinator | R ◐ | R ◐ | R ◐ | R ✅ | R ◐ |
+| 确定性 / replay | Timeline + Coordinator | R ◐ | R ◐ | R ◐ | R ◐ | R ◐ |
 | 可观测性 / checker / evidence | Checker + trace + metrics | R ✅ | R ◐ | R ◐ | R ✅ | R ◐ |
 | 多实例 / 参数化 | Domain-scoped registry | R ✅ | R ✅ | R ✅ | R ✅ | R ✅ |
+
+说明：DC-1 的 `pcie_function` 与 EM-1 的 IPCM Channel 目前都是声明式边界
+（关系/生命周期/电源状态），数据面仍由 adapter/vendor 设备承载；EM-1 的
+little/big 执行域在运行时折叠为 passive。A2 v1 收口证据见
+`docs/memory/a2-closeout.md`。
 
 ## 3. 缺口与优先级
 
 | 优先级 | 缺口 | 影响拓扑 | 需要的抽象 |
 |---|---|---|---|
-| P0 | Domain / ExecutionScope / Boundary 不是一等对象 | 全部 | 核心契约冻结 |
 | P0 | 通用 Fabric / Interconnect | DC-1/2/3、EM-1/2 | FabricBoundary：窗口、协议、QoS、firewall |
 | P1 | TranslationDomain（SMMU/MPU/ATS/PRI） | DC-2/3、EM-1/2 | 一等翻译域，不再每设备 ad hoc |
-| P1 | ChannelBoundary + PowerControl（SCP/BMC） | DC-2、EM-1/2 | MHU/共享 SRAM/SCMI 模式 + 电源状态机 |
+| P1 | SCP/BMC 的 Channel + PowerControl 扩展 | DC-2、EM-1/2 | MHU/共享 SRAM/SCMI 模式；通用 Channel/PowerManager 已完成（A2 v1），剩余 PowerDomain 层次与真实数据面 |
 | P1 | BootSequencer 多域 | 全部 | 多核/多域启动、reset 顺序、wake |
 | P1 | IRQ domain（ITS/vGIC） | DC-2/3 | MSI/ITS/虚拟中断/remap |
 | P1 | SecurityDomain | DC-2/3、EM-1/2 | TrustZone/secure boot/firewall |
@@ -142,6 +146,7 @@ Boundary            PowerControl: PMU / retention / wake
 ## 5. 后续
 
 1. 确认 5 个拓扑与矩阵状态。
-2. 冻结 Domain / ExecutionScope / Boundary 的第一版契约。
+2. ✅ 冻结 Domain / ExecutionScope / Boundary 的第一版契约（A0）。
 3. 为 P0/P1 缺口各写一页设计（Fabric、Translation、Channel+Power）。
-4. 用 DC-1 和 EM-1 作为第一批 conformance 拓扑；DC-2/3、EM-2 作为第二批。
+4. ✅ DC-1 和 EM-1 已作为第一批 conformance 拓扑（A2 v1，
+   `./run.sh test a2-closeout`）；DC-2/3、EM-2 作为第二批。
