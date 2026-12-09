@@ -591,4 +591,5 @@ Next work (historical, 2026-12-01):
 > （typed steps、initial power、SCP-first、wait-ready、release AP），以及
 > DC-2/EM-2 参考 manifest + a5-preflight 都已落地；SMMU/ITS/vGIC/MHU/
 > SCMI/MCU/NoC/TrustZone 为声明/test double。`./run.sh test a5-closeout`
-> 本轮 digest 与提交见 [[a5-closeout]]。A6（验证/可观测/证据门禁）是下一步。
+> 本轮 `result=passed`，digest `fnv1a64:9b290fda53f5be95`（rhetsim
+> `cc62f4d` / platform `3347a99`）。A6（验证/可观测/证据门禁）是下一步。

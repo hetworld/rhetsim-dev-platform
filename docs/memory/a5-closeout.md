@@ -22,14 +22,18 @@ MHU/SCMI/MCU/NoC/TrustZone 是声明/test double，不是硬件模型；NPU/GPGP
 ```
 
 - 报告：`workspace/instances/riscv-virt/logs/a5-closeout/a5-closeout.{json,md}`。
-- 本轮（2026-12-10）：`result=passed`，digest `fnv1a64:TBD`，
-  rhetsim `TBD`，platform `TBD`（最终数值在完整门禁后回填）。
+- 本轮（2026-12-10）：`result=passed`，digest `fnv1a64:9b290fda53f5be95`，
+  rhetsim `cc62f4d1ab736e31ddc595d00f02036dbeac7d08`，
+  platform `3347a99ca3079029dae4b2d09a07b2223d0cb53f`（tree clean）。
 - 步骤：status/verify-lock/source-pin、fmt/clippy、workspace tests、依赖
   规则、A5 crate 定向测试（manifest cross_cutting/dma_port/composite/
   boot_sequence、runtime boot_sequence、component DMA/boundary、PCIe FLR、
   DPU FLR、NPU DMA port、composite 组件）、a5-preflight、boot-sequence、
-  boot/boundary-guest/power-control/active-child/npu/boot-matrix/dc-1
-  预检/em-1/k230。
+  build riscv/k230、boot/boundary-guest/power-control/active-child/npu/
+  boot-matrix/dc-1 预检/em-1/k230。
+- 环境：`RHETSIM_SRC` 固定到 riscv-virt worktree；DC-1 构建需要
+  `dtc`+`fdtget`，门禁优先使用 `~/.local/opt/dtc-*/usr/bin`，否则回退到
+  Linux 构建的 dtc；DC-1/EM-1 分别使用 `x86-kvm-dpu`/`canmv-k230` 实例。
 - 开发期可用 `--source-ref` 指定 worktree HEAD；`--no-build` 复用现有
   二进制并把构建步骤记为 skipped（partial）。
 
@@ -90,5 +94,6 @@ MHU/SCMI/MCU/NoC/TrustZone 是声明/test double，不是硬件模型；NPU/GPGP
   - A5.4 `e46c866` typed steps/initial power、`c6dfa99` sequencer、
     `65f2232` CLI integration
   - A5.5 `cc62f4d` reference manifests（+ platform gate/docs 提交）
-- 平台：`scripts/tests/{a5-preflight,boot-sequence,a5-closeout}.sh`、
-  run.sh 注册、覆盖矩阵/status/本文件（平台提交在收口提交中记录）。
+- 平台：`3013b66` 门禁脚本、`5bd31af` 文档+pin、`4d1371f` DC-1/EM-1
+  实例修复、`7a56246` dtc、`cd4bfb5` 覆盖矩阵说明、`3347a99` fdtget；
+  本文件与 final digest 的收口提交随后。
