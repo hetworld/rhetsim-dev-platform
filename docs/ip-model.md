@@ -249,3 +249,19 @@ A1 与 A7 共用同一个 `ComponentRegistry` 和同一份 `ComponentDesc`；差
   模板在 `templates/component-timer`。
 - 外部 crate 目前通过独立 test binary 的 catalog + Realizer 装载；CLI
   动态加载外部 kind 仍是 A7。
+
+## 11. A4 实现状态（2026-12-10，非规范性）
+
+- `ModelDesc` = name/fidelity/`ModelGuarantees`/`MetricDesc[]`；per-fidelity
+  factory 在 `ComponentClass.model_factories`，`factory_for(level)` 选择。
+  `--list-units --json` 与 `--print-models [--json]` 导出声明。
+- 统一选择器是 `fidelity`：显式等级严格，预设（fast/balanced/accurate）
+  降级并告警；`--fidelity-for kind=level` 按 kind 覆盖。旧的
+  `config.model`/`timing_profile` 与 `--k230-*-model` 仍可用但告警。
+- K230 KPU/AI2D 是单 class 的两个模型（functional + 延迟完成的 perf）；
+  `TimingCoordinator`（薄封装 SyncBus）驱动 boot 循环，Scheduler 路径继续
+  使用 SyncBus；NPU/GPGPU/DRAM 为记账式（同步完成）。
+- `MetricsSource`/`MetricDesc` 是统一 metrics 契约；conformance
+  `cross_model` 比较 invariant 指标并检查延迟保证。
+- 外部 `ip.toml` 的 `[[models]] entry` 动态绑定仍属 A7；A4 的运行时投影
+  是描述符 + 静态注册。

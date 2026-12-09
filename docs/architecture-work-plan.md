@@ -8,8 +8,8 @@
 > `docs/platform-model.md`（用户/场景/实例与控制面）、
 > `docs/memory/manifest-authoring-model.md`（作者面/展开面）。
 >
-> A1–A3 已完成；此前的设备冻结解除，但新增设备仍以 Component API +
-> conformance 为入口。
+> A1–A4 已完成；此前的设备冻结解除，但新增设备仍以 Component API +
+> ModelDesc/conformance 为入口。
 
 ## 0. 目标
 
@@ -29,7 +29,7 @@
 | **A1** | 组件对象模型 + 自注册 + Manifest 展开 | L | 已完成 |
 | **A2** | Domain / ExecutionScope / Boundary 运行时 | L | 已完成（v1 验收；遗留转后续） |
 | **A3** | CK / Component API + conformance | L | 已完成 |
-| **A4** | ModelDesc / 功能-性能模型族 | M | 待启动 |
+| **A4** | ModelDesc / 功能-性能模型族 | M | 已完成（v1） |
 | **A5** | 异构横切能力（Fabric/Translation/Power/IRQ/Security/Boot） | L | 待启动 |
 | **A6** | 验证/可观测/证据门禁 | M | 待启动 |
 | **A7** | 生态与互操作（动态插件 ABI、IP 分发、外部模拟器 Domain、CXL/chiplet） | M/L | 后续 |
@@ -183,23 +183,61 @@
 - 已知限制：NPU 的状态寄存器仍由 `NpuState` 持有（descriptor 发布）；
   Clock 未绑定调度器；外部 crate 尚不能被 CLI 动态加载（A7）。
 
-### A4 — ModelDesc / 功能-性能模型族
+### A4 — ModelDesc / 功能-性能模型族（已完成，v1）
 
 **目标：** 功能/性能无缝切换，且"保证"显式。
 
-交付：
+交付（2026-12-10 收口状态）：
 
-- `ModelDesc`：level、name、guarantees、metrics、factory；ComponentClass 声明。
+- `ModelDesc`：level、name、guarantees、metrics；ComponentClass 声明。
+  **完成**：`ModelGuarantees`（io/invariant/latency/deferred/deterministic）
+  与 `MetricDesc` 进入 descriptor；factory 在运行时
+  `ComponentClass.model_factories`，descriptor 只含声明。
 - 统一 `model` 字符串与 `fidelity`；删除并行轴（保留 deprecated alias）。
-- per-fidelity 工厂/model family 注册。
+  **完成**：显式等级严格、预设降级并告警；`config.model`/
+  `timing_profile` 与 `--k230-*-model` 映射到 fidelity 且告警；
+  新增 `--fidelity-for kind=level`。
+- per-fidelity 工厂/model family 注册。**完成**：KPU/AI2D（perf crate 持有
+  class）与 GPGPU 成为单 class 多模型；`factory_for(level)` 选择。
 - `TimingModel`/SyncBus 生产接入；迁移 K230 KPU/AI2D perf、NPU/GPGPU/DRAM。
-- 统一 metrics 契约；功能/性能交叉校验。
+  **完成（v1）**：KPU/AI2D perf 实现 `TimingModel`，boot 由
+  `TimingCoordinator`（薄封装 SyncBus）驱动，CLI 私有 poll 已删除。
+  NPU/GPGPU/DRAM 为记账式（同步完成，`Completion`/metrics 暴露延迟），
+  异步完成留给 A5。`ModelGuarantees.deferred_completion` 显式标注。
+- 统一 metrics 契约；功能/性能交叉校验。**完成**：
+  `MetricsSource`/`MetricDesc`，KPU/AI2D/NPU/GPGPU 实现；conformance
+  `cross_model` 比较 invariant 计数并检查延迟保证；K230 报告由 metrics
+  重建，KPU 报告 digest 保持不变。
 
 **验收：**
 
-- 同一组件只改 fidelity 切换 functional/performance；
-  MMIO/IRQ/软件栈不变；结果可交叉校验（计数/延迟/guarantees）。
-- K230 perf 不再依赖 CLI 私有 poll loop（或至少由框架驱动）。
+- 同一组件只改 fidelity 切换 functional/performance；MMIO/IRQ/软件栈
+  不变；结果可交叉校验。**完成**：K230 用 `fidelity`/`--fidelity-for`
+  在 functional/loose/approximate 间切换，guest 与软件栈不变；
+  functional-vs-performance 的 jobs/steps 与 AI2D work 计数一致，
+  timed 模型报告非零延迟。
+- K230 perf 不再依赖 CLI 私有 poll loop。**完成**：boot 循环只推进
+  `TimingCoordinator`，MTTCG 回调同样走 coordinator。
+
+**A4 收口证据（2026-12-10）：**
+
+- 门禁：`./run.sh test a4-closeout`；`result=passed`，
+  digest `fnv1a64:8e4e865fe0f50d46`，rhetsim `431857d`，
+  platform `14e69f2`（tree clean）。
+- 步骤：status/verify-lock/source-pin、fmt/clippy、workspace tests、依赖规则、
+  UART/PLIC/NPU/KPU/AI2D conformance、descriptor/model 列表与 fidelity
+  别名/覆盖检查、boot/npu/k230/boot-matrix、K230 perf-device、
+  AI functional/perf 与 alias smoke。
+- 提交（rhetsim `a4-model-family`）：`7152064` metrics 契约、`e87515c`
+  ModelDesc guarantees/metrics、`2539ea7` per-fidelity factories、
+  `854bf4a` K230/GPGPU model family、`7969bb3` listings、
+  `bbdeb35` fidelity 解析、`8d3746a` 别名归一化、`e7acbbe` boot fidelity、
+  `92e6989` 参考 manifest、`1c180db`/`1ca8ce1` TimingModel/Coordinator、
+  `7b6b65f` metrics 报告、`763eac3` NPU/GPGPU/DRAM metrics、
+  `19d445a` cross_model、`431857d` 文档。
+- 已知限制（不阻塞 A5）：NPU/GPGPU/DRAM 仍同步完成（异步完成留 A5）；
+  CycleAccurate 未声明；外部 kind 动态加载仍属 A7；DRAM 时序不影响
+  CPU stall。
 
 ### A5 — 异构横切能力
 
@@ -272,9 +310,10 @@ A7 依赖 A3/A5
 - **P2**：A7。
 - **P3**：Automotive。
 
-A1–A3 已完成（A2 为 v1 验收，A3 为 v1 Component API）；A4/A5 是下一步，
-依赖 A2 的边界/域；A6 依赖 A3 的 conformance。A2 遗留（产品 lifecycle、
-PcieFunction 数据面/FLR、DmaPort、真实 Composite）与 A3 限制不阻塞 A4/A5。
+A1–A4 已完成（A2 为 v1 验收，A3 为 v1 Component API，A4 为 v1 模型族）；
+A5/A6 是下一步，依赖 A2 的边界/域与 A3/A4 的 conformance。A2 遗留（产品
+lifecycle、PcieFunction 数据面/FLR、DmaPort、真实 Composite）与 A4 限制
+不阻塞 A5/A6。
 
 ## 4. 验收与度量
 
@@ -304,7 +343,8 @@ PcieFunction 数据面/FLR、DmaPort、真实 Composite）与 A3 限制不阻塞
 
 ## 6. 立即启动
 
-1. **A4 / A5**（P1）：ModelDesc/功能-性能模型族与 TimingModel 接入；
-   Fabric/Translation/IRQ/Power 横切能力。A6 在 A3 conformance 基础上前进。
+1. **A5 / A6**（P1）：Fabric/Translation/IRQ/Power/Security 横切能力；
+   在 A3/A4 conformance 基础上补验证/可观测/证据门禁。
 2. **遗留**（按需并行）：A2 的产品 `run/stop/shutdown` 与证据落盘；
-   PcieFunction 数据面/FLR 与 DmaPort；真实 Composite 展开（A5）。
+   PcieFunction 数据面/FLR 与 DmaPort；真实 Composite 展开（A5）；
+   NPU/GPGPU 异步完成与 CycleAccurate 模型（A5）。

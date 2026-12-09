@@ -90,6 +90,9 @@ workspace/instances/<name>/
   mailbox、PowerControl、域隔离/checker、兼容启动），生成
   `logs/a2-closeout/a2-closeout.{json,md}` 证据；DC-1 启动需要 `/dev/kvm`、
   AlmaLinux 镜像和 OVMF 固件，`--skip-dc1` 只能得到 partial。
+- `./run.sh test a4-closeout`：模型族门禁（ModelDesc/guarantees/metrics、
+  per-fidelity 工厂、fidelity 选择与弃用别名、K230 functional/perf 跨模型
+  校验、扩展 conformance 与兼容启动），证据在 `logs/a4-closeout/`。
 - `./run.sh test a3-closeout`：Component Kit 门禁（类型化配置/schema、
   RegisterBank/regs!、IrqOutput/DmaClient/Clock/Trace、UART/PLIC/NPU
   conformance、外部作者模板 trial、组件仅依赖 CK 的规则、兼容启动），

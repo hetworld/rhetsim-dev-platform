@@ -366,6 +366,7 @@ Simulator validation:
 ./run.sh test p1-closeout                      # P1 closeout: full 13-step matrix + report
 ./run.sh test a2-closeout                      # A2 closeout: domain/boundary acceptance matrix + report
 ./run.sh test a3-closeout                      # A3 closeout: Component API/conformance matrix + report
+./run.sh test a4-closeout                      # A4 closeout: model family/fidelity/timing/metrics matrix + report
 ./run.sh bench --runs 3                        # boot wall time + JIT counters
 ./run.sh bench --compute --runs 3              # guest compute workload (add --no-jit to compare)
 ./run.sh bench --compute-smp --runs 3 [--mttcg] # two concurrent guest loops

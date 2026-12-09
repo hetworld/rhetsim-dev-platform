@@ -1,6 +1,6 @@
 ---
 name: architecture-work-plan
-description: 2026-12-07 架构工作计划：从增加设备转向搭建平台；A0–A3 完成（A2 v1 验收、A3 Component API），A4/A5 下一步
+description: 2026-12-07 架构工作计划：从增加设备转向搭建平台；A0–A4 完成（A2 v1 验收、A3 Component API、A4 模型族），A5/A6 下一步
 metadata:
   type: project
 ---
@@ -30,8 +30,10 @@ metadata:
   UART/PLIC/NPU 已迁移。收口门禁 `./run.sh test a3-closeout`，详见
   [[a3-closeout]]；NPU 状态寄存器仍由 NpuState 持有、Clock 未绑定调度器、
   外部 kind 暂不能由 CLI 动态加载（A7）。
-- **A4（P1）**：ModelDesc/guarantees、功能-性能模型族、TimingModel 接入、
-  交叉校验。
+- **A4（完成，v1 模型族）**：ModelDesc/guarantees/metrics、per-fidelity
+  工厂、统一 fidelity、TimingModel/TimingCoordinator、metrics 契约与跨模型
+  校验。收口门禁 `./run.sh test a4-closeout`，详见 [[a4-closeout]]；
+  NPU/GPGPU/DRAM 记账式、异步完成留 A5。
 - **A5（P1）**：Fabric/Translation/IRQ domain/BootSequencer/Security/
   Clock-Reset-Power 横切能力。
 - **A6（P1）**：组件 conformance、多实例、覆盖矩阵 gate、Domain 树内省、
@@ -45,9 +47,11 @@ ad-hoc；继续加设备只会放大特例。先把平台骨架和贡献者接�
 设备与拓扑才有稳定挂载点。
 
 **How to apply:** 以 `docs/architecture-work-plan.md` 为执行计划；P0 的
-A1/A2/A3 已完成（A2、A3 均为 v1 验收）；A4/A5/A6 是后续。新组件必须走
-Component API + conformance；设备工作以迁移和 conformance 为入口。
+A1–A4 已完成（A2/A3/A4 均为 v1 验收）；A5/A6 是后续。新组件必须走
+Component API + ModelDesc + conformance；设备工作以迁移和 conformance 为
+入口。
 
-相关：[[a3-closeout]]、[[a2-closeout]]、[[dc-1-x86-dpu]]、[[em-1-k230-domains]]、
+相关：[[a4-closeout]]、[[a3-closeout]]、[[a2-closeout]]、[[dc-1-x86-dpu]]、
+[[em-1-k230-domains]]、
 [[component-platform-vision]]、[[manifest-authoring-model]]、
 [[simulator-review]]、[[component-kit-naming]]。

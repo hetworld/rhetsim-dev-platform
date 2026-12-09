@@ -160,6 +160,11 @@ workspace/instances/<name>/
   suites, the external-author template trial, the components-only-CK
   dependency rule and the compatibility boots. Reports land under
   `logs/a3-closeout/`.
+- `./run.sh test a4-closeout` runs the model-family gate: ModelDesc
+  guarantees/metrics, per-fidelity factories, the fidelity selector and
+  deprecated aliases, the K230 functional-vs-performance cross-model checks,
+  the extended conformance suites and the compatibility boots. Reports land
+  under `logs/a4-closeout/`.
 - `./run.sh test x86` boots a minimal ext4 rootfs on the x86 KVM backend and
   asserts virtio-blk, virtio-console output/stdin, virtio-rng and ACPI
   poweroff in quick and manifest modes. With `qemu-img` available it also

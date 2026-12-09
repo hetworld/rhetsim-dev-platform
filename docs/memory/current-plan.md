@@ -29,6 +29,15 @@
 > （rhetsim `f34477c` / platform `49f38b1`）。平台 pin 指向本地 `dev`
 > （未推送）。A4/A5 是下一步；A3 限制见 [[a3-closeout]]。
 
+> **2026-12-10 A4 收口：** A4 ModelDesc/功能-性能模型族完成（v1）。
+> ModelDesc/guarantees/metrics、per-fidelity 工厂、统一 fidelity（别名保留
+> 并告警）、TimingCoordinator 驱动的 K230 perf、统一 metrics 与跨模型
+> conformance 都已落地；KPU/AI2D/GPGPU 成为模型族，NPU/GPGPU/DRAM 记账式
+> 暴露延迟。`./run.sh test a4-closeout` 本轮 digest
+> `fnv1a64:8e4e865fe0f50d46`（rhetsim `431857d` / platform `14e69f2`）。
+> 平台 pin 指向本地 `dev`（未推送）。A5/A6 是下一步；限制见
+> [[a4-closeout]]。
+
 > 2026-12-04 update: released `v0.2.0` — rhetsim `16e0f4a`, platform `6faaabf`.
 > Validated: `riscv-virt`, `x86-kvm-dpu` (virtio/inner/vdpa), workspace tests,
 > x86 smoke, boot matrix, SMP; `riscv-virt-advanced` platform and distro boot
@@ -94,6 +103,7 @@
 - [x] 架构 A1 组件对象模型 + 自注册 + Manifest 展开
 - [x] 架构 A2 Domain/ExecutionScope/Boundary 运行时（v1 验收）
 - [x] 架构 A3 CK/Component API + conformance harness（v1 验收）
+- [x] 架构 A4 ModelDesc / 功能-性能模型族（v1 验收）
 
 > 旧 roadmap P0（历史）：执行细节、依赖与验收标准见 [[p0-dev-plan]]。
 
