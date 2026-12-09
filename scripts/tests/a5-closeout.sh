@@ -53,6 +53,13 @@ require_dir "$src"
 require_file "$src/Cargo.toml"
 require_cmd cargo
 require_cmd python3
+if ! command -v dtc >/dev/null 2>&1; then
+    dtc_bin="$(find "$SHARED_DIR/build/linux" -path '*/build/scripts/dtc/dtc' \
+        -type f 2>/dev/null | head -n1 || true)"
+    if [ -n "$dtc_bin" ]; then
+        export PATH="$(dirname "$dtc_bin"):$PATH"
+    fi
+fi
 export RHETSIM_SRC="$src"
 export CARGO_TARGET_DIR="${RHETSIM_A5_CARGO_TARGET:-$src/target}"
 export RHETSIM_RISCV_SOC_FIRMWARE="${RHETSIM_RISCV_SOC_FIRMWARE:-$ROOT/software/hetero/firmware/hetero.bin}"
