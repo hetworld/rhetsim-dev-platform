@@ -53,6 +53,14 @@ require_dir "$src"
 require_file "$src/Cargo.toml"
 require_cmd cargo
 require_cmd python3
+# dtc/fdt tools: prefer a user-local dtc package (it ships fdtget), then the
+# dtc built with the Linux artifacts.
+for candidate in "${HOME:-/nonexistent}"/.local/opt/dtc-*/usr/bin; do
+    if [ -x "$candidate/dtc" ] && [ -x "$candidate/fdtget" ]; then
+        export PATH="$candidate:$PATH"
+        break
+    fi
+done
 if ! command -v dtc >/dev/null 2>&1; then
     dtc_bin="$(find "$SHARED_DIR/build/linux" -path '*/build/scripts/dtc/dtc' \
         -type f 2>/dev/null | head -n1 || true)"
