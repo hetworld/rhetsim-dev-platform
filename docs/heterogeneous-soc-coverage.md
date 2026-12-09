@@ -67,8 +67,8 @@ Boundary            IrqRoute: PLIC / per-core local view
 Boundary            PowerControl: SYSCTL / PLL / hardlock
 ```
 
-- 当前实现：K1–K4、K8 已跑通；IPCM、媒体链、AI 流水线、双控制台、电源/PLL 模型存在。
-- 现状问题：Domain/Boundary 未形式化；平台单元在 CLI 中手工装配。
+- 当前实现：K1–K4、K8 已跑通；IPCM、媒体链、AI 流水线、双控制台、电源/PLL 模型存在。F1.13 起该拓扑已用 v2 manifest 表达（root=soc + little/big 执行域 + 声明式 IPCM Channel + little→big power grant），CLI adapter 折叠回现有双核机器，`test em-1` 在无资产参数的情况下从 manifest 启动 Linux 与 RT-Smart（详见 `docs/memory/em-1-k230-domains.md`）。
+- 现状问题：little/big 运行时折叠为 passive（Local scope 只存在于 authored 文档）；IPCM 是声明式边界，数据面仍是 vendor 设备；big 域电源门控未接；root 承担 soc 角色是 v2 root id 约束下的表达。
 
 ### EM-2：MCU + NPU（嵌入式异构；VisionFive2 是其单 ISA 子集）
 

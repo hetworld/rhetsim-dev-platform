@@ -150,6 +150,18 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
   PowerManager 中。`pcie_function` 是声明式 boundary：side 以 unit 为
   锚点，不接受 bus/irq/window；config/BAR/MSI/DMA 数据面仍在设备内部。
   DPU 执行受绑定到该域的 `RunGate` 门控。详见 [[dc-1-x86-dpu]]。
+- F1.13 起 EM-1 用 v2 manifest 表达 K230：root 承担契约的 `soc`
+  （全部 K230 units/buses），`little`/`big` 是
+  `execution = { local = "deterministic" }` 的空执行域，各自用
+  `[domains.boot]` 声明镜像；两者之间用 `kind = "channel"` +
+  `declarative = true` 的声明式 Channel 表达 IPCM，并声明
+  little→big 的 power grant。声明式 channel 只宣称
+  `sync + power_control`，side 不接受 bus/irq/irq_sink，也不生成
+  side view；vendor IPCM/mailbox 数据面仍属设备模型。CLI 的 EM-1
+  adapter 在运行时把 little boot 折叠到 root、把 little/big 改为
+  passive，并从 big 域取得大核固件与地址；`--no-init-early-stop`
+  防止 batch 在 root init marker 处截断第二个 console。详见
+  [[em-1-k230-domains]]。
 - 当前限制：guest 可见的 Linux 内核 boundary 驱动、active 子域
   RT-Smart、DmaPort、真实 SCP/MHU/SCMI、Scheduler 运行期电源切换、
   FLR/子域级联 reset、Off 期间 MMIO/IRQ/DMA 丢弃、PowerDomain 细分、
@@ -160,7 +172,10 @@ Manifest 会从"平台描述"变成"对象模型编程"，普通平台配置成�
   无 IRQ；active 子域没有 interactive child console attach、child
   MTTCG，也不支持 child-side DTB boundary 节点（Linux 尚不能通过
   驱动访问 Channel）；PcieFunction 目前只有声明式边界与电源门控，
-  数据面/FLR 未重路由；passive 子域仍不执行，root 仍必须有 boot 资产。
+  数据面/FLR 未重路由；声明式 Channel 只有 sync+power_control，
+  IPCM 数据面仍是 vendor 设备；EM-1 的 little/big 运行时折叠为
+  passive，big 电源门控未接；passive 子域仍不执行，root 仍必须有
+  boot 资产。
 
 **Why:** F1.1 先把“域树 + 多域 realize + 内省”做成正式接口；F1.2 让单域
 boot 只依赖域视图和预检；F1.3 接通 passive 子域的 realize 管线；F1.4 在通用
@@ -172,7 +187,9 @@ PowerManager 接入 Linux boot 的 root 机器；F1.8 让 guest 通过 DTB + dev
 active child；F1.10 让 guest 通过 Channel 发起 PowerControl；F1.11 让
 active child 通过 OpenSBI 跑 Linux，F1.11.2 支持多 hart、child 控制台
 输入和 batch child marker；F1.12 把 DC-1 的 x86+DPU 拓扑纳入域、
-`pcie_function` 边界和 RunGate 电源门控（adapter-first）。
+`pcie_function` 边界和 RunGate 电源门控（adapter-first）；F1.13 把
+EM-1 的 K230 表达为 soc/little/big 域，用声明式 Channel 表达 IPCM，
+再由 adapter 折叠回单台双核机器。
 
 **How to apply:** 新增多域拓扑先用 v2 expanded manifest 表达；跨域
 MMIO/IRQ 用显式 `[[boundaries]]`，电源授权用最小权限的
@@ -182,7 +199,10 @@ root + active/passive 子域的 Channel 和 PowerManager，guest 可用
 窗口与电源控制，但还没有内核驱动；active child 可声明 kernel/initrd
 （显式或自动生成 DTB），多 hart 需显式 CPU unit 并同步 CLINT/PLIC
 尺寸，仍要求标准 virt 地址布局；
-per-domain 电源拓扑使用独立 Local/Passive 域；不要假设 F1.4 的
+per-domain 电源拓扑使用独立 Local/Passive 域；当多个执行域共享一台
+机器的 DRAM/CLINT/PLIC 时（如 EM-1），把它们写成 units=0 的执行域 +
+声明式 Channel，由 adapter 折叠，不要为每个核心复制设备树；不要假设
+F1.4 的
 pause 会冻结局部时钟，也不要依赖 Event/Handshake、Boundary Timeline 事件
 或运行期 Scheduler 电源切换。
 
