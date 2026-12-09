@@ -5,11 +5,11 @@
     "tag": "v0.3.1"
   },
   "platform": {
-    "headline": "Architecture A0–A2 complete",
-    "summary": "The architecture track has closed A0–A2: the component object model, self-registration and manifest expansion (A1), and the Domain/ExecutionScope/Boundary v1 runtime with DC-1 (x86+DPU) and EM-1 (K230) booting from v2 domain manifests (A2, v1 acceptance). A2's product instance lifecycle, PcieFunction data plane/FLR, DmaPort and real Composite expansion are deferred to later phases. The default build, version lock and release packaging remain verified.",
-    "focus_title": "A2 v1 runtime landed; A3 CK API next",
-    "focus": "`./run.sh test a2-closeout` is the A2 evidence gate: DC-1/EM-1 contract boots, dual-domain mailbox, PowerControl, domain isolation/checker and the compatibility boot path. A3 (CK/Component API + conformance harness) is the next workstream; the simulator pin now includes A1 and the F1 domain/boundary work.",
-    "roadmap_focus": "A2 v1 runtime is closed by the a2-closeout gate; A3 (CK façade, RegisterBank, resource handles, conformance harness) is next. The simulator pin now includes A1 and the F1 domain/boundary work; the A3 leftovers list and deferred items are recorded in docs/memory/a2-closeout.md."
+    "headline": "Architecture A0–A3 complete",
+    "summary": "The architecture track has closed A0–A3: the component object model and manifest expansion (A1), the Domain/ExecutionScope/Boundary v1 runtime with DC-1/EM-1 (A2, v1 acceptance), and the Component Kit API with typed config/schema, RegisterBank/resource handles, the conformance harness and the external-author template (A3). UART, PLIC and NPU are migrated; the components-only-CK dependency rule is enforced. A4 (model family) and A5 (cross-cutting capabilities) are next.",
+    "focus_title": "A3 Component API closed; A4/A5 next",
+    "focus": "`./run.sh test a3-closeout` is the Component Kit gate: descriptors/schema, RegisterBank/regs! and IrqOutput/DmaClient/Clock/Trace, the UART/PLIC/NPU conformance suites, the external-author template trial and compatibility boots. A4 (ModelDesc/functional-performance model family) and A5 (Fabric/Translation/Power/IRQ cross-cutting) follow; the simulator pin includes A1–A3.",
+    "roadmap_focus": "A3 is closed by the a3-closeout gate; A4 (ModelDesc, timing model integration) and A5 (Fabric/Translation/IRQ/Power/Security) are next. Component authors use rhetsim-component + rhetsim-component-test; the external template is templates/component-timer in the simulator repo."
   },
   "phases": [
     {
@@ -29,8 +29,8 @@
     },
     {
       "id": "A3",
-      "status": "Planned",
-      "goal": "架构：CK/Component API + conformance harness（下一步）"
+      "status": "Done",
+      "goal": "架构：CK/Component API + conformance（A3 收口：类型化配置/schema、RegisterBank、资源句柄、UART/PLIC/NPU 迁移、模板与外部 trial）"
     },
     {
       "id": "A4",
@@ -101,7 +101,7 @@
   "pinned": {
     "linux": "c79441cdbdb3df1e3c7ea86ed58da15178d0e2b0",
     "opensbi": "d0139edf3168bb63df9b2a499e9031a1a8edd65e",
-    "rhetsim": "645497d63fd9092ca35d40dc71f60ec2225fac57",
+    "rhetsim": "f34477c949e837cea612e17a80d6f566ad548661",
     "rhetsim-initramfs": "46a4e95637b4c40121228dd16006ce4e5a06631e"
   }
 }

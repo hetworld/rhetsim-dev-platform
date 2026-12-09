@@ -1,13 +1,12 @@
 # Roadmap
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
-> Current focus: A2 v1 runtime is closed by the a2-closeout gate; A3 (CK
-> façade, RegisterBank, resource handles, conformance harness) is next. The
-> simulator pin now includes A1 and the F1 domain/boundary work; the A3
-> leftovers list and deferred items are recorded in
-> docs/memory/a2-closeout.md.
+> Current focus: A3 is closed by the a3-closeout gate; A4 (ModelDesc, timing
+> model integration) and A5 (Fabric/Translation/IRQ/Power/Security) are next.
+> Component authors use rhetsim-component + rhetsim-component-test; the
+> external template is templates/component-timer in the simulator repo.
 >
-> Platform release `v0.3.1`; pinned simulator `645497d63fd9`; status updated
+> Platform release `v0.3.1`; pinned simulator `f34477c949e8`; status updated
 > 2026-12-09.
 
 | Phase | Status | Goal |
@@ -15,7 +14,7 @@
 | A0 | Done | 架构：契约与基线（8 条初心、覆盖矩阵、Domain/ExecutionScope/Boundary v1、双层 manifest） |
 | A1 | Done | 架构：组件对象模型 + 自注册 + scoped registry + manifest 展开 |
 | A2 | Done | 架构：Domain/ExecutionScope/Boundary v1 运行时（DC-1/EM-1 验收通过；产品生命周期/FLR/DmaPort/Composite 转后续） |
-| A3 | Planned | 架构：CK/Component API + conformance harness（下一步） |
+| A3 | Done | 架构：CK/Component API + conformance（A3 收口：类型化配置/schema、RegisterBank、资源句柄、UART/PLIC/NPU 迁移、模板与外部 trial） |
 | A4 | Planned | 架构：ModelDesc / 功能-性能模型族 / TimingModel |
 | A5 | Planned | 架构：Fabric/Translation/IRQ/Power/安全等横切能力 |
 | A6 | Planned | 架构：验证/可观测/证据门禁 |

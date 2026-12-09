@@ -6,22 +6,24 @@ initramfs, run isolated instances, and publish the rhetsim-cli and SDK env
 release assets consumed by `rhetsim-software-dev-platform`.
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
-> **Status: Architecture A0–A2 complete.** The architecture track has closed
-> A0–A2: the component object model, self-registration and manifest expansion
-> (A1), and the Domain/ExecutionScope/Boundary v1 runtime with DC-1 (x86+DPU)
-> and EM-1 (K230) booting from v2 domain manifests (A2, v1 acceptance). A2's
-> product instance lifecycle, PcieFunction data plane/FLR, DmaPort and real
-> Composite expansion are deferred to later phases. The default build, version
-> lock and release packaging remain verified.
+> **Status: Architecture A0–A3 complete.** The architecture track has closed
+> A0–A3: the component object model and manifest expansion (A1), the
+> Domain/ExecutionScope/Boundary v1 runtime with DC-1/EM-1 (A2, v1
+> acceptance), and the Component Kit API with typed config/schema,
+> RegisterBank/resource handles, the conformance harness and the
+> external-author template (A3). UART, PLIC and NPU are migrated; the
+> components-only-CK dependency rule is enforced. A4 (model family) and A5
+> (cross-cutting capabilities) are next.
 >
-> **Current focus: A2 v1 runtime landed; A3 CK API next.**
-> `./run.sh test a2-closeout` is the A2 evidence gate: DC-1/EM-1 contract
-> boots, dual-domain mailbox, PowerControl, domain isolation/checker and the
-> compatibility boot path. A3 (CK/Component API + conformance harness) is the
-> next workstream; the simulator pin now includes A1 and the F1
-> domain/boundary work.
+> **Current focus: A3 Component API closed; A4/A5 next.**
+> `./run.sh test a3-closeout` is the Component Kit gate: descriptors/schema,
+> RegisterBank/regs! and IrqOutput/DmaClient/Clock/Trace, the UART/PLIC/NPU
+> conformance suites, the external-author template trial and compatibility
+> boots. A4 (ModelDesc/functional-performance model family) and A5
+> (Fabric/Translation/Power/IRQ cross-cutting) follow; the simulator pin
+> includes A1–A3.
 >
-> Platform release `v0.3.1`; pinned simulator `645497d63fd9`; status updated
+> Platform release `v0.3.1`; pinned simulator `f34477c949e8`; status updated
 > 2026-12-09.
 <!-- status:end -->
 
