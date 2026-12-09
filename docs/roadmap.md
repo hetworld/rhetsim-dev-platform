@@ -1,13 +1,13 @@
 # Roadmap
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
-> Current focus: A3 is closed by the a3-closeout gate; A4 (ModelDesc, timing
-> model integration) and A5 (Fabric/Translation/IRQ/Power/Security) are next.
-> Component authors use rhetsim-component + rhetsim-component-test; the
-> external template is templates/component-timer in the simulator repo.
+> Current focus: A4 is closed by the a4-closeout gate; A5
+> (Fabric/Translation/IRQ/Power/Security) and A6 (validation/observability
+> gates) are next. Components declare ModelDesc families and expose invariant
+> metrics through rhetsim-component + rhetsim-component-test.
 >
-> Platform release `v0.3.1`; pinned simulator `f34477c949e8`; status updated
-> 2026-12-09.
+> Platform release `v0.3.1`; pinned simulator `431857d45ac9`; status updated
+> 2026-12-10.
 
 | Phase | Status | Goal |
 |---|---|---|
@@ -15,7 +15,7 @@
 | A1 | Done | 架构：组件对象模型 + 自注册 + scoped registry + manifest 展开 |
 | A2 | Done | 架构：Domain/ExecutionScope/Boundary v1 运行时（DC-1/EM-1 验收通过；产品生命周期/FLR/DmaPort/Composite 转后续） |
 | A3 | Done | 架构：CK/Component API + conformance（A3 收口：类型化配置/schema、RegisterBank、资源句柄、UART/PLIC/NPU 迁移、模板与外部 trial） |
-| A4 | Planned | 架构：ModelDesc / 功能-性能模型族 / TimingModel |
+| A4 | Done | 架构：ModelDesc / 功能-性能模型族（A4 收口：统一 fidelity、per-fidelity 工厂、TimingCoordinator、metrics 契约与跨模型校验；NPU/GPGPU/DRAM 记账式，K230 perf 延迟完成） |
 | A5 | Planned | 架构：Fabric/Translation/IRQ/Power/安全等横切能力 |
 | A6 | Planned | 架构：验证/可观测/证据门禁 |
 | A7 | Planned | 架构：动态插件 ABI、IP 分发、外部模拟器 Domain |

@@ -6,25 +6,28 @@ initramfs, run isolated instances, and publish the rhetsim-cli and SDK env
 release assets consumed by `rhetsim-software-dev-platform`.
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
-> **Status: Architecture A0–A3 complete.** The architecture track has closed
-> A0–A3: the component object model and manifest expansion (A1), the
+> **Status: Architecture A0–A4 complete.** The architecture track has closed
+> A0–A4: the component object model and manifest expansion (A1), the
 > Domain/ExecutionScope/Boundary v1 runtime with DC-1/EM-1 (A2, v1
-> acceptance), and the Component Kit API with typed config/schema,
-> RegisterBank/resource handles, the conformance harness and the
-> external-author template (A3). UART, PLIC and NPU are migrated; the
-> components-only-CK dependency rule is enforced. A4 (model family) and A5
-> (cross-cutting capabilities) are next.
+> acceptance), the Component Kit API and conformance harness (A3), and the
+> ModelDesc/functional-performance model family (A4): one fidelity selector
+> with deprecated aliases, per-fidelity factories, the
+> TimingCoordinator/timing-model integration that drives the K230 performance
+> models, and the unified metrics contract with cross-model conformance.
+> UART/PLIC/NPU are migrated and the K230 KPU/AI2D/GPGPU are model families.
+> A5 (cross-cutting capabilities) and A6 (validation/observability gates) are
+> next.
 >
-> **Current focus: A3 Component API closed; A4/A5 next.**
-> `./run.sh test a3-closeout` is the Component Kit gate: descriptors/schema,
-> RegisterBank/regs! and IrqOutput/DmaClient/Clock/Trace, the UART/PLIC/NPU
-> conformance suites, the external-author template trial and compatibility
-> boots. A4 (ModelDesc/functional-performance model family) and A5
-> (Fabric/Translation/Power/IRQ cross-cutting) follow; the simulator pin
-> includes A1–A3.
+> **Current focus: A4 model family closed; A5/A6 next.**
+> `./run.sh test a4-closeout` is the model-family gate:
+> ModelDesc/guarantees/metrics, per-fidelity factories, the fidelity selector
+> and aliases, K230 functional-vs-performance cross-model checks, conformance
+> suites and compatibility boots. A5 (Fabric/Translation/Power/IRQ/Security
+> cross-cutting) and A6 (validation/observability/evidence) follow; the
+> simulator pin includes A1–A4.
 >
-> Platform release `v0.3.1`; pinned simulator `f34477c949e8`; status updated
-> 2026-12-09.
+> Platform release `v0.3.1`; pinned simulator `431857d45ac9`; status updated
+> 2026-12-10.
 <!-- status:end -->
 
 ## Layout
