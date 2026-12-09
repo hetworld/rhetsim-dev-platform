@@ -64,6 +64,9 @@ require_dir "$src"
 require_file "$src/Cargo.toml"
 require_cmd cargo
 require_cmd pkg-config
+if ! command -v dtc >/dev/null 2>&1; then
+    die "dtc is required to build the x86 inner OS; add the host dtc to PATH"
+fi
 if ! pkg-config --exists slirp; then
     die "libslirp development files not found; export PKG_CONFIG_PATH (e.g. /tmp/libslirp-prefix/lib)"
 fi
