@@ -2,7 +2,7 @@
 
 <!-- status:begin: generated from docs/status.json; run ./run.sh status render -->
 > **Status snapshot (generated).** Platform release `v0.3.1` · simulator
-> pinned `a554a5520703` · updated 2026-12-10. Current focus: A5 cross-cutting
+> pinned `26a043d620d7` · updated 2026-12-10. Current focus: A5 cross-cutting
 > capabilities closed; A6 next.
 >
 > Source of truth: `docs/status.json`; rendered by `./run.sh status render`
