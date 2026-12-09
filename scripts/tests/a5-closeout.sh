@@ -12,6 +12,7 @@ source "$ROOT/scripts/lib/common.sh"
 
 INSTANCE="${A5_INSTANCE:-riscv-virt}"
 K230_INSTANCE="${A5_K230_INSTANCE:-canmv-k230}"
+DC1_INSTANCE="${A5_DC1_INSTANCE:-x86-kvm-dpu}"
 NO_BUILD=0
 ALLOW_PARTIAL=0
 SOURCE_REF=""
@@ -39,10 +40,13 @@ done
 
 validate_instance_name "$INSTANCE"
 validate_instance_name "$K230_INSTANCE"
+validate_instance_name "$DC1_INSTANCE"
 ws="$(instance_workspace "$INSTANCE")"
 k230_ws="$(instance_workspace "$K230_INSTANCE")"
+dc1_ws="$(instance_workspace "$DC1_INSTANCE")"
 require_dir "$ws"
 require_dir "$k230_ws"
+require_dir "$dc1_ws"
 
 src="${RHETSIM_SRC:-$ROOT/workspace/instances/riscv-virt/src/rhetsim}"
 require_dir "$src"
@@ -162,8 +166,16 @@ run_step power_control "$ROOT/run.sh" test power-control "$INSTANCE"
 run_step active_child "$ROOT/run.sh" test active-child "$INSTANCE"
 run_step npu "$ROOT/run.sh" test npu "$INSTANCE"
 run_step boot_matrix "$ROOT/run.sh" test boot-matrix "$INSTANCE" --no-shell
-run_step dc1_preflight "$ROOT/run.sh" test dc-1 "$INSTANCE" --no-boot
-run_step em1 "$ROOT/run.sh" test em-1 "$INSTANCE"
+if [ "$NO_BUILD" -eq 1 ]; then
+    run_step dc1_preflight "$ROOT/run.sh" test dc-1 "$DC1_INSTANCE" --no-boot --no-build
+else
+    run_step dc1_preflight "$ROOT/run.sh" test dc-1 "$DC1_INSTANCE" --no-boot
+fi
+if [ "$NO_BUILD" -eq 1 ]; then
+    run_step em1 "$ROOT/run.sh" test em-1 "$K230_INSTANCE" --no-build
+else
+    run_step em1 "$ROOT/run.sh" test em-1 "$K230_INSTANCE"
+fi
 if [ "$NO_BUILD" -eq 1 ]; then
     run_step k230 "$ROOT/run.sh" test k230 "$K230_INSTANCE" --no-build
 else
