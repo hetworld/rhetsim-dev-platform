@@ -245,6 +245,12 @@ quiesce guest 可见的 PCIe function
 - ready Channel 的 host 侧是 **root 域本身**（A），不映射进应用核地址
   空间；只有平台 sequencer / hotplug service 通过 `Boundary::probe` 读。
   boundary 归平台所有，root Off/Held 时仍然存在；guest 永远看不到。
+- **L1：ready 是 level，平台按 generation latch**。device 固件写 ready
+  后必须保持，直到平台观察到或设备 reset；平台在 generation 开始时清
+  寄存器，第一次匹配就 latch；release/presence 之后不再重新评估；
+  reboot/re-plug 开新 generation，重新 arm。
+- **M1：一个 domain 一个 ready 条件**。域内部的多阶段由固件组合，最后
+  只置一个 ready；命名条件（M2）留到以后。
 - root release 采用 R2 语义、R1 默认路径：`Release` 后置条件是
   `power == On && execution == Running`；root 初始 Off/Held + 非空序列
   必须有 `Release { root }`；已 Running 时 `Release` 是 no-op。
@@ -256,6 +262,8 @@ quiesce guest 可见的 PCIe function
 - MSI / MSI-X（H1 之后）；
 - attention 的 graceful 路径（H1 先做 status/indicator 位）；
 - `QuiesceStatus` / timeout 的具体语义与单位；
+- ready 寄存器的编码/宽度、轮询 vs 事件、ready 失败的 evidence 分类、
+  boundary 创建/销毁时机、boot sequence step 顺序 validator；
 - evidence / timeline 字段、monitor 命令语法；
 - **service/contracts 放哪个 crate**（分层问题，不是实现细节）；
 - snapshot 是否纳入；
@@ -319,4 +327,6 @@ quiesce guest 可见的 PCIe function
 | GATE-B | ready 走平台控制通道，domain 声明 |
 | GATE-O1 | domain 声明 ready 契约，boot step 引用 domain |
 | GATE-A | ready Channel host 侧是 root，不映射 guest |
+| GATE-L1 | ready 是 level，平台按 generation latch |
+| GATE-M1 | 一个 domain 一个 ready 条件 |
 | RELEASE-R2/R1 | Release 后置条件；R1 为默认路径 |
