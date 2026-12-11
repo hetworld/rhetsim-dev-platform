@@ -14,7 +14,9 @@
 |---|---|
 | 总体分层、依赖规则、crate 映射、测试布局、迁移阶段 | `docs/layering.md` |
 | 控制流：argv → Request → Provider → Manifest → execute | `docs/simulator-control-flow.md`（提案） |
+| Monitor / control plane / Session / 命令与事件 | `docs/control-plane.md` |
 | CPU 模型、config、执行契约、内存、IRQ/time、backend、debug | `docs/cpu-design.md` |
+| Memory / DMA / IOMMU / fabric / 一致性 | `docs/memory-dma-iommu.md` |
 | x86 / KVM：启动资产、quick/manifest 收敛、machine core、DPU endpoint、GSI 路由 | `docs/x86-kvm.md` |
 | Security / TrustZone / PMP / world 检查 | `docs/security.md` |
 | 热插拔 H1/H2、ready gate、root release | `docs/hotplug-design.md` |
@@ -85,15 +87,15 @@ foundation/  -> 不依赖 simulator/、components/、entry/
 - **Security**：platform world 模型、MemBus 统一检查、RISC-V PMP、
   设备/中断安全面、TrustZone 声明契约、checker/evidence。见
   `docs/security.md`（SEC-*）。
+- **控制面**：Session、命令队列、typed registry、双前端、生命周期、
+  scenario source、事件流、run dir、准入矩阵、local-only 安全。见
+  `docs/control-plane.md`（CP-*）。
+- **Memory / DMA / IOMMU**：平台级 SC、functional TranslationDomain、
+  memory security 接入、同步 DMA、functional fabric。见
+  `docs/memory-dma-iommu.md`（MEM-*）。
 
 ## 4. 尚未成文 / 未收口
 
-- **控制面监控/命令引擎**：P1/S1/L1/C1/F1/SD1/E1/PH1/A1/SEC1 等已在
-  讨论中定下，但还没有 `docs/control-plane.md`。
-- **Memory / DMA / IOMMU**：M1（平台级 SC）、IO1（functional
-  TranslationDomain）、SC1（functional SecurityWorld）、DA1（v1 同步
-  DMA）、FB1（functional fabric）已在讨论中定下，但还没有
-  `docs/memory-dma-iommu.md`。
 - **Timing / performance**：CPI、cache coherence、async DMA、clock
   gating 等明确延后。
 - **迁移 Phase 1–7**：见 `docs/layering.md`，尚未执行。
@@ -104,7 +106,7 @@ foundation/  -> 不依赖 simulator/、components/、entry/
 ## 5. 使用约定
 
 - 决策文档是**决策记录**；代码/评审引用文档里的 ID（CPU-*、X86-*、
-  SEC-*、HP-*、LAYER-*、A6-*、IRQ-*、PWR-*、CK-*）。
+  SEC-*、CP-*、MEM-*、HP-*、LAYER-*、A6-*、IRQ-*、PWR-*、CK-*）。
 - 新决策：先讨论 → 写决策文档 → 再实现；不要先写代码再补文档。
 - 变更决策时同步更新对应文档和本索引。
 - 历史讨论稿（本文件旧内容）已被上述决策文档取代；不要再引用旧结论。
