@@ -15,6 +15,7 @@
 | 总体分层、依赖规则、crate 映射、测试布局、迁移阶段 | `docs/layering.md` |
 | 控制流：argv → Request → Provider → Manifest → execute | `docs/simulator-control-flow.md`（提案） |
 | CPU 模型、config、执行契约、内存、IRQ/time、backend、debug | `docs/cpu-design.md` |
+| x86 / KVM：启动资产、quick/manifest 收敛、machine core、DPU endpoint、GSI 路由 | `docs/x86-kvm.md` |
 | 热插拔 H1/H2、ready gate、root release | `docs/hotplug-design.md` |
 | Evidence / 可观测 / A6 门禁 | `docs/evidence.md` |
 | 中断 / MSI / INTx / remap | `docs/interrupt.md` |
@@ -78,6 +79,8 @@ foundation/  -> 不依赖 simulator/、components/、entry/
   load/unload、所有权、panic/线程、版本、host API、IP package、
   conformance、信任模型、控制面集成。见 `docs/component-kit-abi.md`
   （CK-*）。
+- **x86 / KVM**：boot 资产归 domain、quick/manifest 收敛、KVM machine
+  core、DPU endpoint、GSI 路由。见 `docs/x86-kvm.md`（X86-*）。
 
 ## 4. 尚未成文 / 未收口
 
@@ -87,8 +90,6 @@ foundation/  -> 不依赖 simulator/、components/、entry/
   TranslationDomain）、SC1（functional SecurityWorld）、DA1（v1 同步
   DMA）、FB1（functional fabric）已在讨论中定下，但还没有
   `docs/memory-dma-iommu.md`。
-- **x86 / KVM 细节**：flat payload、quick/manifest 收敛、KVM adapter；
-  `docs/cpu-design.md` 的 X1/K1/H1 只给了执行层原则。
 - **Security（完整 TrustZone/PMR）**：v1 只声明/test double，覆盖矩阵
   `◐`。
 - **Timing / performance**：CPI、cache coherence、async DMA、clock
@@ -100,8 +101,8 @@ foundation/  -> 不依赖 simulator/、components/、entry/
 
 ## 5. 使用约定
 
-- 决策文档是**决策记录**；代码/评审引用文档里的 ID（CPU-*、HP-*、
-  LAYER-*、A6-*、IRQ-*、PWR-*、CK-*）。
+- 决策文档是**决策记录**；代码/评审引用文档里的 ID（CPU-*、X86-*、
+  HP-*、LAYER-*、A6-*、IRQ-*、PWR-*、CK-*）。
 - 新决策：先讨论 → 写决策文档 → 再实现；不要先写代码再补文档。
 - 变更决策时同步更新对应文档和本索引。
 - 历史讨论稿（本文件旧内容）已被上述决策文档取代；不要再引用旧结论。
