@@ -16,6 +16,7 @@
 | 控制流：argv → Request → Provider → Manifest → execute | `docs/simulator-control-flow.md`（提案） |
 | CPU 模型、config、执行契约、内存、IRQ/time、backend、debug | `docs/cpu-design.md` |
 | x86 / KVM：启动资产、quick/manifest 收敛、machine core、DPU endpoint、GSI 路由 | `docs/x86-kvm.md` |
+| Security / TrustZone / PMP / world 检查 | `docs/security.md` |
 | 热插拔 H1/H2、ready gate、root release | `docs/hotplug-design.md` |
 | Evidence / 可观测 / A6 门禁 | `docs/evidence.md` |
 | 中断 / MSI / INTx / remap | `docs/interrupt.md` |
@@ -81,6 +82,9 @@ foundation/  -> 不依赖 simulator/、components/、entry/
   （CK-*）。
 - **x86 / KVM**：boot 资产归 domain、quick/manifest 收敛、KVM machine
   core、DPU endpoint、GSI 路由。见 `docs/x86-kvm.md`（X86-*）。
+- **Security**：platform world 模型、MemBus 统一检查、RISC-V PMP、
+  设备/中断安全面、TrustZone 声明契约、checker/evidence。见
+  `docs/security.md`（SEC-*）。
 
 ## 4. 尚未成文 / 未收口
 
@@ -90,8 +94,6 @@ foundation/  -> 不依赖 simulator/、components/、entry/
   TranslationDomain）、SC1（functional SecurityWorld）、DA1（v1 同步
   DMA）、FB1（functional fabric）已在讨论中定下，但还没有
   `docs/memory-dma-iommu.md`。
-- **Security（完整 TrustZone/PMR）**：v1 只声明/test double，覆盖矩阵
-  `◐`。
 - **Timing / performance**：CPI、cache coherence、async DMA、clock
   gating 等明确延后。
 - **迁移 Phase 1–7**：见 `docs/layering.md`，尚未执行。
@@ -102,7 +104,7 @@ foundation/  -> 不依赖 simulator/、components/、entry/
 ## 5. 使用约定
 
 - 决策文档是**决策记录**；代码/评审引用文档里的 ID（CPU-*、X86-*、
-  HP-*、LAYER-*、A6-*、IRQ-*、PWR-*、CK-*）。
+  SEC-*、HP-*、LAYER-*、A6-*、IRQ-*、PWR-*、CK-*）。
 - 新决策：先讨论 → 写决策文档 → 再实现；不要先写代码再补文档。
 - 变更决策时同步更新对应文档和本索引。
 - 历史讨论稿（本文件旧内容）已被上述决策文档取代；不要再引用旧结论。
